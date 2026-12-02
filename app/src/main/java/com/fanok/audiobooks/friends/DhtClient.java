@@ -171,6 +171,25 @@ final class DhtClient {
         return out;
     }
 
+    /** Pure: the end of a round's DHT work at {@code now}: 30 s from its first step, then fixed ({@code until} 0 before). */
+    static long phaseEnd(long until, long now) {
+        return until == 0 ? now + PHASE_MS : until;
+    }
+
+    /** Pure: a cool-down's start after a step at {@code now}: it moves only when an attempt really went out. */
+    static long cooled(long at, boolean attempted, long now) {
+        return attempted ? now : at;
+    }
+
+    /**
+     * Pure: the DHT's line in the map on a network: closed there (failed), nothing seen there yet ({@code here}
+     * false: another network's lookups say nothing of this one), or how many nodes answered.
+     */
+    static Friends.Reach.State state(boolean closed, boolean here, int answered) {
+        return closed ? Friends.Reach.State.FAILED : !here || answered < 0 ? Friends.Reach.State.NOT_TRIED
+                : answered > 0 ? Friends.Reach.State.OK : Friends.Reach.State.FAILED;
+    }
+
     /** A round begins: its DHT work, if any, has its 30 s from when it starts. */
     void round() {
         until = 0;
@@ -179,7 +198,7 @@ final class DhtClient {
     /** Whether DHT work may go on now, starting the round's time with the first of it. */
     private boolean time() {
         long now = SystemClock.elapsedRealtime();
-        until = until == 0 ? now + PHASE_MS : until;
+        until = phaseEnd(until, now);
         return now < until;
     }
 
@@ -210,9 +229,8 @@ final class DhtClient {
     /** The DHT in the reachability map, from its own last lookup on this network. */
     Friends.Reach reach(String network) {
         boolean here = network.equals(seenOn);
-        Friends.Reach.State state = closed(network) ? Friends.Reach.State.FAILED : !here || answered < 0
-                ? Friends.Reach.State.NOT_TRIED : answered > 0 ? Friends.Reach.State.OK : Friends.Reach.State.FAILED;
-        return new Friends.Reach(Friends.Reach.Kind.DHT, LABEL, state, -1, here ? lookedAt : 0,
+        return new Friends.Reach(Friends.Reach.Kind.DHT, LABEL, state(closed(network), here, answered), -1,
+                here ? lookedAt : 0,
                 here ? Math.max(0, answered) : 0);
     }
 
@@ -223,10 +241,10 @@ final class DhtClient {
         }
         try (Udp net = new Udp(SystemClock::elapsedRealtime)) {
             Lookup l = lookup(keys.pk, network, net);
+            publishedAt = cooled(publishedAt, l != null, now);
             if (l == null) {
                 return false;
             }
-            publishedAt = now;
             Dht.Item mine = Dht.mine(db, keys, project, TrObject.minute(System.currentTimeMillis() / 1000), l.item);
             int took = l.put(net, id, mine, until);
             stored = took > 0;
@@ -274,20 +292,15 @@ final class DhtClient {
                     if (renewDue(now, at == null ? 0 : at)) {
                         int sent = l.sent;
                         l.put(net, id, l.item, until);
-                        if (l.sent > sent) { // it went: the hour starts
-                            renewed.put(Books.hex(pk), now);
-                        }
+                        renewed.put(Books.hex(pk), cooled(at == null ? 0 : at, l.sent > sent, now)); // went: an hour
                     }
                 }
             }
         } catch (IOException e) {
             Log.i(TAG, "dht: " + e);
         }
-        if (ran && bridge) {
-            bridgedAt = now;
-        } else if (ran) {
-            readAt = now;
-        }
+        bridgedAt = cooled(bridgedAt, ran && bridge, now);
+        readAt = cooled(readAt, ran && !bridge, now);
         return came;
     }
 

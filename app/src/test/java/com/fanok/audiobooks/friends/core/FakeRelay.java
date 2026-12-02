@@ -1,7 +1,6 @@
 package com.fanok.audiobooks.friends.core;
 
 import java.io.IOException;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -10,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
@@ -21,7 +21,8 @@ import java.util.function.Predicate;
  */
 final class FakeRelay implements Sync.Transport {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
+    /** The JVM tests' bytes: a fixed seed, so a run's keys and ids are the same every time (the live tests have their own). */
+    private static final Random RANDOM = new Random(20261202);
 
     byte[] id = random(8);
     /** Bytes of objects an answer may carry. */

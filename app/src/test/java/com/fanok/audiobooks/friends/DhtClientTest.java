@@ -87,6 +87,29 @@ public class DhtClientTest {
     }
 
     @Test
+    public void theRoundsThirtySecondsRunFromItsFirstStepAndCoolDownsMoveOnlyOnARealAttempt() {
+        long first = DhtClient.phaseEnd(0, now); // the first DHT step of the round, after the window's 40 s maybe
+        assertEquals(now + DhtClient.PHASE_MS, first);
+        assertEquals(first, DhtClient.phaseEnd(first, now + 25_000)); // a later step: the same end
+        assertEquals(now, DhtClient.cooled(now - HOUR, true, now));
+        assertEquals(now - HOUR, DhtClient.cooled(now - HOUR, false, now)); // nothing went out: retried soon
+        assertEquals(0, DhtClient.cooled(0, false, now));
+    }
+
+    @Test
+    public void theMapsDhtLineIsOfThisNetworkOnly() {
+        assertEquals(Friends.Reach.State.NOT_TRIED, DhtClient.state(false, false, 12)); // seen on another network
+        assertEquals(Friends.Reach.State.OK, DhtClient.state(false, true, 12));
+        assertEquals(Friends.Reach.State.FAILED, DhtClient.state(false, true, 0));
+        assertEquals(Friends.Reach.State.NOT_TRIED, DhtClient.state(false, true, -1));
+        assertEquals(Friends.Reach.State.FAILED, DhtClient.state(true, false, -1)); // closed here, for the day
+        assertEquals(Friends.Reach.State.OK, DiskWindow.state(true, true, true));
+        assertEquals(Friends.Reach.State.FAILED, DiskWindow.state(true, true, false));
+        assertEquals(Friends.Reach.State.NOT_TRIED, DiskWindow.state(true, false, true)); // listed on another network
+        assertEquals(Friends.Reach.State.NOT_ALLOWED, DiskWindow.state(false, true, true)); // not "no answer"
+    }
+
+    @Test
     public void aNetworkWithoutTheDhtIsLeftForADayAndThenForgotten() {
         assertFalse(DhtClient.closed(now, 0));
         assertTrue(DhtClient.closed(now, now - 23 * HOUR));

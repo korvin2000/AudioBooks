@@ -193,13 +193,20 @@ final class DiskWindow {
         }
     }
 
+    /**
+     * Pure: the window's line in the map on a network: forbidden in this region, nothing listed there yet ({@code here}
+     * false: another network's listing says nothing of this one), or how its last listing went.
+     */
+    static Friends.Reach.State state(boolean allowed, boolean here, boolean listed) {
+        return !allowed ? Friends.Reach.State.NOT_ALLOWED : !here ? Friends.Reach.State.NOT_TRIED
+                : listed ? Friends.Reach.State.OK : Friends.Reach.State.FAILED;
+    }
+
     /** The window in the reachability map on {@code network}: forbidden here, not tried, or its last listing. */
     Friends.Reach reach(String network) {
         boolean here = network.equals(listedOn);
-        Friends.Reach.State state = !allowed.getAsBoolean() ? Friends.Reach.State.NOT_ALLOWED
-                : !here ? Friends.Reach.State.NOT_TRIED : listed ? Friends.Reach.State.OK : Friends.Reach.State.FAILED;
-        return new Friends.Reach(Friends.Reach.Kind.WINDOW, "Яндекс Диск", state, here && listed ? listMs : -1,
-                here ? listedAt : 0, -1);
+        return new Friends.Reach(Friends.Reach.Kind.WINDOW, "Яндекс Диск", state(allowed.getAsBoolean(), here, listed),
+                here && listed ? listMs : -1, here ? listedAt : 0, -1);
     }
 
     /** The folders: those of the project's list and of INFO that are Yandex Disk public links, then the one built in. */

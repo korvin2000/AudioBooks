@@ -13,18 +13,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Random;
 import java.util.TreeMap;
 import org.junit.Test;
 
 /** The lookup against a scripted DHT on a virtual clock: nodes that answer, that never do, that lie or lag behind. */
 public class LookupTest {
 
-    /** A DHT of {@code n} nodes; each answers a {@code get} with the 8 closest to the target it knows: all of them. */
+    /**
+     * A DHT of {@code n} nodes, the same for the same seed; each answers a {@code get} with the 8 closest to the target
+     * it knows: all of them.
+     */
     static final class FakeDht implements Lookup.Net {
         final class Node {
-            final byte[] id = FakeRelay.random(20);
+            final byte[] id = bytes(random, 20);
             final byte[] addr;
-            final byte[] token = FakeRelay.random(4);
+            final byte[] token = bytes(random, 4);
             boolean silent;
             /** What it stores, and what it answers in its place when set (a liar's). */
             Dht.Item stored;
@@ -54,9 +58,17 @@ public class LookupTest {
         final List<Node> nodes = new ArrayList<>();
         private final Map<String, Node> byAddr = new HashMap<>();
         private final PriorityQueue<Event> queue = new PriorityQueue<>((a, b) -> Long.compare(a.at, b.at));
+        private final Random random;
         int queries;
+        /** When each query went out, on the virtual clock. */
+        final List<Long> sentAt = new ArrayList<>();
 
         FakeDht(int n) {
+            this(n, 1);
+        }
+
+        FakeDht(int n, long seed) {
+            random = new Random(seed);
             for (int i = 0; i < n; i++) {
                 Node node = new Node(i);
                 nodes.add(node);
@@ -98,6 +110,7 @@ public class LookupTest {
         public void send(byte[] to, byte[] packet) {
             Node n = byAddr.get(Hex.of(to));
             queries++;
+            sentAt.add(clock);
             if (n == null || n.silent) {
                 return;
             }
@@ -163,8 +176,16 @@ public class LookupTest {
         }
     }
 
-    private final Keys owner = new Keys(FakeRelay.random(32));
-    private final byte[] me = FakeRelay.random(20);
+    /** Fixed seeds: every test sees the same DHT, keys and ids on every run. */
+    private final Random random = new Random(7);
+    private final Keys owner = new Keys(bytes(random, 32));
+    private final byte[] me = bytes(random, 20);
+
+    static byte[] bytes(Random random, int n) {
+        byte[] b = new byte[n];
+        random.nextBytes(b);
+        return b;
+    }
 
     private Dht.Item item(long seq) {
         return Dht.Item.sign(owner, Dht.SALT, seq, new byte[] {1, (byte) seq});
@@ -243,11 +264,17 @@ public class LookupTest {
 
     @Test
     public void theRoundsTimeEndsALookup() throws Exception {
-        FakeDht dht = new FakeDht(300);
-        long until = dht.now() + 100; // what is left of the round's 30 s
-        Lookup l = Lookup.get(dht, me, owner.pk, Dht.SALT, dht.routers(), Collections::emptyList, until);
-        assertTrue(l.ms <= 100);
-        assertTrue(l.sent <= 2 * Lookup.ALPHA);
+        for (long seed = 1; seed <= 20; seed++) { // the contract, whatever the topology: nothing goes out at its end
+            FakeDht dht = new FakeDht(300, seed);
+            long until = dht.now() + 100; // what is left of the round's 30 s
+            Lookup l = Lookup.get(dht, me, owner.pk, Dht.SALT, dht.routers(), Collections::emptyList, until);
+            assertTrue(l.ms <= 100);
+            assertTrue(l.sent >= Lookup.ALPHA);
+            for (long at : dht.sentAt) {
+                assertTrue("a query at " + (at - until) + " ms past the end", at < until);
+            }
+            assertTrue(dht.now() <= until);
+        }
     }
 
     @Test
@@ -256,7 +283,7 @@ public class LookupTest {
         dht.closest(Dht.target(owner.pk, Dht.SALT)).get(0).stored = item(3);
         List<Dht.Node> gone = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
-            gone.add(new Dht.Node(FakeRelay.random(20), new byte[] {9, 9, 9, (byte) i, 0x1a, (byte) 0xe1}));
+            gone.add(new Dht.Node(bytes(random, 20), new byte[] {9, 9, 9, (byte) i, 0x1a, (byte) 0xe1}));
         }
         int[] asked = {0};
         Lookup l = Lookup.get(dht, me, owner.pk, Dht.SALT, gone, () -> {
@@ -288,7 +315,7 @@ public class LookupTest {
     public void forgedAndForeignValuesAreRefused() throws Exception {
         FakeDht dht = new FakeDht(300);
         List<FakeDht.Node> closest = dht.closest(Dht.target(owner.pk, Dht.SALT));
-        Keys other = new Keys(FakeRelay.random(32));
+        Keys other = new Keys(bytes(random, 32));
         closest.get(0).serves = Dht.Item.sign(other, Dht.SALT, 99, new byte[] {1}); // signed, by another key
         Dht.Item good = item(9);
         closest.get(1).serves = new Dht.Item(owner.pk, Dht.SALT, 50, good.v, good.sig); // its seq raised
