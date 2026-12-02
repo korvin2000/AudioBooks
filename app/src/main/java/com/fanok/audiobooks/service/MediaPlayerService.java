@@ -146,6 +146,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -274,12 +275,11 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         sessionListener = listener;
     }
 
-    @Nullable
-    private static volatile CheckpointListener checkpointListener;
+    private static final CopyOnWriteArrayList<CheckpointListener> checkpointListeners = new CopyOnWriteArrayList<>();
 
     /**
-     * Told on the main thread each time the service stores where its book is, for an in-process follower such as a
-     * cloud sync. The service names no follower: one registers itself at process start.
+     * Told on the main thread each time the service stores where its book is, for in-process followers such as a
+     * cloud sync. The service names no follower: each registers itself at process start, and must return at once.
      */
     public interface CheckpointListener {
 
@@ -287,9 +287,12 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         void onCheckpoint(@NonNull Checkpoint checkpoint, boolean playing);
     }
 
-    /** The one listener; null removes it. */
-    public static void setCheckpointListener(@Nullable CheckpointListener listener) {
-        checkpointListener = listener;
+    public static void addCheckpointListener(@NonNull CheckpointListener listener) {
+        checkpointListeners.addIfAbsent(listener);
+    }
+
+    public static void removeCheckpointListener(@NonNull CheckpointListener listener) {
+        checkpointListeners.remove(listener);
     }
 
     /** What to play. Handed to the service in-process by {@link #start}, never through preferences. */
@@ -1935,9 +1938,12 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         written = checkpoint;
         adopted = null;
         lastCheckpointAt = SystemClock.elapsedRealtime();
-        CheckpointListener listener = checkpointListener;
-        if (listener != null) {
-            listener.onCheckpoint(checkpoint, wantPlaying);
+        for (CheckpointListener listener : checkpointListeners) { // a snapshot, in the order they registered
+            try {
+                listener.onCheckpoint(checkpoint, wantPlaying);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "checkpoint listener failed", e); // a follower's failure is never the player's
+            }
         }
         //legacy book-level seconds, written for the book lists only
         final String url = checkpoint.bookUrl;

@@ -113,7 +113,8 @@ public class BooksListAddapter extends RecyclerView.Adapter<BooksListAddapter.My
     /**
      * Shows the cover of {@code book} in {@code view}, as every list does (the book screen's player too): the parental
      * control's mask; the user's own cover ({@link OwnCover}); for a site whose covers are never requested the one
-     * read from its audio, else the default one; {@code photo} (a URL, a file or a content URI); else the default one.
+     * read from its audio, else the default one; {@code photo} (a URL, a file or a content URI; the default one when
+     * the URL does not load); else the default one.
      *
      * @return the book's URL while its default cover shows for want of the one from its audio, else null
      */
@@ -142,10 +143,13 @@ public class BooksListAddapter extends RecyclerView.Adapter<BooksListAddapter.My
             } else if (photo.startsWith("/") || photo.contains(":\\")) {
                 Glide.with(view).load(new java.io.File(photo)).into(view);
             } else {
-                Glide.with(view).load(com.fanok.audiobooks.net.Covers.glide(photo)).into(view);
+                // a cover that does not load (gone, blocked here) is a book without one: the default cover
+                Glide.with(view).load(com.fanok.audiobooks.net.Covers.glide(photo))
+                        .error(DefaultCover.gradient(view.getContext(), book.getUrl())).into(view);
             }
         } else {
-            view.setImageDrawable(DefaultCover.gradient(view.getContext(), book.getUrl())); // a book without a cover
+            // a book without a cover; through Glide, so a request of the row's previous book cannot land over it
+            Glide.with(view).load(DefaultCover.gradient(view.getContext(), book.getUrl())).into(view);
         }
         return null;
     }

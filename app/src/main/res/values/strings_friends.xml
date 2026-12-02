@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- «Сеть друзей» (friends.ui): the drawer's entry and the switcher of its four sub-sections (FriendsSection) -->
+    <string name="menu_friends">Сеть друзей</string>
+    <string name="friends_switcher_desc">Сеть друзей: %1$s. Выбрать раздел</string>
+    <string name="friends_section_friends">Друзья</string>
+    <string name="friends_section_feed">Что слушают друзья</string>
+    <string name="friends_section_add">Добавить друга</string>
+    <string name="friends_section_profile">Мой профиль</string>
+
+    <!-- the first entry (JoinFragment) -->
+    <string name="friends_join_about">Друзья видят ваше имя, что вы слушаете, историю и избранное: книги, авторов и чтецов. Остальные участники видят только имя.</string>
+    <string name="friends_join_name">Ваше имя</string>
+    <string name="friends_join">Подключиться</string>
+    <string name="friends_join_creating">Создаём ваш код…</string>
+    <string name="friends_join_registering">Подключаемся к сети…</string>
+    <string name="friends_join_offline">Нет связи — подключимся автоматически</string>
+    <string name="friends_name_too_long">Имя слишком длинное</string>
+
+    <!-- the status line over the friends (FriendsTexts.status) -->
+    <string name="friends_status_never">Ещё не обновлялось</string>
+    <string name="friends_status_offline">Нет связи</string>
+    <string name="friends_status_online">В сети сейчас %1$d</string>
+    <string name="friends_status_updated">обновлено %1$s</string>
+    <string name="friends_status_route">через %1$s</string>
+    <string name="friends_status_unsent">есть неотправленное</string>
+    <string name="friends_status_off">Сеть друзей выключена</string>
+    <string name="friends_passive">Сеть друзей активна на другом устройстве</string>
+    <string name="friends_take_over">Использовать здесь</string>
+
+    <!-- Друзья (FriendsListFragment, FriendsAdapter) -->
+    <string name="friends_empty">Пока нет друзей. Обменяйтесь с другом именем и кодом.</string>
+    <string name="friends_accept">Принять</string>
+    <string name="friends_decline">Отклонить</string>
+    <string name="friends_incoming">хочет добавить вас в друзья</string>
+    <string name="friends_outgoing">заявка отправлена</string>
+    <string name="friends_cancel_request">Отменить заявку</string>
+    <string name="friends_rename">Переименовать</string>
+    <string name="friends_rename_helper">Пустое — вернётся имя, которое друг выбрал сам</string>
+    <string name="friends_remove">Удалить из друзей</string>
+    <string name="friends_remove_confirm">Удалить %1$s из друзей?</string>
+    <string name="friends_tag">#%1$s</string>
+
+    <!-- a person's state line (FriendsTexts.state): the title, then its percent when known -->
+    <string name="friends_title_percent">%1$s — %2$d %%</string>
+    <string name="friends_playing">слушает: %1$s</string>
+    <string name="friends_paused">на паузе: %1$s</string>
+    <string name="friends_finished">дослушал(а): %1$s</string>
+    <string name="friends_playing_unknown">слушает книгу</string>
+    <string name="friends_online">в сети</string>
+    <string name="friends_seen">был(а) %1$s</string>
+    <string name="friends_never">ещё не был(а) в сети</string>
+    <string name="friends_silent">давно не был(а)</string>
+    <!-- FriendsTexts.ago: under a minute, minutes, hours today, yesterday, a date this year, an older one -->
+    <string-array name="friends_ago">
+        <item>только что</item>
+        <item>%1$d мин назад</item>
+        <item>%1$d ч назад</item>
+        <item>вчера</item>
+        <item>%1$d %2$s</item>
+        <item>%1$d %2$s %3$d</item>
+    </string-array>
+    <string-array name="friends_months">
+        <item>янв</item>
+        <item>фев</item>
+        <item>мар</item>
+        <item>апр</item>
+        <item>мая</item>
+        <item>июн</item>
+        <item>июл</item>
+        <item>авг</item>
+        <item>сен</item>
+        <item>окт</item>
+        <item>ноя</item>
+        <item>дек</item>
+    </string-array>
+
+    <!-- Что слушают друзья (FeedFragment): the line under a book's title -->
+    <string name="friends_feed_playing">%1$s · слушает</string>
+    <string name="friends_feed_finished">%1$s · дослушал(а) %2$s</string>
+    <string name="friends_feed_seen">%1$s · слушал(а) %2$s</string>
+    <string name="friends_feed_favorite">%1$s · добавил(а) в избранное %2$s</string>
+    <string name="friends_feed_percent">%1$s, %2$d %%</string>
+    <string name="friends_feed_more">%1$s · и ещё %2$d</string>
+    <string name="friends_feed_empty">Здесь появятся книги, которые слушают ваши друзья</string>
+
+    <!-- Добавить друга (AddFragment) and the block of one's own name and code (friends_me) -->
+    <string name="friends_me_title">Ваше имя и код</string>
+    <string name="friends_me_hint">Сообщите их другу — и он добавит вас. Или введите его имя и код:</string>
+    <string name="friends_copy">Скопировать</string>
+    <string name="friends_friend_name">Имя друга</string>
+    <string name="friends_code">Код</string>
+    <string name="friends_add">Добавить</string>
+    <string name="friends_added_done">Готово. Вы станете друзьями, как только приложение друга выйдет в сеть.</string>
+    <string name="friends_added_queued">Нет связи. Добавим автоматически, когда она появится.</string>
+    <string name="friends_added_not_found">Не нашли участника с таким именем и кодом. Проверьте оба.</string>
+    <string name="friends_added_bad_code">В коде 8 знаков: буквы и цифры.</string>
+    <string name="friends_added_self">Это ваш собственный код.</string>
+    <string name="friends_added_already">Вы уже друзья или заявка уже отправлена.</string>
+    <string name="friends_find_title">Найти по имени (без кода)</string>
+    <string name="friends_find_name">Имя</string>
+    <string name="friends_find">Найти</string>
+    <string name="friends_find_note">Без кода друг должен будет подтвердить заявку</string>
+    <string name="friends_find_offline">Нет связи</string>
+    <string name="friends_find_nobody">Никого не найдено</string>
+    <string name="friends_request">Отправить заявку</string>
+    <string name="friends_already">уже друзья</string>
+
+    <!-- Мой профиль (ProfileFragment) -->
+    <string name="friends_edit_name">Изменить имя</string>
+    <string name="friends_new_code">Сменить код</string>
+    <string name="friends_new_code_confirm">Старый код перестанет работать. Уже добавленные друзья останутся.</string>
+    <string name="friends_enabled">Сеть друзей включена</string>
+    <string name="friends_enabled_summary">Выключенная не выходит в сеть; друзья и ваш код остаются</string>
+    <string name="friends_show_listening">Показывать, что я слушаю</string>
+    <string name="friends_show_listening_summary">Друзья видят книгу и сколько вы прослушали</string>
+    <string name="friends_shared_title">Что видят друзья</string>
+    <string name="friends_share_history">История прослушивания</string>
+    <string name="friends_share_favorites">Избранные книги</string>
+    <string name="friends_share_authors">Избранные авторы</string>
+    <string name="friends_share_narrators">Избранные чтецы</string>
+    <string name="friends_mirror">Копия на Яндекс Диске</string>
+    <string name="friends_mirror_summary">Помогает друзьям в России видеть вас, когда остальные пути закрыты. Хранится зашифрованной в общей папке Яндекс Диска.</string>
+    <string name="friends_dht">Использовать DHT</string>
+    <string name="friends_dht_summary">Запасной путь через сеть BitTorrent, когда остальные закрыты. Узлы этой сети видят ваш адрес и чью запись вы ищете.</string>
+    <string name="friends_net_title">Состояние связи</string>
+    <string name="friends_net_members">Участников: %1$s</string>
+    <string name="friends_net_online">В сети сейчас: %1$s</string>
+    <string name="friends_net_synced">Последний обмен: %1$s</string>
+    <string name="friends_net_never">Последний обмен: ещё не было</string>
+    <string name="friends_net_route">Путь: %1$s</string>
+    <string name="friends_net_no_route">Путь: нет</string>
+    <string name="friends_net_unsent">Есть неотправленное</string>
+    <string name="friends_net_unknown">нет данных</string>
+    <!-- the reachability map under it (FriendsTexts.reach): one line for each way to a store -->
+    <string name="friends_reach_ok">%1$s — %2$s с</string>
+    <string name="friends_reach_answers">%1$s — отвечает</string>
+    <string name="friends_reach_window">%1$s — только чтение, %2$s с</string>
+    <string name="friends_reach_failed">%1$s — нет ответа</string>
+    <string name="friends_reach_dht_failed">%1$s — недоступен в этой сети</string>
+    <string name="friends_reach_untried">%1$s — не проверялось</string>
+    <string name="friends_reach_forbidden">%1$s — запрещено в этом регионе</string>
+    <string name="friends_reach_off">%1$s — выключено</string>
+    <plurals name="friends_reach_dht">
+        <item quantity="one">%1$s — %2$d узел</item>
+        <item quantity="few">%1$s — %2$d узла</item>
+        <item quantity="many">%1$s — %2$d узлов</item>
+        <item quantity="other">%1$s — %2$d узла</item>
+    </plurals>
+    <string name="friends_sync_now">Обновить сейчас</string>
+
+    <!-- a friend's screen (FriendFragment) -->
+    <string name="friends_now">Слушает сейчас</string>
+    <string name="friends_now_paused">На паузе</string>
+    <string name="friends_now_finished">Дослушал(а)</string>
+    <string name="friends_was">Слушал(а) %1$s</string>
+    <string name="friends_percent">%1$d %%</string>
+    <string name="friends_open_book">Открыть книгу</string>
+    <string name="friends_to_favorite">В избранное</string>
+    <string name="friends_in_favorite">Уже в избранном</string>
+    <string name="friends_find_elsewhere">Найти в других источниках</string>
+
+    <!-- the friend's lists under their card (FriendFragment, CreditsAdapter): the switcher's names, the rows' lines -->
+    <string name="friends_list_history">История</string>
+    <string name="friends_list_favorites">Избранное</string>
+    <string name="friends_list_authors">Авторы</string>
+    <string name="friends_list_narrators">Чтецы</string>
+    <string name="friends_lists_desc">Списки друга: %1$s. Выбрать список</string>
+    <!-- FriendsTexts.day: today, yesterday, a date of this year, an older one -->
+    <string-array name="friends_day">
+        <item>сегодня</item>
+        <item>вчера</item>
+        <item>%1$d %2$s</item>
+        <item>%1$d %2$s %3$d</item>
+    </string-array>
+    <string name="friends_shelf_listened">слушал(а) %1$s</string>
+    <string name="friends_shelf_finished">дослушал(а) %1$s</string>
+    <string name="friends_shelf_since">в избранном с %1$s</string>
+    <string name="friends_to_favorite_authors">В избранные авторы</string>
+    <string name="friends_to_favorite_narrators">В избранные чтецы</string>
+    <string name="friends_add_all">Добавить всё в избранное</string>
+    <plurals name="friends_add_all_confirm">
+        <item quantity="one">Добавить в ваше избранное %d книгу, которой там ещё нет?</item>
+        <item quantity="few">Добавить в ваше избранное %d книги, которых там ещё нет?</item>
+        <item quantity="many">Добавить в ваше избранное %d книг, которых там ещё нет?</item>
+        <item quantity="other">Добавить в ваше избранное %d книги, которых там ещё нет?</item>
+    </plurals>
+    <string name="friends_add_all_none">Все эти книги уже в вашем избранном</string>
+    <string name="friends_add_all_done">Добавлено %1$d</string>
+</resources>

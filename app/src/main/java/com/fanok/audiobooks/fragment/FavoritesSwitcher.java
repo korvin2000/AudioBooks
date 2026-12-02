@@ -72,7 +72,7 @@ public final class FavoritesSwitcher {
     }
 
     /** Opens the menu of a switcher: {@code anchor} is the switcher, {@code arrow} its arrow. */
-    interface Opener {
+    public interface Opener {
         void open(@NonNull MainActivity activity, @NonNull View anchor, @NonNull View arrow);
     }
 
@@ -89,9 +89,9 @@ public final class FavoritesSwitcher {
 
     /**
      * Puts a switcher ("{@code icon} {@code name} ⌄") on the toolbar for {@code owner}, in place of the title; a tap
-     * calls {@code opener}. Избранное and the history (its listening status) share it.
+     * calls {@code opener}. Избранное, the history (its listening status) and «Сеть друзей» share it.
      */
-    static void install(@NonNull Fragment owner, @DrawableRes int icon, @NonNull String name,
+    public static void install(@NonNull Fragment owner, @DrawableRes int icon, @NonNull String name,
             @NonNull String description, @NonNull Opener opener) {
         MainActivity activity = owner.getActivity() instanceof MainActivity ? (MainActivity) owner.getActivity() : null;
         Toolbar toolbar = activity == null ? null : activity.findViewById(R.id.toolbar);
@@ -121,7 +121,7 @@ public final class FavoritesSwitcher {
     }
 
     /** Takes the switcher down if {@code owner} has it; the toolbar shows the title again. */
-    static void uninstall(@NonNull Fragment owner) {
+    public static void uninstall(@NonNull Fragment owner) {
         View view = switcher(owner);
         if (view == null) {
             return;
@@ -144,7 +144,7 @@ public final class FavoritesSwitcher {
     }
 
     /** The subtitle under the switcher (an active filter); false if {@code owner} has no switcher. */
-    static boolean setSubtitle(@NonNull Fragment owner, @Nullable CharSequence text) {
+    public static boolean setSubtitle(@NonNull Fragment owner, @Nullable CharSequence text) {
         View view = switcher(owner);
         if (view == null) {
             return false;
@@ -215,7 +215,7 @@ public final class FavoritesSwitcher {
      * The menu of a switcher: {@code names} with the one at {@code checked} ticked; {@code pick} gets the index
      * chosen. The arrow points up while it is open.
      */
-    static void choose(@NonNull MainActivity activity, @NonNull View anchor, @NonNull View arrow,
+    public static void choose(@NonNull MainActivity activity, @NonNull View anchor, @NonNull View arrow,
             @NonNull String[] names, int checked, @NonNull IntConsumer pick) {
         if (!anchor.isAttachedToWindow() || activity.isFinishing()) {
             arrow.setRotation(0);

@@ -35,4 +35,9 @@ public interface FavoritePersonDao {
 
     @Query("SELECT name FROM favorite_person WHERE kind = :kind")
     List<String> getNames(int kind);
+
+    /** Changes whenever a row comes, goes or learns a page: the friends network reads the table only then. */
+    @Query("SELECT COUNT(id) || ':' || IFNULL(MAX(id), 0) || ':' || IFNULL(MAX(added_at), 0) || ':'"
+            + " || IFNULL(SUM(LENGTH(urls)), 0) FROM favorite_person")
+    String signature();
 }

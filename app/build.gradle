@@ -156,6 +156,8 @@ dependencies {
     implementation 'com.diogobernardino:williamchart:2.2'
 
     implementation 'it.xabaras.android:recyclerview-swipedecorator:1.4'
+    // friends network: Ed25519, X25519, ChaCha20 and HKDF through the lightweight API (no JCA provider registered)
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
 
     def room_version = "2.8.4"
     implementation "androidx.room:room-runtime:$room_version"

@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Сеть друзей → Мой профиль (friends.ui.ProfileFragment): the name and the code, the two switches in the manner of the
+     sleep timer's, the state of the connection and «Обновить сейчас». -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="@style/ThemeOverlay.App.Friends">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="@dimen/text_margin">
+
+        <include
+            android:id="@+id/me"
+            layout="@layout/friends_me" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/text_margin"
+            android:paddingEnd="@dimen/text_margin">
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/enabled"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="48dp"
+                android:text="@string/friends_enabled"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_enabled_summary"
+                android:textColor="?attr/subTextColor"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/friends_shared_title"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/listening"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:text="@string/friends_show_listening"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_show_listening_summary"
+                android:textColor="?attr/subTextColor"
+                android:textSize="14sp" />
+
+            <!-- the lists friends see (Friends.setShared): one switched off is published empty -->
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/shareHistory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:text="@string/friends_share_history"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/shareFavorites"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/friends_share_favorites"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/shareAuthors"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/friends_share_authors"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/shareNarrators"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/friends_share_narrators"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <!-- consent to the relay's read-only copy on Yandex Disk (Friends.setMirrored); the text names the service -->
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/mirror"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:text="@string/friends_mirror"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_mirror_summary"
+                android:textColor="?attr/subTextColor"
+                android:textSize="14sp" />
+
+            <!-- the BitTorrent DHT as one more store (Friends.setDht); the text says what its nodes see -->
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/dht"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:text="@string/friends_dht"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_dht_summary"
+                android:textColor="?attr/subTextColor"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/friends_net_title"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/net"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="?attr/subTextColor"
+                android:textSize="14sp"
+                tools:text="Участников: 124\nВ сети сейчас: 12\nПоследний обмен: 12:04\nПуть: узел" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/syncNow"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/friends_sync_now" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

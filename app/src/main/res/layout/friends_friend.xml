@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A friend (friends.ui.FriendFragment): one list, friends_friend_head on top, then the rows of the friend's list the
+     toolbar's switcher chose: the app's book rows, or its people rows. -->
+<androidx.recyclerview.widget.RecyclerView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/list"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />

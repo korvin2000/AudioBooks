@@ -1,0 +1,116 @@
+package com.fanok.audiobooks.friends.ui;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.RecyclerView;
+import com.fanok.audiobooks.R;
+import com.fanok.audiobooks.databinding.FriendsItemBinding;
+import com.fanok.audiobooks.friends.Friends;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The rows of Друзья: requests to answer with «Принять» / «Отклонить», friends, my requests. Ids are stable, so a
+ * redraw (every change, every minute) keeps a TV remote's focus on its row.
+ */
+final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
+
+    enum Action { OPEN, MENU, ACCEPT, DECLINE }
+
+    interface Listener {
+        void onRow(@NonNull Friends.Person person, @NonNull Action action);
+    }
+
+    private final List<Friends.Person> mPeople = new ArrayList<>();
+    private final Listener mListener;
+    private long mNow;
+
+    FriendsAdapter(@NonNull Listener listener) {
+        mListener = listener;
+        setHasStableIds(true);
+    }
+
+    @SuppressLint("NotifyDataSetChanged") // a handful of rows, matched by id
+    void setItems(@NonNull List<Friends.Person> people, long now) {
+        mPeople.clear();
+        mPeople.addAll(people);
+        mNow = now;
+        notifyDataSetChanged();
+    }
+
+    @Override
+    public long getItemId(int position) {
+        return mPeople.get(position).id.hashCode();
+    }
+
+    @Override
+    public int getItemCount() {
+        return mPeople.size();
+    }
+
+    @NonNull
+    @Override
+    public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        return new Holder(FriendsItemBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull Holder holder, int position) {
+        bind(holder.binding, mPeople.get(position), mNow);
+    }
+
+    /** A person's row: also a search result's, whose buttons its owner sets. */
+    static void bind(@NonNull FriendsItemBinding row, @NonNull Friends.Person p, long now) {
+        Context context = row.getRoot().getContext();
+        FriendsSection.avatar(row.avatar, p.id, p.name);
+        row.name.setText(p.name);
+        row.tag.setText(context.getString(R.string.friends_tag, p.tag));
+        row.state.setText(FriendsTexts.state(context, p, FriendsSection.book(context, p), now));
+        boolean incoming = p.relation == Friends.Relation.INCOMING;
+        row.first.setVisibility(incoming ? View.VISIBLE : View.GONE);
+        row.second.setVisibility(incoming ? View.VISIBLE : View.GONE);
+        row.first.setText(R.string.friends_accept);
+        row.second.setText(R.string.friends_decline);
+        // a request is answered by its buttons; the row itself takes no focus then
+        row.row.setClickable(!incoming);
+        row.row.setLongClickable(!incoming);
+        row.row.setFocusable(!incoming);
+    }
+
+    final class Holder extends RecyclerView.ViewHolder {
+        final FriendsItemBinding binding;
+
+        Holder(@NonNull FriendsItemBinding binding) {
+            super(binding.getRoot());
+            this.binding = binding;
+            binding.row.setOnClickListener(v -> act(person() != null
+                    && person().relation == Friends.Relation.FRIEND ? Action.OPEN : Action.MENU));
+            binding.row.setOnLongClickListener(v -> act(Action.MENU));
+            // a TV remote: the menu key opens the row's menu, as a long press does
+            binding.row.setOnKeyListener((v, keyCode, event) -> keyCode == KeyEvent.KEYCODE_MENU
+                    && (event.getAction() != KeyEvent.ACTION_UP || act(Action.MENU)));
+            binding.first.setOnClickListener(v -> act(Action.ACCEPT));
+            binding.second.setOnClickListener(v -> act(Action.DECLINE));
+        }
+
+        @Nullable
+        private Friends.Person person() {
+            int position = getBindingAdapterPosition();
+            return position >= 0 && position < mPeople.size() ? mPeople.get(position) : null;
+        }
+
+        private boolean act(@NonNull Action action) {
+            Friends.Person p = person();
+            if (p != null) {
+                mListener.onRow(p, action);
+            }
+            return true;
+        }
+    }
+}

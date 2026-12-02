@@ -55,6 +55,8 @@ import com.fanok.audiobooks.fragment.FavoriteFragment;
 import com.fanok.audiobooks.fragment.ProxyDialogFragment;
 import com.fanok.audiobooks.fragment.SettingsFragment;
 import com.fanok.audiobooks.fragment.SourcesDialogFragment;
+import com.fanok.audiobooks.friends.Friends;
+import com.fanok.audiobooks.friends.ui.FriendsSection;
 import com.fanok.audiobooks.interface_pacatge.main.MainView;
 import com.fanok.audiobooks.net.AppProxy;
 import com.fanok.audiobooks.net.ProxyFinder;
@@ -325,6 +327,28 @@ public class MainActivity extends MvpAppCompatActivity
         }
     }
 
+    /**
+     * The "Сеть друзей" entry ends with the friend requests to answer, hidden while there are none: the drawer's badge,
+     * or the side menu's text ("Сеть друзей · 2"). The network tells of every change while this screen is started.
+     */
+    private void updateFriendsEntry() {
+        int requests = FriendsSection.requests();
+        MenuItem item = navigationView == null ? null : navigationView.getMenu().findItem(R.id.nav_friends);
+        View action = item == null ? null : item.getActionView();
+        TextView badge = action == null ? null : action.findViewById(R.id.navFriendsRequests);
+        if (badge != null) {
+            badge.setText(String.valueOf(requests));
+            badge.setVisibility(requests > 0 ? View.VISIBLE : View.GONE);
+        }
+        TextView side = findViewById(R.id.layout_nav_friends);
+        if (side != null) {
+            side.setText(requests > 0 ? getString(R.string.favorites_list_count, getString(R.string.menu_friends),
+                    requests) : getString(R.string.menu_friends));
+        }
+    }
+
+    private final Runnable friendsListener = this::updateFriendsEntry;
+
     /** The "Источники" entry names the catalog source, as it is when the drawer starts to open. */
     private void updateSourcesEntry() {
         Provider catalog = Provider.current();
@@ -341,6 +365,8 @@ public class MainActivity extends MvpAppCompatActivity
     protected void onStart() {
         super.onStart();
         ProxyFinder.get(this).addListener(proxyListener); // onResume looks at the state of now
+        Friends.addListener(friendsListener);
+        updateFriendsEntry();
         if (!freshStart) {
             return;
         }
@@ -417,6 +443,7 @@ public class MainActivity extends MvpAppCompatActivity
     @Override
     protected void onStop() {
         ProxyFinder.get(this).removeListener(proxyListener);
+        Friends.removeListener(friendsListener);
         super.onStop();
     }
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The controls of «Сеть друзей» (buttons, fields, switches) in the link accent of all three themes, as the sleep
+         timer has them: colorPrimary is the toolbar colour, near the cards' background (the very same on the black
+         theme), so an outlined button's label would all but vanish. -->
+    <style name="ThemeOverlay.App.Friends" parent="ThemeOverlay.App.SleepTimer" />
+</resources>
