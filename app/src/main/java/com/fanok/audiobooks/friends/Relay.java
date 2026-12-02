@@ -83,8 +83,10 @@ final class Relay implements Sync.Transport {
     /** The app's proxy the clients were built for, null when none is used. */
     private ProxyConfig proxy;
     private String net = "";
-    /** What the last answer came through ("узел", "дверь", "прокси"). */
+    /** What the last answer came through ("узел", "дверь", "прокси"); calls made, for pacing; the check's end. */
     String label;
+    int calls;
+    private long deadline = Long.MAX_VALUE;
 
     Relay(Context app, Db db, BooleanSupplier yandex) {
         this.app = app;
@@ -117,8 +119,17 @@ final class Relay implements Sync.Transport {
         }
     }
 
+    /** An end no call may pass (elapsedRealtime; MAX_VALUE: none): «Проверить связь»'s one deadline. */
+    void until(long end) {
+        deadline = end;
+    }
+
     @Override
     public byte[] call(byte[] request) throws IOException {
+        calls++;
+        if (SystemClock.elapsedRealtime() >= deadline) {
+            throw new IOException("the check's time is up");
+        }
         List<Routes.Route> order = routes.order(urls(), vias(), net, SystemClock.elapsedRealtime());
         if (order.isEmpty()) {
             throw new IOException("every route rests");
@@ -147,14 +158,18 @@ final class Relay implements Sync.Transport {
     }
 
     /**
-     * Probes (stage 4b): every route not used on this network for 30 minutes gets one INFO, all at once, until
-     * {@code until} (the monotonic clock). What each did goes into the map only, never into a route's rest or the
-     * order a round tries them in; one still silent at the end was not seen to fail, and is left out.
+     * Probes (stage 4b): every route not used on this network for 30 minutes ({@code all}: every route, «Проверить
+     * связь») gets one INFO, all at once, until {@code until} (the monotonic clock). What each did goes into the map
+     * only, never into a route's rest or the order a round tries them in; one still silent at the end was not seen to
+     * fail, and is left out. While the store asks all to wait (429) none is called. Whether it ran.
      */
-    void probe(long until) {
-        List<Routes.Route> stale = routes.probe(urls(), vias(), net, System.currentTimeMillis());
-        if (stale.isEmpty() || until <= SystemClock.elapsedRealtime()) {
-            return;
+    boolean probe(long until, boolean all) {
+        List<Routes.Route> stale = routes.probe(urls(), vias(), net, all ? Long.MAX_VALUE : System.currentTimeMillis());
+        long now = SystemClock.elapsedRealtime();
+        if (until <= now || routes.paused(now)) {
+            return false; // not checked: the time is up, or the store asks all to wait
+        } else if (stale.isEmpty()) {
+            return true;
         }
         byte[] request = Wire.info();
         BlockingQueue<Outcome> outcomes = new LinkedBlockingQueue<>();
@@ -182,6 +197,7 @@ final class Relay implements Sync.Transport {
                 c.cancel();
             }
         }
+        return true;
     }
 
     /** The reachability map's routes on this network: every address through every way out, as it last fared. */
@@ -195,7 +211,7 @@ final class Relay implements Sync.Transport {
                         : java.net.URI.create(url).getHost();
                 out.add(new Friends.Reach(Friends.Reach.Kind.STORE, via.isEmpty() ? name : name + " через прокси",
                         s == null ? Friends.Reach.State.NOT_TRIED : s[1] != 0 ? Friends.Reach.State.OK
-                                : Friends.Reach.State.FAILED, s == null ? -1 : s[2], s == null ? 0 : s[0], -1));
+                                : Friends.Reach.State.FAILED, s == null ? -1 : s[2], s == null ? 0 : s[0], -1, -1));
             }
         }
         return out;
@@ -273,7 +289,7 @@ final class Relay implements Sync.Transport {
         List<Call> calls = new ArrayList<>();
         Map<String, Routes.Route> silent = new HashMap<>();
         IOException last = new IOException("no route answered");
-        long end = SystemClock.elapsedRealtime() + RACE_MS;
+        long end = Math.min(deadline, SystemClock.elapsedRealtime() + RACE_MS);
         int next = 0;
         try {
             start(order.get(next++), false, request, custom, outcomes, calls, silent);
@@ -321,10 +337,7 @@ final class Relay implements Sync.Transport {
         silent.put(route.id(), route);
         long started = SystemClock.elapsedRealtime();
         boolean lenient = retry || routes.lenient(route, net);
-        Call call = client(route, lenient, custom).newCall(new Request.Builder().url(route.url)
-                .header("User-Agent", "tropa/1")
-                .post(RequestBody.create(request, BINARY))
-                .build());
+        Call call = client(route, lenient, custom).newCall(request(route.url, request));
         calls.add(call);
         call.enqueue(new Callback() {
             @Override
@@ -353,6 +366,16 @@ final class Relay implements Sync.Transport {
                 }
             }
         });
+    }
+
+    /**
+     * A TR/1 request to {@code url}: {@code User-Agent: tropa/1}, and {@code Accept-Encoding: identity}: the bodies are
+     * binary and compact already, and a host's gzip drops the length its early answer relies on. Set by hand, it also
+     * keeps OkHttp from asking for gzip itself.
+     */
+    static Request request(String url, byte[] body) {
+        return new Request.Builder().url(url).header("User-Agent", "tropa/1").header("Accept-Encoding", "identity")
+                .post(RequestBody.create(body, BINARY)).build();
     }
 
     private static long retryAfter(String header) {

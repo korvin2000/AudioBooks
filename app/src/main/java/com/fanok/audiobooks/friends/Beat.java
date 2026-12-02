@@ -50,8 +50,13 @@ final class Beat {
     }
 
     void published(String state, long now) {
+        published(state, now, PRESENCE_MS);
+    }
+
+    /** Published at {@code now}; the heartbeat in {@code every} ms ({@link Rhythm#beat}). */
+    void published(String state, long now, long every) {
         quiet(state);
-        heartbeat = now + PRESENCE_MS;
+        heartbeat = now + every;
     }
 
     /** How long until the next publication; {@link Long#MAX_VALUE} for none. */

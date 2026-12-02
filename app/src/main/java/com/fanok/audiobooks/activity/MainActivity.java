@@ -328,22 +328,23 @@ public class MainActivity extends MvpAppCompatActivity
     }
 
     /**
-     * The "Сеть друзей" entry ends with the friend requests to answer, hidden while there are none: the drawer's badge,
-     * or the side menu's text ("Сеть друзей · 2"). The network tells of every change while this screen is started.
+     * The "Сеть друзей" entry ends with the friend requests to answer, else what is new in the feed, hidden while there
+     * is neither: the drawer's badge, or the side menu's text ("Сеть друзей · 2"), at most "9+". The network tells of
+     * every change while this screen is started.
      */
     private void updateFriendsEntry() {
-        int requests = FriendsSection.requests();
+        String count = FriendsSection.badge();
         MenuItem item = navigationView == null ? null : navigationView.getMenu().findItem(R.id.nav_friends);
         View action = item == null ? null : item.getActionView();
         TextView badge = action == null ? null : action.findViewById(R.id.navFriendsRequests);
         if (badge != null) {
-            badge.setText(String.valueOf(requests));
-            badge.setVisibility(requests > 0 ? View.VISIBLE : View.GONE);
+            badge.setText(count);
+            badge.setVisibility(count.isEmpty() ? View.GONE : View.VISIBLE);
         }
         TextView side = findViewById(R.id.layout_nav_friends);
         if (side != null) {
-            side.setText(requests > 0 ? getString(R.string.favorites_list_count, getString(R.string.menu_friends),
-                    requests) : getString(R.string.menu_friends));
+            side.setText(count.isEmpty() ? getString(R.string.menu_friends)
+                    : getString(R.string.friends_counted, getString(R.string.menu_friends), count));
         }
     }
 

@@ -9,6 +9,7 @@ import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.friends.Friends;
 import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.util.RussianDates;
+import com.fanok.audiobooks.util.RussianResources;
 import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
 import java.util.Collections;
@@ -55,6 +56,11 @@ final class FriendsTexts {
             }
         }
         return lastSeen <= 0 ? Line.NEVER : now - lastSeen >= SILENT_MS ? Line.SILENT : Line.SEEN;
+    }
+
+    /** Pure: a friend listening now, who comes first of the friends. */
+    static boolean playing(@NonNull Friends.Person p) {
+        return p.relation == Friends.Relation.FRIEND && p.online && p.listening == Friends.Listening.PLAYING;
     }
 
     /** Pure: a friend who sinks to the bottom of the list: out of the network for {@link #SILENT_MS}. */
@@ -143,6 +149,103 @@ final class FriendsTexts {
         return name.trim().getBytes(StandardCharsets.UTF_8).length > NAME_BYTES;
     }
 
+    /**
+     * Pure: the line under an entry of a friend's list, {@code when} its day (null: unknown, it was there before they
+     * joined): "в избранном с 12 мар" (the favourite books, authors and narrators), "слушал(а) вчера, 37 %",
+     * "дослушал(а) вчера", or the percent alone (the history); {@code w} are the words of friends_shelf.
+     */
+    @NonNull
+    static String shelf(int list, @Nullable String when, int pct, @NonNull String[] w) {
+        if (list != Friends.HISTORY) {
+            return when == null ? "" : format(w[0], when);
+        }
+        if (when == null) {
+            return pct < 0 ? "" : format(w[4], pct);
+        }
+        return pct >= 100 ? format(w[2], when) : percent(format(w[1], when), pct, w[3]);
+    }
+
+    /**
+     * Pure: an item of «Что слушают друзья», {@code when} the day of LISTENED (null: unknown): "Алиса · начал(а)
+     * слушать", "· слушает, 37 %", "· слушал(а) вчера, 80 %", "· дослушал(а)", "· добавил(а) в избранное", "·
+     * добавил(а) в избранные авторы" (or чтецы, by {@code list}), then " · как у вас" when I have it too; {@code w}
+     * are the words of friends_event.
+     */
+    @NonNull
+    static String event(@NonNull Friends.Happened happened, int list, @NonNull String name, @Nullable String when,
+            int pct, boolean shared, @NonNull String[] w) {
+        String text;
+        switch (happened) {
+            case STARTED:
+                text = format(w[0], name);
+                break;
+            case LISTENING:
+                text = percent(format(w[1], name), pct, w[8]);
+                break;
+            case LISTENED:
+                text = percent(when == null ? format(w[3], name) : format(w[2], name, when), pct, w[8]);
+                break;
+            case FINISHED:
+                text = format(w[4], name);
+                break;
+            case FAVORITE:
+                text = format(w[5], name);
+                break;
+            default:
+                text = format(list == Friends.NARRATORS ? w[7] : w[6], name);
+        }
+        return shared ? format(w[9], text) : text;
+    }
+
+    /**
+     * Pure: the note of a friend's book now, the first row of their screen: "Слушает сейчас · 37 %", "На паузе",
+     * "Дослушал(а)", or, out of the network ({@code ago}: since their status), "Слушал(а) 2 ч назад · 37 %"; {@code w}
+     * are the words of friends_now.
+     */
+    @NonNull
+    static String current(@NonNull Friends.Listening listening, boolean online, @NonNull String ago, int pct,
+            @NonNull String[] w) {
+        if (listening == Friends.Listening.FINISHED) {
+            return w[2];
+        }
+        String text = !online ? format(w[3], ago) : listening == Friends.Listening.PAUSED ? w[1] : w[0];
+        return percent(text, pct, w[4]);
+    }
+
+    /**
+     * Pure: a listener of «Сейчас в сети»: "Алиса · слушает, 37 %", "· на паузе, 37 %", "· дослушал(а)"; a relation
+     * as the network tells it right after the name, before what an ellipsis may take: "Алиса · ваш друг · слушает,
+     * 37 %", "· заявка отправлена ·", "· хочет дружить с вами ·"; then " · как у вас". {@code w} are the words of
+     * friends_around.
+     */
+    @NonNull
+    static String around(@NonNull String name, @NonNull Friends.Listening state, int pct,
+            @NonNull Friends.Relation relation, boolean shared, @NonNull String[] w) {
+        String doing = state == Friends.Listening.FINISHED ? w[2]
+                : percent(state == Friends.Listening.PAUSED ? w[1] : w[0], pct, w[3]);
+        String related = relation == Friends.Relation.FRIEND ? w[4] : relation == Friends.Relation.OUTGOING ? w[5]
+                : relation == Friends.Relation.INCOMING ? w[6] : null;
+        String text = related == null ? format(w[7], name, doing) : format(w[8], name, related, doing);
+        return shared ? format(w[9], text) : text;
+    }
+
+    /** Pure: a count as the drawer's badge and the switcher say it: nothing for none, "3", at most "9+". */
+    @NonNull
+    static String unread(int n) {
+        return n <= 0 ? "" : n > 9 ? "9+" : String.valueOf(n);
+    }
+
+    /** Pure: {@code text} with its percent through {@code pattern} ("%1$s, %2$d %"), or alone when it is unknown. */
+    @NonNull
+    private static String percent(@NonNull String text, int pct, @NonNull String pattern) {
+        return pct < 0 ? text : format(pattern, text, pct);
+    }
+
+    @NonNull
+    private static String format(@NonNull String pattern, Object... args) {
+        return String.format(RUSSIAN, pattern, args);
+    }
+
     // ---------------------------------------------------------------- with the words of the resources
 
     /** "5 мин назад", "вчера", "12 мар". */
@@ -182,16 +285,32 @@ final class FriendsTexts {
     /** "в сети", "был(а) вчера", "ещё не был(а) в сети", "давно не был(а)". */
     @NonNull
     static String presence(@NonNull Context context, @NonNull Friends.Person p, long now) {
-        switch (line(p.listening, p.online, p.lastSeen, false, now)) {
-            case NEVER:
-                return context.getString(R.string.friends_never);
-            case SILENT:
-                return context.getString(R.string.friends_silent);
+        return presence(line(p.listening, p.online, p.lastSeen, false, now), ago(context, p.lastSeen, now),
+                context.getResources().getStringArray(R.array.friends_presence));
+    }
+
+    /**
+     * Pure: where someone is, by their {@link #line}: "в сети", "был(а) 2 ч назад" ({@code ago}), "ещё не был(а) в
+     * сети", "давно не был(а)"; {@code w} are the words of friends_presence.
+     */
+    @NonNull
+    static String presence(@NonNull Line line, @NonNull String ago, @NonNull String[] w) {
+        switch (line) {
             case SEEN:
-                return context.getString(R.string.friends_seen, ago(context, p.lastSeen, now));
+                return format(w[1], ago);
+            case NEVER:
+                return w[2];
+            case SILENT:
+                return w[3];
             default:
-                return context.getString(R.string.friends_online);
+                return w[0];
         }
+    }
+
+    /** Pure: the subtitle of a friend's screen: "Алиса · в сети", "Алиса · был(а) 2 ч назад". */
+    @NonNull
+    static String subtitle(@NonNull String name, @NonNull Line line, @NonNull String ago, @NonNull String[] w) {
+        return join(name, presence(line, ago, w));
     }
 
     /** "Дюна — 37 %", or the title alone when how far is unknown. */
@@ -208,21 +327,11 @@ final class FriendsTexts {
                 res.getStringArray(R.array.friends_months), relative);
     }
 
-    /**
-     * The line under a book of a friend's list: "слушал(а) вчера, 37 %", "дослушал(а) 12 мар" (the history), "в
-     * избранном с 12 мар" (the favourites).
-     */
+    /** The line under a book of a friend's list ({@link #shelf(int, String, int, String[])}). */
     @NonNull
     static String shelf(@NonNull Context context, @NonNull Friends.Entry e, long now) {
-        if (e.list == Friends.FAVORITES) {
-            return context.getString(R.string.friends_shelf_since, day(context, e.day, now, false));
-        }
-        String when = day(context, e.day, now, true);
-        if (e.pct >= 100) {
-            return context.getString(R.string.friends_shelf_finished, when);
-        }
-        String text = context.getString(R.string.friends_shelf_listened, when);
-        return e.pct < 0 ? text : context.getString(R.string.friends_feed_percent, text, e.pct);
+        String when = e.day == 0 ? null : day(context, e.day, now, e.list == Friends.HISTORY);
+        return shelf(e.list, when, e.pct, context.getResources().getStringArray(R.array.friends_shelf));
     }
 
     /** "Акнига, Книга в ухе · в избранном с 12 мар": a friend's author's or narrator's sites, and since when. */
@@ -235,28 +344,36 @@ final class FriendsTexts {
                 sites.append(sites.length() > 0 ? ", " : "").append(site.title);
             }
         }
-        return join(sites.toString(), context.getString(R.string.friends_shelf_since, day(context, e.day, now, false)));
+        return join(sites.toString(), shelf(context, e, now));
     }
 
-    /**
-     * The line under a book in Что слушают друзья: "Алиса · слушает, 37 %" ({@code online}: in the network now),
-     * "Борис · слушал(а) вчера, 80 %", "Борис · дослушал(а) вчера", "Вера · добавил(а) в избранное 12 мар".
-     */
+    /** An item of «Что слушают друзья» ({@link #event(Friends.Happened, int, String, String, int, boolean, String[])}). */
     @NonNull
-    static String event(@NonNull Context context, @NonNull Friends.Event e, boolean online, long now) {
-        String name = e.name == null ? "" : e.name;
-        String when = day(context, e.at, now, true);
-        String text;
-        if (e.happened == Friends.Happened.FAVORITE) {
-            return context.getString(R.string.friends_feed_favorite, name, when);
-        } else if (e.happened == Friends.Happened.LISTENING && online) {
-            text = context.getString(R.string.friends_feed_playing, name);
-        } else if (e.pct >= 100) {
-            return context.getString(R.string.friends_feed_finished, name, when);
-        } else {
-            text = context.getString(R.string.friends_feed_seen, name, when);
-        }
-        return e.pct < 0 ? text : context.getString(R.string.friends_feed_percent, text, e.pct);
+    static String event(@NonNull Context context, @NonNull Friends.Event e, long now) {
+        return event(e.happened, e.list, e.name == null ? "" : e.name, e.at == 0 ? null : day(context, e.at, now, true),
+                e.pct, e.shared, context.getResources().getStringArray(R.array.friends_event));
+    }
+
+    /** The note of {@code p}'s book now ({@link #current(Friends.Listening, boolean, String, int, String[])}). */
+    @NonNull
+    static String current(@NonNull Context context, @NonNull Friends.Person p, long now) {
+        return current(p.listening, p.online, ago(context, p.lastSeen, now), p.percent,
+                context.getResources().getStringArray(R.array.friends_now));
+    }
+
+    /** A listener of «Сейчас в сети» ({@link #around(String, Friends.Listening, int, Friends.Relation, boolean,
+     * String[])}). */
+    @NonNull
+    static String around(@NonNull Context context, @NonNull Friends.Around a) {
+        return around(a.name, a.state, a.pct, a.relation, a.shared,
+                context.getResources().getStringArray(R.array.friends_around));
+    }
+
+    /** The subtitle of a friend's screen: "Алиса · в сети", "Алиса · был(а) 2 ч назад", "Алиса · давно не был(а)". */
+    @NonNull
+    static String subtitle(@NonNull Context context, @NonNull Friends.Person p, long now) {
+        return subtitle(p.name, line(p.listening, p.online, p.lastSeen, false, now), ago(context, p.lastSeen, now),
+                context.getResources().getStringArray(R.array.friends_presence));
     }
 
     /**
@@ -284,9 +401,11 @@ final class FriendsTexts {
     }
 
     /**
-     * A line of the reachability map: «Узел — 0,08 с», «Дверь — нет ответа, 12 мин назад», «Яндекс Диск — только
-     * чтение, 0,4 с», «DHT — 12 узлов», «DHT — недоступен в этой сети», «… — не проверялось», «Яндекс Диск —
-     * запрещено в этом регионе», «DHT — выключено»; what was seen over 5 minutes ago says how long ago.
+     * A line of the reachability map: «Узел — 0,07 с», «Дверь — нет ответа, 12 мин назад», «Яндекс Диск — работает,
+     * 1,1 с», «Яндекс Диск — список есть, файлы не скачиваются», «Яндекс Диск — запрещено в этом регионе», «DHT — 12
+     * узлов, ваша запись на месте», «DHT — 12 узлов, записи пока нет», «DHT — не отвечает в этой сети», «DHT — в
+     * мобильной сети только по кнопке», «DHT — выключено», «… — не проверялось»; what was seen over 5 minutes ago says
+     * how long ago.
      */
     @NonNull
     static String reach(@NonNull Context context, @NonNull Friends.Reach r, long now) {
@@ -299,15 +418,25 @@ final class FriendsTexts {
                 return context.getString(R.string.friends_reach_off, r.label);
             case NOT_TRIED:
                 return context.getString(R.string.friends_reach_untried, r.label);
+            case MANUAL:
+                return context.getString(R.string.friends_reach_manual, r.label);
+            case UNCHECKED:
+                return context.getString(R.string.friends_reach_unchecked, r.label);
+            case PARTIAL:
+                line = context.getString(R.string.friends_reach_partial, r.label);
+                break;
             case FAILED:
                 line = context.getString(dht ? R.string.friends_reach_dht_failed : R.string.friends_reach_failed,
                         r.label);
                 break;
             default:
-                line = dht ? context.getResources().getQuantityString(R.plurals.friends_reach_dht, r.nodes, r.label,
-                        r.nodes) : r.ms < 0 ? context.getString(R.string.friends_reach_answers, r.label)
+                // the Russian plural rules whatever the device's language (1 узел, 2–4 узла, 5–20 узлов, 21 узел)
+                line = dht ? RussianResources.of(context).getQuantityString(R.plurals.friends_reach_dht, r.nodes,
+                        r.label, r.nodes) : r.ms < 0 ? context.getString(R.string.friends_reach_answers, r.label)
                         : context.getString(r.kind == Friends.Reach.Kind.WINDOW ? R.string.friends_reach_window
                                 : R.string.friends_reach_ok, r.label, seconds(r.ms));
+                line = !dht || r.record < 0 ? line : line + ", " + context.getString(r.record > 0
+                        ? R.string.friends_reach_record : R.string.friends_reach_no_record);
         }
         return r.at > 0 && now - r.at > 5 * DateUtils.MINUTE_IN_MILLIS ? line + ", " + ago(context, r.at, now) : line;
     }

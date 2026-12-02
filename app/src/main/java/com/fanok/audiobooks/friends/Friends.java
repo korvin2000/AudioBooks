@@ -11,7 +11,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -52,9 +51,16 @@ public final class Friends {
         public final boolean mirrored;
         /** «Использовать DHT»: my record goes into the BitTorrent DHT, and friends' are read from it when need be. */
         public final boolean dht;
+        /** An invitation to share as plain text, no links: my name and code, and where to add me. */
+        public final String invite;
+        /** «Показывать всем, что я слушаю»: in effect with {@link #listening} only. */
+        public final boolean open;
 
         Profile(String nick, String tag, String code, Phase phase, boolean passive, boolean enabled,
-                boolean listening, int shares, boolean mirrored, boolean dht) {
+                boolean listening, int shares, boolean mirrored, boolean dht, boolean open) {
+            this.open = open;
+            this.invite = code.isEmpty() ? "" : "Я в „Аудиокнигах“: " + nick + ", код " + code
+                    + ". Добавьте меня в разделе „Сеть друзей“.";
             this.nick = nick;
             this.tag = tag;
             this.code = code;
@@ -87,9 +93,9 @@ public final class Friends {
     }
 
     /**
-     * An entry of a friend's list: its ref (opaque, for {@link #resolve} and {@link #mine}), how far they listened
-     * (0…100, -1 unknown), the day (epoch ms of that day, UTC) it was added or last opened, and its card once here:
-     * a book in lists 0 and 1, a credit in lists 2 and 3, null until resolved.
+     * An entry of a friend's list: its ref (opaque, for {@link #resolve}), how far they listened (0…100, -1 unknown),
+     * the day (epoch ms of that day, UTC) it was added or last opened, 0 when not known (it was there before they
+     * joined), and its card once here: a book in lists 0 and 1, a credit in lists 2 and 3, null until resolved.
      */
     public static final class Entry {
         public final String ref;
@@ -111,12 +117,18 @@ public final class Friends {
         }
     }
 
-    /** What a friend did with a book, as {@link #feed} tells it. */
-    public enum Happened { LISTENING, LISTENED, FAVORITE }
+    /**
+     * What a friend did, as {@link #feed} tells it: STARTED a book (first seen within the last day, «начал(а)
+     * слушать»), is LISTENING now, LISTENED earlier (with its percent), FINISHED it («дослушал(а)»), added it to their
+     * FAVORITE books, or FOLLOWED a person (a favourite author or narrator, {@link Event#credit}).
+     */
+    public enum Happened { STARTED, LISTENING, LISTENED, FINISHED, FAVORITE, FOLLOWED }
 
     /**
      * One item of «Что слушают друзья»: who ({@code person}: their id; {@code name}), what, when (epoch ms: the
-     * status's time, else the entry's day), how far (0…100, -1 unknown), the book's ref and card (null until resolved).
+     * status's time, else the entry's day), how far (0…100, -1 unknown), the list it comes from ({@link #FAVORITES}…,
+     * -1 for the status), the ref and its card (a book, or for FOLLOWED a credit; null until resolved), and whether
+     * the same book or person is in my own library ({@code shared}: «как у вас»).
      */
     public static final class Event {
         public final String person;
@@ -124,17 +136,59 @@ public final class Friends {
         public final Happened happened;
         public final long at;
         public final int pct;
+        public final int list;
         public final String ref;
+        public final boolean shared;
         @Nullable
         public final Book book;
+        @Nullable
+        public final Credit credit;
 
-        Event(String person, String name, Happened happened, long at, int pct, String ref, @Nullable Book book) {
+        Event(String person, String name, Happened happened, long at, int pct, int list, String ref, boolean shared,
+                @Nullable Book book, @Nullable Credit credit) {
             this.person = person;
             this.name = name;
             this.happened = happened;
             this.at = at;
             this.pct = pct;
+            this.list = list;
             this.ref = ref;
+            this.shared = shared;
+            this.book = book;
+            this.credit = credit;
+        }
+    }
+
+    /**
+     * A participant listening openly now («Сейчас в сети»): who ({@code id}, the name shown, the tag), how they relate
+     * to me, the state as their status says it (PLAYING, PAUSED or FINISHED: only PLAYING is listening), how far
+     * (0…100, -1 unknown), when (epoch ms), the book's ref and card (null until resolved through {@link #resolve}),
+     * and whether the book is in my library ({@code shared}). Every listener, one each.
+     */
+    public static final class Around {
+        public final String id;
+        public final String name;
+        public final String tag;
+        public final Relation relation;
+        public final Listening state;
+        public final int pct;
+        public final long at;
+        public final String ref;
+        public final boolean shared;
+        @Nullable
+        public final Book book;
+
+        Around(String id, String name, String tag, Relation relation, Listening state, int pct, long at,
+                String ref, boolean shared, @Nullable Book book) {
+            this.id = id;
+            this.name = name;
+            this.tag = tag;
+            this.relation = relation;
+            this.state = state;
+            this.pct = pct;
+            this.at = at;
+            this.ref = ref;
+            this.shared = shared;
             this.book = book;
         }
     }
@@ -203,9 +257,20 @@ public final class Friends {
         public final long tried;
         /** The reachability map on this network: every way to a store, as it last fared. */
         public final List<Reach> reach;
+        /**
+         * «Проверить связь» is running now; when the last one ended (epoch ms, 0 never); whether a step of it did not
+         * run (the time up, no network, nothing to verify): «Проверено частично», its lines {@link Reach.State#UNCHECKED}.
+         */
+        public final boolean checking;
+        public final long checked;
+        public final boolean partial;
+        /** How many participants listen openly now («Сейчас в сети»). */
+        public final int open;
 
         Net(long synced, @Nullable String route, long members, long online, boolean unpublished, boolean reached,
-                long tried, List<Reach> reach) {
+                long tried, List<Reach> reach, boolean checking, long checked, boolean partial, int open) {
+            this.open = open;
+            this.partial = partial;
             this.synced = synced;
             this.route = route;
             this.members = members;
@@ -214,6 +279,8 @@ public final class Friends {
             this.reached = reached;
             this.tried = tried;
             this.reach = Collections.unmodifiableList(reach);
+            this.checking = checking;
+            this.checked = checked;
         }
     }
 
@@ -221,13 +288,16 @@ public final class Friends {
      * One way to a store on the network now: the node or a door, straight or through the app's proxy («Узел»,
      * «Дверь», «Узел через прокси», «Дверь через прокси», a further door by its host), the window («Яндекс Диск») or
      * «DHT»; how it last fared, in how many ms (-1 unknown) and when (epoch ms, 0 never); for the DHT, how many of
-     * its nodes answered.
+     * its nodes answered and whether my own record was there ({@code record}: 1 yes, 0 not yet, -1 not looked for).
      */
     public static final class Reach {
         public enum Kind { STORE, WINDOW, DHT }
 
-        /** NOT_ALLOWED: forbidden in this region (Yandex); OFF: switched off by the user (DHT). */
-        public enum State { OK, FAILED, NOT_TRIED, NOT_ALLOWED, OFF }
+        /**
+         * NOT_ALLOWED: forbidden in this region (Yandex); OFF: switched off by the user (DHT); PARTIAL: the window's
+         * list comes but its files do not; MANUAL: the DHT on a metered network, by the button only.
+         */
+        public enum State { OK, FAILED, NOT_TRIED, NOT_ALLOWED, OFF, PARTIAL, MANUAL, UNCHECKED }
 
         public final Kind kind;
         public final String label;
@@ -235,41 +305,49 @@ public final class Friends {
         public final long ms;
         public final long at;
         public final int nodes;
+        public final int record;
 
-        Reach(Kind kind, String label, State state, long ms, long at, int nodes) {
+        Reach(Kind kind, String label, State state, long ms, long at, int nodes, int record) {
             this.kind = kind;
             this.label = label;
             this.state = state;
             this.ms = ms;
             this.at = at;
             this.nodes = nodes;
+            this.record = record;
         }
     }
 
     /** Everything the getters return, replaced as a whole. */
     static final class State {
-        static final State NONE = new State(new Profile("", "", "", Phase.NONE, false, true, true, 15, false, true),
-                Collections.<Person>emptyList(), new Net(0, null, -1, -1, false, false, 0,
-                        Collections.<Reach>emptyList()),
-                Collections.<String, List<List<Shelf.Entry>>>emptyMap(), Collections.<Event>emptyList(),
-                Collections.<String>emptySet());
+        static final State NONE = new State(new Profile("", "", "", Phase.NONE, false, true, true, 15, false, true,
+                false), Collections.<Person>emptyList(), new Net(0, null, -1, -1, false, false, 0,
+                        Collections.<Reach>emptyList(), false, 0, false, 0),
+                Collections.<String, List<List<Shelf.Entry>>>emptyMap(), Collections.<Event>emptyList(), 0,
+                Collections.<Around>emptyList());
 
         final Profile me;
         final List<Person> people;
         final Net net;
-        /** Each friend's lists (by their id), newest day first; the feed, its cards not attached; my refs. */
+        /**
+         * Each friend's lists (by their id), the dated newest first, the undated after; the feed, cards not attached,
+         * and how many of its items came since it was last shown.
+         */
         final Map<String, List<List<Shelf.Entry>>> shelves;
         final List<Event> feed;
-        final Set<String> mine;
+        final int fresh;
+        /** «Сейчас в сети», cards not attached. */
+        final List<Around> around;
 
         State(Profile me, List<Person> people, Net net, Map<String, List<List<Shelf.Entry>>> shelves,
-                List<Event> feed, Set<String> mine) {
+                List<Event> feed, int fresh, List<Around> around) {
             this.me = me;
             this.people = Collections.unmodifiableList(people);
             this.net = net;
             this.shelves = shelves;
             this.feed = feed;
-            this.mine = mine;
+            this.fresh = fresh;
+            this.around = around;
         }
     }
 
@@ -360,14 +438,51 @@ public final class Friends {
     public static List<Event> feed() {
         List<Event> out = new ArrayList<>();
         for (Event e : state().feed) {
-            out.add(new Event(e.person, e.name, e.happened, e.at, e.pct, e.ref, book(card(e.ref))));
+            Card card = card(e.ref);
+            out.add(new Event(e.person, e.name, e.happened, e.at, e.pct, e.list, e.ref, e.shared, book(card),
+                    credit(card)));
         }
         return out;
     }
 
-    /** Whether the book, author or narrator of {@code ref} is in my own library already. */
-    public static boolean mine(@NonNull String ref) {
-        return state().mine.contains(ref);
+    /**
+     * «Сейчас в сети»: the participants listening openly right now, the newest event first, 200 at most, with the
+     * cards resolved so far ({@link #resolve} the rest); {@link #request} works for each of them.
+     */
+    @NonNull
+    public static List<Around> around() {
+        List<Around> out = new ArrayList<>();
+        for (Around a : state().around) {
+            out.add(new Around(a.id, a.name, a.tag, a.relation, a.state, a.pct, a.at, a.ref, a.shared,
+                    book(card(a.ref))));
+        }
+        return out;
+    }
+
+    /** «Сейчас в сети» is on screen or not: while it is, the open network is read on a metered network too. */
+    public static void setAroundVisible(boolean visible) {
+        Engine e = engine;
+        if (e != null) {
+            e.post(() -> e.around(visible));
+        }
+    }
+
+    /** «Показывать всем, что я слушаю»: my status open to all participants, with «Показывать, что я слушаю» only. */
+    public static void setOpen(boolean open) {
+        run(e -> e.openly(open));
+    }
+
+    /** How many items of the feed came since it was last shown ({@link #seenFeed}): the drawer's badge. */
+    public static int fresh() {
+        return state().fresh;
+    }
+
+    /** The feed was shown now: nothing in it is fresh any more. */
+    public static void seenFeed() {
+        Engine e = engine;
+        if (e != null) {
+            e.post(e::seenFeed); // no user action: a fallback under way goes on
+        }
     }
 
     /**
@@ -397,9 +512,9 @@ public final class Friends {
         return e == null ? null : e.card(ref);
     }
 
-    /** The epoch ms a list's day number stands for. */
+    /** The epoch ms a list's day number stands for; 0 for day 0, "not known" (what was there before joining). */
     static long day(int day) {
-        return (com.fanok.audiobooks.friends.core.TrObject.EPOCH + day * 86400L) * 1000;
+        return day == 0 ? 0 : (com.fanok.audiobooks.friends.core.TrObject.EPOCH + day * 86400L) * 1000;
     }
 
     @Nullable
@@ -433,9 +548,12 @@ public final class Friends {
         run(e -> e.search(prefix, callback));
     }
 
-    /** Asks {@code id} to be friends, without a code: they decide. */
+    /**
+     * Asks {@code id} to be friends, without a code: they decide. Checked against things as they are: a request sent
+     * already or a friend does nothing, a request of theirs is accepted; the relation comes with the next change.
+     */
     public static void request(@NonNull String id) {
-        run(e -> e.befriend(id));
+        run(e -> e.request(id));
     }
 
     public static void accept(@NonNull String id) {
@@ -484,8 +602,13 @@ public final class Friends {
         run(e -> e.listening(show));
     }
 
-    public static void syncNow() {
-        run(Engine::syncNow);
+    /**
+     * «Проверить связь»: a round, then every way to a store tried once (each route, the window's list and a file, my
+     * own record in the DHT, even on a metered network): at most once a minute, 40 s at most; {@link Net#checking}
+     * while it runs, the map and {@link Net#checked} after.
+     */
+    public static void checkNow() {
+        run(Engine::checkNow);
     }
 
     /** Called on the main thread after a change, several changes at once. */

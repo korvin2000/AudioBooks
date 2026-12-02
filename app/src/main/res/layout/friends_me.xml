@@ -57,16 +57,36 @@
             tools:visibility="visible" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/meCode"
-        android:layout_width="wrap_content"
+    <!-- the code, and in the profile «Сменить код» at its end, as «Изменить имя» ends the name's line -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="monospace"
-        android:letterSpacing="0.05"
-        android:textColor="?attr/hrefColor"
-        android:textSize="32sp"
-        android:textStyle="bold"
-        tools:text="K3F9-T7QA" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/meCode"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.05"
+            android:maxLines="1"
+            android:textColor="?attr/hrefColor"
+            android:textSize="32sp"
+            android:textStyle="bold"
+            tools:text="K3F9-T7QA" />
+
+        <Button
+            android:id="@+id/meNewCode"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/friends_new_code"
+            android:textColor="?attr/hrefColor"
+            android:visibility="gone"
+            tools:visibility="visible" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -81,14 +101,13 @@
             android:text="@string/friends_copy"
             android:textColor="?attr/hrefColor" />
 
+        <!-- the invitation in words through the system's share sheet (FriendsSection.share) -->
         <Button
-            android:id="@+id/meNewCode"
+            android:id="@+id/meShare"
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/friends_new_code"
-            android:textColor="?attr/hrefColor"
-            android:visibility="gone"
-            tools:visibility="visible" />
+            android:text="@string/friends_share"
+            android:textColor="?attr/hrefColor" />
     </LinearLayout>
 </LinearLayout>

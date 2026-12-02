@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Сеть друзей → Друзья (friends.ui.FriendsListFragment): the status line, the banner of a passive install, then the
-     requests, the friends and my requests; empty, the list's placeholder. -->
+     requests, the friends and my requests; empty, the list's placeholder. Сейчас в сети (AroundFragment) has the same
+     parts: how many listen openly, the offer to show oneself, the books. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -34,11 +35,14 @@
         tools:visibility="visible">
 
         <TextView
+            android:id="@+id/passiveText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
             android:text="@string/friends_passive"
             android:textColor="?attr/colorPrimaryText" />
 

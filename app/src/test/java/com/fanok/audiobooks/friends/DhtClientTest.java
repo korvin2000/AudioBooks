@@ -21,36 +21,36 @@ public class DhtClientTest {
 
     @Test
     public void myRecordGoesHourlyOrSoonAfterAChangeWhileActiveOnAnUnmeteredNetwork() {
-        assertTrue(DhtClient.publishDue(true, true, false, false, now, 0, false));
-        assertFalse(DhtClient.publishDue(false, true, false, true, now, 0, true)); // in the background
-        assertFalse(DhtClient.publishDue(true, false, false, true, now, 0, true)); // metered
-        assertFalse(DhtClient.publishDue(true, true, true, true, now, 0, true)); // a saver on
-        assertFalse(DhtClient.publishDue(true, true, false, false, now, now - 59 * MINUTE, true));
-        assertTrue(DhtClient.publishDue(true, true, false, false, now, now - HOUR, true));
-        assertTrue(DhtClient.publishDue(true, true, false, true, now, now - 10 * MINUTE, true));
-        assertFalse(DhtClient.publishDue(true, true, false, true, now, now - 9 * MINUTE, true));
-        assertTrue(DhtClient.publishDue(true, true, false, false, now, now - 10 * MINUTE, false)); // no node took it
+        assertTrue(DhtClient.gate(true, true, false));
+        assertFalse(DhtClient.gate(false, true, false)); // in the background
+        assertFalse(DhtClient.gate(true, false, false)); // metered
+        assertFalse(DhtClient.gate(true, true, true)); // a saver on
+        assertTrue(DhtClient.publishDue(true, false, now, 0, false));
+        assertFalse(DhtClient.publishDue(false, true, now, 0, true)); // the gate is shut
+        assertFalse(DhtClient.publishDue(true, false, now, now - 59 * MINUTE, true));
+        assertTrue(DhtClient.publishDue(true, false, now, now - HOUR, true));
+        assertTrue(DhtClient.publishDue(true, true, now, now - 10 * MINUTE, true));
+        assertFalse(DhtClient.publishDue(true, true, now, now - 9 * MINUTE, true));
+        assertTrue(DhtClient.publishDue(true, false, now, now - 10 * MINUTE, false)); // no node took it
     }
 
     @Test
     public void friendsRecordsAreReadOnlyWhenNothingElseAnswered() {
-        assertTrue(DhtClient.readDue(true, false, true, true, false, now, 0));
-        assertFalse(DhtClient.readDue(false, false, true, true, false, now, 0)); // the relay is back
-        assertFalse(DhtClient.readDue(true, true, true, true, false, now, 0)); // the window helped
-        assertFalse(DhtClient.readDue(true, false, false, true, false, now, 0));
-        assertFalse(DhtClient.readDue(true, false, true, false, false, now, 0));
-        assertFalse(DhtClient.readDue(true, false, true, true, true, now, 0));
-        assertFalse(DhtClient.readDue(true, false, true, true, false, now, now - 4 * MINUTE));
-        assertTrue(DhtClient.readDue(true, false, true, true, false, now, now - 5 * MINUTE));
+        assertTrue(DhtClient.readDue(true, false, true, now, 0));
+        assertFalse(DhtClient.readDue(false, false, true, now, 0)); // the relay is back
+        assertFalse(DhtClient.readDue(true, true, true, now, 0)); // the window helped
+        assertFalse(DhtClient.readDue(true, false, false, now, 0)); // the gate is shut
+        assertFalse(DhtClient.readDue(true, false, true, now, now - 4 * MINUTE));
+        assertTrue(DhtClient.readDue(true, false, true, now, now - 5 * MINUTE));
 
         assertTrue(DhtClient.renewDue(now, 0));
         assertFalse(DhtClient.renewDue(now, now - 59 * MINUTE));
         assertTrue(DhtClient.renewDue(now, now - HOUR));
 
-        assertTrue(DhtClient.bridgeDue(true, true, false, now, 0));
-        assertFalse(DhtClient.bridgeDue(false, true, false, now, 0)); // in the background
-        assertFalse(DhtClient.bridgeDue(true, true, false, now, now - 29 * MINUTE));
-        assertTrue(DhtClient.bridgeDue(true, true, false, now, now - 30 * MINUTE));
+        assertTrue(DhtClient.bridgeDue(true, now, 0));
+        assertFalse(DhtClient.bridgeDue(false, now, 0)); // the gate is shut
+        assertFalse(DhtClient.bridgeDue(true, now, now - 29 * MINUTE));
+        assertTrue(DhtClient.bridgeDue(true, now, now - 30 * MINUTE));
     }
 
     private static Peer friend(int i, long heardAgoMs, long wall) {
@@ -98,15 +98,18 @@ public class DhtClientTest {
 
     @Test
     public void theMapsDhtLineIsOfThisNetworkOnly() {
-        assertEquals(Friends.Reach.State.NOT_TRIED, DhtClient.state(false, false, 12)); // seen on another network
-        assertEquals(Friends.Reach.State.OK, DhtClient.state(false, true, 12));
-        assertEquals(Friends.Reach.State.FAILED, DhtClient.state(false, true, 0));
-        assertEquals(Friends.Reach.State.NOT_TRIED, DhtClient.state(false, true, -1));
-        assertEquals(Friends.Reach.State.FAILED, DhtClient.state(true, false, -1)); // closed here, for the day
-        assertEquals(Friends.Reach.State.OK, DiskWindow.state(true, true, true));
-        assertEquals(Friends.Reach.State.FAILED, DiskWindow.state(true, true, false));
-        assertEquals(Friends.Reach.State.NOT_TRIED, DiskWindow.state(true, false, true)); // listed on another network
-        assertEquals(Friends.Reach.State.NOT_ALLOWED, DiskWindow.state(false, true, true)); // not "no answer"
+        assertEquals(Friends.Reach.State.NOT_TRIED, DhtClient.state(false, false, 12, false)); // another network
+        assertEquals(Friends.Reach.State.MANUAL, DhtClient.state(false, false, 12, true)); // metered: the button only
+        assertEquals(Friends.Reach.State.OK, DhtClient.state(false, true, 12, true));
+        assertEquals(Friends.Reach.State.FAILED, DhtClient.state(false, true, 0, false));
+        assertEquals(Friends.Reach.State.NOT_TRIED, DhtClient.state(false, true, -1, false));
+        assertEquals(Friends.Reach.State.FAILED, DhtClient.state(true, false, -1, true)); // closed here, for the day
+        assertEquals(Friends.Reach.State.OK, DiskWindow.state(true, true, true, 1));
+        assertEquals(Friends.Reach.State.OK, DiskWindow.state(true, true, true, -1)); // listed, nothing fetched yet
+        assertEquals(Friends.Reach.State.PARTIAL, DiskWindow.state(true, true, true, 0)); // its files do not come
+        assertEquals(Friends.Reach.State.FAILED, DiskWindow.state(true, true, false, 1));
+        assertEquals(Friends.Reach.State.NOT_TRIED, DiskWindow.state(true, false, true, 1)); // another network
+        assertEquals(Friends.Reach.State.NOT_ALLOWED, DiskWindow.state(false, true, true, 1)); // not "no answer"
     }
 
     @Test

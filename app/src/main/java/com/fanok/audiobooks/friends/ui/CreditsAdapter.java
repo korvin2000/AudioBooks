@@ -18,39 +18,54 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A friend's favourite authors or narrators on the app's people row (genre_recycler_item, as Избранное → Авторы shows
- * them): the name, the sites and since when; the star, lit, when the person is a favourite of mine too. A person
- * whose card has not come yet is the same row, empty. Redrawn in place while the people stay, so neither the scroll
- * nor a TV remote's focus moves.
+ * Authors and narrators of the section on the app's people row (genre_recycler_item, as Избранное → Авторы shows
+ * them): the name and a line about them; the star, lit, when the person is a favourite of mine too. A person whose
+ * card has not come yet is the same row, empty. Redrawn in place while the people stay, so neither the scroll nor a
+ * TV remote's focus moves.
  */
 final class CreditsAdapter extends RecyclerView.Adapter<CreditsAdapter.Holder> {
 
-    interface Listener {
-        void onRow(@NonNull Friends.Entry entry, boolean longClick);
+    /** A row: the card's ref and the card once here, the app's person kind, the line, the friend it is about. */
+    static final class Row {
+        final String ref;
+        @Nullable
+        final Friends.Credit credit;
+        final int kind;
+        final String line;
+        @Nullable
+        final String person;
+
+        Row(@NonNull String ref, @Nullable Friends.Credit credit, int kind, @NonNull String line,
+                @Nullable String person) {
+            this.ref = ref;
+            this.credit = credit;
+            this.kind = kind;
+            this.line = line;
+            this.person = person;
+        }
     }
 
-    private final List<Friends.Entry> mEntries = new ArrayList<>();
+    interface Listener {
+        void onRow(@NonNull Row row, boolean longClick);
+    }
+
+    private final List<Row> mRows = new ArrayList<>();
     private final Listener mListener;
-    /** FavoritePeople.AUTHOR or READER. */
-    private int mKind;
-    private long mNow;
 
     CreditsAdapter(@NonNull Listener listener) {
         mListener = listener;
     }
 
     @SuppressLint("NotifyDataSetChanged") // other people: a new list
-    void setItems(@NonNull List<Friends.Entry> entries, int kind, long now) {
-        boolean same = kind == mKind && entries.size() == mEntries.size();
-        for (int i = 0; same && i < entries.size(); i++) {
-            same = entries.get(i).ref.equals(mEntries.get(i).ref);
+    void setItems(@NonNull List<Row> rows) {
+        boolean same = rows.size() == mRows.size();
+        for (int i = 0; same && i < rows.size(); i++) {
+            same = rows.get(i).ref.equals(mRows.get(i).ref);
         }
-        mEntries.clear();
-        mEntries.addAll(entries);
-        mKind = kind;
-        mNow = now;
+        mRows.clear();
+        mRows.addAll(rows);
         if (same) {
-            notifyItemRangeChanged(0, mEntries.size());
+            notifyItemRangeChanged(0, mRows.size());
         } else {
             notifyDataSetChanged();
         }
@@ -58,7 +73,7 @@ final class CreditsAdapter extends RecyclerView.Adapter<CreditsAdapter.Holder> {
 
     @Override
     public int getItemCount() {
-        return mEntries.size();
+        return mRows.size();
     }
 
     @NonNull
@@ -71,12 +86,12 @@ final class CreditsAdapter extends RecyclerView.Adapter<CreditsAdapter.Holder> {
 
     @Override
     public void onBindViewHolder(@NonNull Holder holder, int position) {
-        Friends.Entry entry = mEntries.get(position);
-        Friends.Credit credit = entry.credit;
+        Row row = mRows.get(position);
+        holder.row = row; // what a tap acts on, wherever the row stands (MixedRows binds it among books)
         Context context = holder.itemView.getContext();
-        holder.name.setText(credit == null ? "" : credit.name);
-        holder.desc.setText(credit == null ? "" : FriendsTexts.credit(context, entry, mNow));
-        boolean mine = credit != null && FavoritePeople.get(context).has(mKind, credit.name);
+        holder.name.setText(row.credit == null ? "" : row.credit.name);
+        holder.desc.setText(row.credit == null ? "" : row.line);
+        boolean mine = row.credit != null && FavoritePeople.get(context).has(row.kind, row.credit.name);
         holder.star.setVisibility(mine ? View.VISIBLE : View.GONE);
     }
 
@@ -85,6 +100,8 @@ final class CreditsAdapter extends RecyclerView.Adapter<CreditsAdapter.Holder> {
         final TextView desc;
         /** A favourite of mine as well: the lit star of the app's people lists, a mark here, not a button. */
         final View star;
+        @Nullable
+        Row row;
 
         Holder(@NonNull View itemView) {
             super(itemView);
@@ -104,22 +121,15 @@ final class CreditsAdapter extends RecyclerView.Adapter<CreditsAdapter.Holder> {
         }
 
         private boolean act(boolean longClick) {
-            int position = getBindingAdapterPosition();
-            Friends.Entry entry = position >= 0 && position < mEntries.size() ? mEntries.get(position) : null;
-            if (entry != null && entry.credit != null) {
-                mListener.onRow(entry, longClick);
+            if (row != null && row.credit != null && getBindingAdapterPosition() != RecyclerView.NO_POSITION) {
+                mListener.onRow(row, longClick);
             }
             return true;
         }
     }
 
-    /** The app's person kind of a friend's list: their authors or their narrators. */
+    /** The app's person kind of a list ({@link Friends#AUTHORS} or {@link Friends#NARRATORS}). */
     static int kind(int list) {
         return list == Friends.NARRATORS ? FavoritePeople.READER : FavoritePeople.AUTHOR;
-    }
-
-    @Nullable
-    Friends.Entry entry(int position) {
-        return position >= 0 && position < mEntries.size() ? mEntries.get(position) : null;
     }
 }

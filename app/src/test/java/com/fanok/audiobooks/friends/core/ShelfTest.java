@@ -31,6 +31,16 @@ public class ShelfTest {
         return out;
     }
 
+    @Test
+    public void aFriendsListShowsTheDatedNewestFirstThenTheUndatedInTheirOrder() {
+        List<Shelf.Entry> pageOrder = Arrays.asList(entry(1, 0, 0), entry(2, 0, 310), entry(3, 0, 0),
+                entry(4, 0, 320), entry(5, 0, 310), entry(6, 0, 0));
+        List<Shelf.Entry> shown = Shelf.shown(pageOrder, 500);
+        assertEquals(Arrays.asList(entry(4, 0, 320), entry(2, 0, 310), entry(5, 0, 310), entry(1, 0, 0),
+                entry(3, 0, 0), entry(6, 0, 0)), shown);
+        assertEquals(Arrays.asList(entry(4, 0, 320), entry(2, 0, 310)), Shelf.shown(pageOrder, 2)); // within the cap
+    }
+
     /** What the pages hold once {@code changed} is applied to them. */
     private static Map<Integer, List<Shelf.Entry>> apply(Map<Integer, List<Shelf.Entry>> pages,
             Map<Integer, List<Shelf.Entry>> changed) {

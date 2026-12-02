@@ -116,6 +116,11 @@ final class Routes {
         rest.put(r.id(), f);
     }
 
+    /** Whether the store asked every route to wait until after {@code now} (the monotonic clock). */
+    boolean paused(long now) {
+        return now < pausedUntil;
+    }
+
     /** HTTP 429: the store asks every route to wait. */
     void pause(long until) {
         pausedUntil = Math.max(pausedUntil, until);

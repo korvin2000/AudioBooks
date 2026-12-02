@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A quiet line under a friend's book now, when the list chosen is empty (friends.ui.FriendFragment): the list
+     placeholder's colour and size, one line, the screen not shown as empty. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:maxLines="1"
+    android:padding="@dimen/text_margin"
+    android:text="@string/friends_list_empty_under"
+    android:textColor="?attr/subTextColor"
+    android:textSize="@dimen/titleSize"
+    tools:viewBindingIgnore="true" />

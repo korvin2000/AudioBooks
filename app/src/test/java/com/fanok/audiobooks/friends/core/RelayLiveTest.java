@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assume.assumeTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -209,6 +210,39 @@ public class RelayLiveTest {
             System.out.println("manifest, " + (metered ? "metered" : "unmetered") + ": " + got);
             assertFalse(got.isEmpty());
         }
+    }
+
+    /** «Сейчас в сети» through a live node: A listens openly, B (no friend) sees A with the book and asks A. */
+    @Test
+    public void anOpenListenerIsSeenAndAskedByAStranger() throws Exception {
+        String url = setting("FRIENDS_RELAY");
+        assumeTrue("FRIENDS_RELAY not set", url != null && !url.isEmpty());
+        String pow = setting("FRIENDS_POW");
+        int bits = pow != null && !pow.isEmpty() ? Integer.parseInt(pow) : Identity.POW_BITS;
+        Sync.Transport node = request -> post(url, request);
+        String suffix = Hex.of(random(3)).toUpperCase(Locale.ROOT);
+        SyncTest.Phone a = phone("Открыто-" + suffix, bits);
+        SyncTest.Phone b = phone("Гость-" + suffix, bits);
+        a.sync.round(node, false);
+        b.sync.round(node, false);
+        a.sync.open(true);
+        Card book = Card.book("https://example.org/open/" + suffix, "Град обреченный", "Стругацкие", "", "", "", "");
+        a.sync.status(new Status(Status.PLAYING, 5, false, book.ref(), 0x4000, 0, Collections.<Field>emptyList()),
+                System.currentTimeMillis() / 1000, book);
+        a.sync.round(node, false);
+
+        b.sync.round(node, false);
+        TrObject o = b.local.object(TrObject.stream(a.keys.pk, Status.PUBLIC, Bytes.NONE));
+        assertNotNull("B does not see A's open status", o);
+        Status s = Status.shown(o, System.currentTimeMillis());
+        assertNotNull(s);
+        b.sync.fetch(node, Collections.singletonList(s.book));
+        assertEquals("Град обреченный", Card.parse(b.local.card(s.book)).text(Card.TITLE));
+        System.out.println("around: B sees A playing " + Math.round(s.pos * 100f / 65535) + " % of the book");
+        b.sync.befriend(a.keys.pk);
+        b.sync.round(node, false);
+        a.sync.round(node, false);
+        assertEquals(Peer.INCOMING, a.relation(b));
     }
 
     /** Two phones through the app's own logic: friends by name and code, a book heard, a removal. */

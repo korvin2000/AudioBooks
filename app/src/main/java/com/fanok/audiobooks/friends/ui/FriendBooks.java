@@ -2,12 +2,16 @@ package com.fanok.audiobooks.friends.ui;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.Intent;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import com.fanok.audiobooks.R;
@@ -16,6 +20,7 @@ import com.fanok.audiobooks.model.BooksDBModel;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.util.RussianResources;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.snackbar.Snackbar;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.android.schedulers.AndroidSchedulers;
@@ -27,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * What the friend's screen does with a friend's book in my library: whether it is a favourite of mine, into the
+ * What the section's screens do with someone's book in my library: whether it is a favourite of mine, into the
  * favourites one by one (its full page when it loads, else the card; a favourite already there stays as it is) or all
  * at once (the cards, in one go), and the app's long-press sheet of a book.
  */
@@ -124,13 +129,23 @@ final class FriendBooks {
 
     /**
      * The app's long-press sheet of a book (bootom_sheet_books_menu), with what makes sense for a friend's book:
-     * «Открыть», «Добавить в избранное» or «Уже в избранном», «Найти в других источниках».
+     * «Открыть», «Добавить в избранное» (then {@code favorited}) or «Уже в избранном», «Найти в других источниках»
+     * through {@code search}; and {@code extra} with its {@code action} when there is one (0: none).
      */
     @SuppressLint("InflateParams")
     @NonNull
-    static BottomSheetDialog sheet(@NonNull Fragment owner, @NonNull BookPOJO book, @NonNull Runnable open,
-            @NonNull Runnable favorite, @NonNull Runnable elsewhere, @NonNull Consumer<Disposable> work) {
+    static BottomSheetDialog sheet(@NonNull Fragment owner, @NonNull BookPOJO book,
+            @NonNull ActivityResultLauncher<Intent> search, @NonNull Consumer<Disposable> work,
+            @NonNull Runnable favorited, @StringRes int extra, @Nullable Runnable action) {
         Context context = owner.requireContext();
+        Runnable open = () -> FriendsSection.openBook(owner, book);
+        Runnable favorite = () -> work.accept(addFavorite(context, book, in -> {
+            if (in && owner.getView() != null) {
+                Snackbar.make(owner.requireView(), R.string.book_desc_book_on, Snackbar.LENGTH_SHORT).show();
+                favorited.run();
+            }
+        }));
+        Runnable elsewhere = () -> FriendsSection.findTitle(owner, search, book.getName());
         View layout = owner.getLayoutInflater().inflate(R.layout.bootom_sheet_books_menu, null);
         BottomSheetDialog dialog = new BottomSheetDialog(context);
         dialog.setContentView(layout);
@@ -167,6 +182,9 @@ final class FriendBooks {
             elsewhere.run();
         });
         rows.addView(find, rows.indexOfChild(add) + 1);
+        if (extra != 0 && action != null) {
+            FriendsSection.sheetRow(owner, dialog, rows, R.drawable.ic_menu_friends, context.getString(extra), action);
+        }
         dialog.show();
         return dialog;
     }

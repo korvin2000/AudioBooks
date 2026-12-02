@@ -9,6 +9,7 @@ import com.fanok.audiobooks.friends.core.Identity;
 import com.fanok.audiobooks.friends.core.Manifest;
 import com.fanok.audiobooks.friends.core.Peer;
 import com.fanok.audiobooks.friends.core.Shelf;
+import com.fanok.audiobooks.friends.core.Status;
 import com.fanok.audiobooks.friends.core.Sync;
 import com.fanok.audiobooks.friends.core.TrException;
 import com.fanok.audiobooks.friends.core.TrObject;
@@ -29,7 +30,7 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
     private static final int ORPHANS = 200;
 
     Db(Context context) {
-        super(context, NAME, null, 1);
+        super(context, NAME, null, 2);
         setWriteAheadLoggingEnabled(true);
     }
 
@@ -59,11 +60,15 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
         db.execSQL("CREATE INDEX entry_page ON entry (pk, list, page)");
         db.execSQL("CREATE TABLE seen (list INTEGER NOT NULL, ref BLOB NOT NULL, day INTEGER NOT NULL,"
                 + " PRIMARY KEY (list, ref))");
+        onUpgrade(db, 1, 2);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // version 1 is the first
+        if (oldVersion < 2) { // when this phone first saw a friend's book or person (epoch ms), for the feed
+            db.execSQL("CREATE TABLE met (pk BLOB NOT NULL, ref BLOB NOT NULL, at INTEGER NOT NULL,"
+                    + " PRIMARY KEY (pk, ref))");
+        }
     }
 
     private SQLiteDatabase w() {
@@ -185,10 +190,13 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
     /** Counts the changes of the friends' entries: the snapshot reads them again when it moved. */
     int shelvesVersion;
 
-    /** Every friend's entry: by friend's key in hex, by list, newest day first, each list within its cap. */
+    /**
+     * Every friend's entry: by friend's key in hex, by list, as {@link Shelf#shown} orders them (the dated newest
+     * first, the undated after in the publisher's order), each list within its cap.
+     */
     Map<String, List<List<Shelf.Entry>>> shelves() {
         Map<String, List<List<Shelf.Entry>>> out = new LinkedHashMap<>();
-        try (Cursor c = w().rawQuery("SELECT pk, list, ref, pct, day FROM entry ORDER BY day DESC", null)) {
+        try (Cursor c = w().rawQuery("SELECT pk, list, ref, pct, day FROM entry ORDER BY page, rowid", null)) {
             while (c.moveToNext()) {
                 List<List<Shelf.Entry>> lists = out.get(hex(c.getBlob(0)));
                 if (lists == null) {
@@ -198,10 +206,12 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
                     }
                     out.put(hex(c.getBlob(0)), lists);
                 }
-                List<Shelf.Entry> list = lists.get(c.getInt(1));
-                if (list.size() < Shelf.cap(c.getInt(1))) { // what no publisher within the caps sends is not shown
-                    list.add(new Shelf.Entry(c.getBlob(2), c.getInt(3), c.getInt(4)));
-                }
+                lists.get(c.getInt(1)).add(new Shelf.Entry(c.getBlob(2), c.getInt(3), c.getInt(4)));
+            }
+        }
+        for (List<List<Shelf.Entry>> lists : out.values()) {
+            for (int list = 0; list < Shelf.LISTS; list++) {
+                lists.set(list, Shelf.shown(lists.get(list), Shelf.cap(list)));
             }
         }
         return out;
@@ -220,36 +230,84 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
         }
     }
 
-    /**
-     * The newest {@code limit} entries of the friends' favourites and histories, one per friend and book (its newest),
-     * read with one bounded query.
-     */
-    List<Row> feed(int limit) {
-        List<Row> out = new ArrayList<>();
-        try (Cursor c = w().rawQuery("SELECT e.pk, e.list, e.ref, e.pct, MAX(e.day) AS d FROM entry e"
-                + " JOIN peer p ON p.pk = e.pk AND p.out_ = 1 AND p.in_ = 1 WHERE e.list IN (0, 1)"
-                + " GROUP BY e.pk, e.ref ORDER BY d DESC LIMIT " + limit, null)) {
+    /** The open statuses held (PUBLIC, one per owner), by the owner's key in hex. */
+    Map<String, TrObject> publics() {
+        Map<String, TrObject> out = new LinkedHashMap<>();
+        try (Cursor c = w().rawQuery("SELECT pk, raw FROM obj WHERE type = " + Status.PUBLIC, null)) {
             while (c.moveToNext()) {
-                out.add(new Row(c.getBlob(0), c.getInt(1), new Shelf.Entry(c.getBlob(2), c.getInt(3), c.getInt(4))));
+                TrObject o = parse(c.getBlob(1));
+                if (o != null) {
+                    out.put(Books.hex(c.getBlob(0)), o);
+                }
             }
         }
         return out;
     }
 
-    /** The day {@code ref} of my list {@code list} was first seen; today, kept, the first time. */
-    int seen(int list, byte[] ref, int today) {
-        try (Cursor c = w().rawQuery("SELECT day FROM seen WHERE list = " + list + " AND ref = x'" + hex(ref) + "'",
-                null)) {
-            if (c.moveToFirst()) {
-                return c.getInt(0);
+    /** When this phone first saw each friend's book or person, by "pk ref" in hex (epoch ms). */
+    Map<String, Long> met() {
+        Map<String, Long> out = new java.util.HashMap<>();
+        try (Cursor c = w().rawQuery("SELECT pk, ref, at FROM met", null)) {
+            while (c.moveToNext()) {
+                out.put(Books.hex(c.getBlob(0)) + ' ' + Books.hex(c.getBlob(1)), c.getLong(2));
             }
         }
-        ContentValues v = new ContentValues();
-        v.put("list", list);
-        v.put("ref", ref);
-        v.put("day", today);
-        w().insert("seen", null, v);
-        return today;
+        return out;
+    }
+
+    /** Keeps first sights ("pk ref" in hex → epoch ms). */
+    void met(Map<String, Long> first) {
+        atomically(() -> {
+            for (Map.Entry<String, Long> e : first.entrySet()) {
+                String[] pkRef = e.getKey().split(" ");
+                ContentValues v = new ContentValues();
+                v.put("pk", Books.bytes(pkRef[0]));
+                v.put("ref", Books.bytes(pkRef[1]));
+                v.put("at", e.getValue());
+                w().insertWithOnConflict("met", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+            }
+        });
+    }
+
+    /**
+     * The newest {@code limit} dated entries of the friends' lists (day 0, what was there before they joined, is no
+     * news) that {@code keep} keeps as they are read, newest first, one per friend and ref (its newest).
+     */
+    List<Row> feed(int limit, java.util.function.Predicate<Row> keep) {
+        List<Row> out = new ArrayList<>();
+        try (Cursor c = w().rawQuery("SELECT e.pk, e.list, e.ref, e.pct, MAX(e.day) AS d FROM entry e"
+                + " JOIN peer p ON p.pk = e.pk AND p.out_ = 1 AND p.in_ = 1 WHERE e.day > 0"
+                + " GROUP BY e.pk, e.ref ORDER BY d DESC", null)) {
+            while (out.size() < limit && c.moveToNext()) {
+                Row r = new Row(c.getBlob(0), c.getInt(1), new Shelf.Entry(c.getBlob(2), c.getInt(3), c.getInt(4)));
+                if (keep.test(r)) {
+                    out.add(r);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The days the entries of my list {@code list} without a date of their own were first seen, by ref in hex. */
+    Map<String, Integer> seen(int list) {
+        Map<String, Integer> out = new java.util.HashMap<>();
+        try (Cursor c = w().rawQuery("SELECT ref, day FROM seen WHERE list = " + list, null)) {
+            while (c.moveToNext()) {
+                out.put(Books.hex(c.getBlob(0)), c.getInt(1));
+            }
+        }
+        return out;
+    }
+
+    /** Keeps the first sights {@code days} (ref in hex → day) of my list {@code list}. */
+    void seen(int list, Map<String, Integer> days) {
+        for (Map.Entry<String, Integer> e : days.entrySet()) {
+            ContentValues v = new ContentValues();
+            v.put("list", list);
+            v.put("ref", Books.bytes(e.getKey()));
+            v.put("day", e.getValue());
+            w().insertWithOnConflict("seen", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+        }
     }
 
     @Override
@@ -444,6 +502,8 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
             w().execSQL("DELETE FROM card WHERE used < " + (now - 3 * month)
                     + " AND ref NOT IN (SELECT ref FROM entry) AND ref NOT IN (SELECT book FROM peer)");
             w().execSQL("DELETE FROM route WHERE ok < " + (now - month));
+            w().execSQL("DELETE FROM met WHERE at < " + (now - month)
+                    + " AND NOT EXISTS (SELECT 1 FROM entry e WHERE e.pk = met.pk AND e.ref = met.ref)");
             w().execSQL("DELETE FROM seen WHERE ref NOT IN (" + refs(mine) + ")");
         });
     }

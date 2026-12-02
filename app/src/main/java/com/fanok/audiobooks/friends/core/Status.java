@@ -20,6 +20,9 @@ public final class Status {
     public static final int FINISHED = 3;
     /** Field: the install number, 4 random bytes the backup does not carry. */
     public static final int INSTALL = 0x01;
+    /** The open status (PUBLIC): its type and flags (scope 0, lifetime class 6: 64 minutes); shown 25 minutes. */
+    public static final int PUBLIC = 129, PUBLIC_FLAGS = 0x18;
+    private static final long SHOWN_MS = 25 * 60_000;
 
     public final int state;
     /** Speed 0.5 + 0.1 × this index, 0…15. */
@@ -62,6 +65,39 @@ public final class Status {
             throw new TrException("fields flag");
         }
         return new Status(st >>> 6, st >>> 2 & 15, (st & 1) != 0, book, pos, dt, fields);
+    }
+
+    /**
+     * The same status open to all (PUBLIC, friends-network.md 13, «Сейчас в сети»): type 129, flags 0x18 (open, 64
+     * minutes, no key), its body this plaintext unsealed with only the state, the book, the position and {@code dt}:
+     * no speed, no fields (the install number stays among friends); one stream per owner, gone by itself in an hour.
+     * A reader takes either shape.
+     */
+    public TrObject open(Keys keys, long ver) throws TrException {
+        return TrObject.sign(keys, PUBLIC, PUBLIC_FLAGS, Bytes.NONE, ver,
+                new Status(state, 0, left, book, pos, dt, Collections.<Field>emptyList()).encode());
+    }
+
+    /**
+     * What an open status shows at wall time {@code wall} (epoch ms): it, or null when it is none, has expired, says
+     * "left" or nothing plays (state 0, no book), or its event is over 25 minutes old.
+     */
+    public static Status shown(TrObject o, long wall) {
+        if (o.type != PUBLIC || o.key.length != 0 || o.expired(TrObject.minute(wall / 1000))) {
+            return null;
+        }
+        try {
+            Status s = decode(o.body);
+            boolean book = !java.util.Arrays.equals(s.book, new byte[6]);
+            return s.left || s.state == IDLE || !book || wall - at(o, s) > SHOWN_MS ? null : s;
+        } catch (TrException e) {
+            return null;
+        }
+    }
+
+    /** When the event of status {@code s} in {@code o} happened: minute {@code ver − dt}, as epoch ms. */
+    public static long at(TrObject o, Status s) {
+        return (TrObject.EPOCH + (o.ver - s.dt) * 60) * 1000;
     }
 
     /** The STATUS object of {@code keys}' owner, sealed for his friends with his group key. */

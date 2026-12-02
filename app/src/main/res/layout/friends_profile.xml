@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Сеть друзей → Мой профиль (friends.ui.ProfileFragment): the name and the code, the two switches in the manner of the
-     sleep timer's, the state of the connection and «Обновить сейчас». -->
+     sleep timer's, the state of the connection and «Проверить связь». -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -63,6 +63,24 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/friends_show_listening_summary"
+                android:textColor="?attr/subTextColor"
+                android:textSize="14sp" />
+
+            <!-- my status open to every participant (Friends.setOpen): with the one above only -->
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/openAll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:text="@string/friends_open_all"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_open_all_summary"
                 android:textColor="?attr/subTextColor"
                 android:textSize="14sp" />
 
@@ -159,12 +177,12 @@
                 tools:text="Участников: 124\nВ сети сейчас: 12\nПоследний обмен: 12:04\nПуть: узел" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/syncNow"
+                android:id="@+id/checkNow"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="@string/friends_sync_now" />
+                android:text="@string/friends_check_now" />
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

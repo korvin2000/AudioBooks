@@ -116,15 +116,19 @@ public final class Shelf {
         return list < CAPS.length ? CAPS[list] : ENTRIES;
     }
 
+    /**
+     * A friend's list as a reader shows it, from its entries in the publisher's page order: the dated ones newest
+     * first, then those of day 0 (not known: there before the publisher joined) in that order; {@code cap} at most.
+     */
+    public static List<Entry> shown(List<Entry> pageOrder, int cap) {
+        List<Entry> sorted = new ArrayList<>(pageOrder);
+        Collections.sort(sorted, (a, b) -> Integer.compare(b.day, a.day)); // stable; day 0 is the least of all
+        return sorted.size() > cap ? new ArrayList<>(sorted.subList(0, cap)) : sorted;
+    }
+
     /** {@code want} within the cap of {@code list}: the newest by day, the given order among equal days. */
     public static List<Entry> cap(int list, List<Entry> want) {
-        int cap = cap(list);
-        if (want.size() <= cap) {
-            return want;
-        }
-        List<Entry> sorted = new ArrayList<>(want);
-        Collections.sort(sorted, (a, b) -> Integer.compare(b.day, a.day)); // stable
-        return new ArrayList<>(sorted.subList(0, cap));
+        return want.size() <= cap(list) ? want : shown(want, cap(list));
     }
 
     /**

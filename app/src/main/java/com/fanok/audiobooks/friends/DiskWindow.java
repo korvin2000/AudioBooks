@@ -13,6 +13,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -75,6 +76,8 @@ final class DiskWindow {
     private long listedAt;
     private boolean listed;
     private long listMs = -1;
+    /** Whether its last download there came (1), failed (0), or none was tried yet (-1). */
+    private int fetched = -1;
     /** Files refused as malformed, by their MD5: not read again until it changes. */
     private final Map<String, String> refused = new HashMap<>();
     /** This run's end (elapsedRealtime) and the bytes it may still read. */
@@ -197,16 +200,46 @@ final class DiskWindow {
      * Pure: the window's line in the map on a network: forbidden in this region, nothing listed there yet ({@code here}
      * false: another network's listing says nothing of this one), or how its last listing went.
      */
-    static Friends.Reach.State state(boolean allowed, boolean here, boolean listed) {
+    static Friends.Reach.State state(boolean allowed, boolean here, boolean listed, int fetched) {
         return !allowed ? Friends.Reach.State.NOT_ALLOWED : !here ? Friends.Reach.State.NOT_TRIED
-                : listed ? Friends.Reach.State.OK : Friends.Reach.State.FAILED;
+                : !listed ? Friends.Reach.State.FAILED
+                        : fetched == 0 ? Friends.Reach.State.PARTIAL : Friends.Reach.State.OK;
     }
 
-    /** The window in the reachability map on {@code network}: forbidden here, not tried, or its last listing. */
+    /** The window in the reachability map on {@code network}: forbidden here, not tried, or how it last went. */
     Friends.Reach reach(String network) {
         boolean here = network.equals(listedOn);
-        return new Friends.Reach(Friends.Reach.Kind.WINDOW, "Яндекс Диск", state(allowed.getAsBoolean(), here, listed),
-                here && listed ? listMs : -1, here ? listedAt : 0, -1);
+        return new Friends.Reach(Friends.Reach.Kind.WINDOW, "Яндекс Диск",
+                state(allowed.getAsBoolean(), here, listed, fetched), here && listed ? listMs : -1,
+                here ? listedAt : 0, -1, -1);
+    }
+
+    /**
+     * «Проверить связь»: the first folder's listing and a real download of {@code now.bin} by {@code until}, applied
+     * when it changed, else only read through to see it parses. Whether it was checked: not when Yandex may not be used
+     * here, there is no {@code now.bin} to try, or the time ran out before its download.
+     */
+    boolean check(Sync sync, String network, long until) {
+        if (!allowed.getAsBoolean()) {
+            return false;
+        }
+        deadline = until;
+        budget = Long.MAX_VALUE;
+        try {
+            String[] file = list(folders().get(0), until, network).get("now.bin");
+            if (file == null || left(deadline, SystemClock.elapsedRealtime()) <= 0) {
+                return false;
+            } else if (sync.stale("now.bin", file[0])) {
+                apply(sync, Collections.singletonMap("now.bin", file), "now.bin", () -> false);
+            } else {
+                Window.read(get(file[1], true, FILE, fileEnd(deadline, SystemClock.elapsedRealtime())), file[0]);
+                fetched = 1;
+            }
+        } catch (IOException | com.fanok.audiobooks.friends.core.TrException e) {
+            fetched = listed ? 0 : fetched;
+            Log.i(TAG, "window check: " + e);
+        }
+        return true;
     }
 
     /** The folders: those of the project's list and of INFO that are Yandex Disk public links, then the one built in. */
@@ -232,6 +265,7 @@ final class DiskWindow {
         String url = API + "?public_key=" + URLEncoder.encode(folder, "UTF-8") + "&limit=100&fields="
                 + "_embedded.items.name,_embedded.items.md5,_embedded.items.file,_embedded.items.size";
         long started = SystemClock.elapsedRealtime();
+        fetched = network.equals(listedOn) ? fetched : -1; // another network: its downloads say nothing of this one
         listedOn = network;
         listed = false;
         try {
@@ -277,18 +311,21 @@ final class DiskWindow {
         }
         try {
             byte[] bytes = get(file[1], true, (int) Math.min(FILE, budget), fileEnd(deadline, now));
+            fetched = 1;
             budget -= bytes.length;
             if (sync.window(name, bytes, file[0])) {
                 return Fate.APPLIED;
             }
             refuse(name, file[0]);
         } catch (TooLarge e) {
+            fetched = 1;
             if (e.max >= FILE) {
                 refuse(name, file[0]);
             } else {
                 budget = 0; // over what is left of a metered run: it stops here
             }
         } catch (IOException e) {
+            fetched = 0;
             Log.i(TAG, "window: " + name + ": " + e);
         }
         return Fate.FAILED;

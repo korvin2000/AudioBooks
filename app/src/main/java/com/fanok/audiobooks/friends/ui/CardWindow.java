@@ -38,6 +38,13 @@ final class CardWindow extends RecyclerView.OnScrollListener {
         list.addOnScrollListener(this);
     }
 
+    /** The list's view goes: no more looks at it. */
+    void stop() {
+        list.removeOnScrollListener(this);
+        list.removeCallbacks(ask);
+        posted = false;
+    }
+
     /** Scrolled, or laid out anew (RecyclerView says so with no movement). */
     @Override
     public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {

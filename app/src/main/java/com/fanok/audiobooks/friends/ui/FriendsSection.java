@@ -1,18 +1,25 @@
 package com.fanok.audiobooks.friends.ui;
 
+import android.app.Activity;
+import android.app.SearchManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -23,10 +30,13 @@ import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.GridSpacingItemDecoration;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.activity.MainActivity;
+import com.fanok.audiobooks.activity.SearchableActivity;
 import com.fanok.audiobooks.databinding.FriendsNameDialogBinding;
+import com.fanok.audiobooks.fragment.BooksFragment;
 import com.fanok.audiobooks.fragment.FavoritesSwitcher;
 import com.fanok.audiobooks.friends.Friends;
 import com.fanok.audiobooks.policy.ParentalControl;
@@ -36,7 +46,7 @@ import com.google.android.material.navigation.NavigationView;
 import java.util.function.Consumer;
 
 /**
- * «Сеть друзей» in the app: one drawer entry, its four sub-sections switched by the toolbar's title as in Избранное
+ * «Сеть друзей» in the app: one drawer entry, its five sub-sections switched by the toolbar's title as in Избранное
  * ({@link FavoritesSwitcher}), the one chosen last remembered; until the user has joined, the first entry. The rest are
  * what the screens share: the dialogs, the avatar, a friend's book.
  */
@@ -46,9 +56,11 @@ public final class FriendsSection {
     public static final String TAG = "friends";
     /** A friend's screen, pushed over the section. */
     static final String FRIEND = "friend";
-    static final int FRIENDS = 0, FEED = 1, ADD = 2, PROFILE = 3;
+    /** The sub-sections; the numbers are the remembered ones, the switcher shows them in {@link #ORDER}. */
+    static final int FRIENDS = 0, FEED = 1, ADD = 2, PROFILE = 3, AROUND = 4;
+    private static final int[] ORDER = {FRIENDS, FEED, AROUND, ADD, PROFILE};
     private static final int[] TITLES = {R.string.friends_section_friends, R.string.friends_section_feed,
-            R.string.friends_section_add, R.string.friends_section_profile};
+            R.string.friends_section_add, R.string.friends_section_profile, R.string.friends_section_around};
     /** The sub-section chosen last; written once the user has joined, so its absence also means "never joined here". */
     private static final String PREF = "friends_section";
     /** The address of a book row waiting for its card ({@link #placeholder}): no site's. */
@@ -60,14 +72,28 @@ public final class FriendsSection {
     private FriendsSection() {
     }
 
-    /** The drawer's way in: the sub-section chosen last; the first entry (or its progress) until the user is in. */
+    /**
+     * The drawer's way in: Друзья while a request waits for an answer, else the sub-section chosen last; the first entry
+     * (or its progress) until the user is in.
+     */
     @NonNull
     public static Fragment open(@NonNull Context context) {
-        return Friends.me().phase == Friends.Phase.READY ? create(remembered(context)) : new JoinFragment();
+        return Friends.me().phase != Friends.Phase.READY ? new JoinFragment()
+                : create(requests() > 0 ? FRIENDS : remembered(context));
     }
 
-    /** The friend requests waiting for an answer: the drawer's counter. */
-    public static int requests() {
+    /**
+     * The drawer's counter: the friend requests waiting for an answer, else what is new in the feed, at most "9+";
+     * empty for neither.
+     */
+    @NonNull
+    public static String badge() {
+        int requests = requests();
+        return FriendsTexts.unread(requests > 0 ? requests : Friends.fresh());
+    }
+
+    /** The friend requests waiting for an answer. */
+    static int requests() {
         int n = 0;
         for (Friends.Person p : Friends.people()) {
             n += p.relation == Friends.Relation.INCOMING ? 1 : 0;
@@ -88,6 +114,8 @@ public final class FriendsSection {
         switch (section) {
             case FEED:
                 return new FeedFragment();
+            case AROUND:
+                return new AroundFragment();
             case ADD:
                 return new AddFragment();
             case PROFILE:
@@ -115,24 +143,29 @@ public final class FriendsSection {
         PreferenceManager.getDefaultSharedPreferences(context).edit().putInt(PREF, section).apply();
     }
 
-    /** The title of {@code owner}, the sub-section {@code section}: "Друзья ⌄", a menu of the four. */
+    /**
+     * The title of {@code owner}, the sub-section {@code section}: "Друзья ⌄", a menu of the five, Друзья counting the
+     * requests to answer and Что слушают друзья what is new.
+     */
     static void install(@NonNull Fragment owner, int section) {
         Context context = owner.requireContext();
         owner.requireActivity().setTitle(R.string.menu_friends);
         String name = context.getString(TITLES[section]);
         FavoritesSwitcher.install(owner, R.drawable.ic_menu_friends, name,
                 context.getString(R.string.friends_switcher_desc, name), (activity, anchor, arrow) -> {
-                    String[] names = new String[TITLES.length];
-                    for (int i = 0; i < names.length; i++) {
-                        names[i] = activity.getString(TITLES[i]);
+                    String[] names = new String[ORDER.length];
+                    int checked = 0;
+                    for (int i = 0; i < ORDER.length; i++) {
+                        String count = FriendsTexts.unread(ORDER[i] == FRIENDS ? requests()
+                                : ORDER[i] == FEED ? Friends.fresh() : 0);
+                        names[i] = activity.getString(TITLES[ORDER[i]]);
+                        names[i] = count.isEmpty() ? names[i]
+                                : activity.getString(R.string.friends_counted, names[i], count);
+                        checked = ORDER[i] == section ? i : checked;
                     }
-                    int requests = requests();
-                    if (requests > 0) {
-                        names[FRIENDS] = activity.getString(R.string.favorites_list_count, names[FRIENDS], requests);
-                    }
-                    FavoritesSwitcher.choose(activity, anchor, arrow, names, section, chosen -> {
-                        if (chosen != section && owner.getView() != null) {
-                            show(owner, chosen, true);
+                    FavoritesSwitcher.choose(activity, anchor, arrow, names, checked, chosen -> {
+                        if (ORDER[chosen] != section && owner.getView() != null) {
+                            show(owner, ORDER[chosen], true);
                         }
                     });
                 });
@@ -233,6 +266,67 @@ public final class FriendsSection {
         }
     }
 
+    /**
+     * The app's search for {@code owner} (registered with it, so in its field's initializer): what it finds opens as
+     * it does from Избранное, an author, series or collection chosen there as its listing.
+     */
+    @NonNull
+    static ActivityResultLauncher<Intent> search(@NonNull Fragment owner) {
+        return owner.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            Intent data = result.getData();
+            String url = data == null ? null : data.getStringExtra("url");
+            if (result.getResultCode() == Activity.RESULT_OK && url != null
+                    && owner.getActivity() instanceof MainActivity) {
+                String tag = data.getStringExtra("tag");
+                ((MainActivity) owner.getActivity()).showFragment(BooksFragment.newInstance(url,
+                        R.string.menu_audiobooks, data.getStringExtra("name"), Consts.MODEL_BOOKS),
+                        tag == null ? "searchebleBooks" : tag);
+            }
+        });
+    }
+
+    /** «Найти в других источниках»: the app's search by the title, for a book whose site does not open here. */
+    static void findTitle(@NonNull Fragment owner, @NonNull ActivityResultLauncher<Intent> search,
+            @NonNull String title) {
+        search.launch(new Intent(owner.requireContext(), SearchableActivity.class)
+                .setAction(Intent.ACTION_SEARCH)
+                .putExtra(SearchManager.QUERY, title)
+                .putExtra(Consts.ARG_MODEL, Consts.MODEL_BOOKS));
+    }
+
+    /** A person's books on every site, as a tap on a favourite author ({@code kind}) or narrator of mine finds them. */
+    static void findPerson(@NonNull Fragment owner, @NonNull ActivityResultLauncher<Intent> search, int kind,
+            @NonNull String name) {
+        search.launch(SearchableActivity.personIntent(owner.requireContext(), kind, name));
+    }
+
+    /** A TV remote's menu key on a book row of {@code list} opens its menu, as a long press does. */
+    static void menuKey(@NonNull RecyclerView list) {
+        list.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
+            @Override
+            public void onChildViewAttachedToWindow(@NonNull View row) {
+                View body = row.findViewById(R.id.contentConteiner); // what takes the clicks of the app's book row
+                if (body != null) {
+                    body.setOnKeyListener((v, keyCode, event) -> keyCode == KeyEvent.KEYCODE_MENU
+                            && (event.getAction() != KeyEvent.ACTION_UP || v.performLongClick()));
+                }
+            }
+
+            @Override
+            public void onChildViewDetachedFromWindow(@NonNull View row) {
+            }
+        });
+    }
+
+    /** «Поделиться»: the invitation, my name and code in words, through the system's share sheet. */
+    static void share(@NonNull Context context) {
+        String invite = Friends.me().invite;
+        if (!invite.isEmpty()) {
+            context.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, invite), context.getString(R.string.friends_share)));
+        }
+    }
+
     /** «Имя КОД» to the clipboard: what a friend types in Добавить друга. */
     static void copyMe(@NonNull Context context) {
         Friends.Profile me = Friends.me();
@@ -249,14 +343,15 @@ public final class FriendsSection {
     }
 
     /**
-     * A name in a dialog, {@code initial} in its field: «Имя слишком длинное» past 24 bytes, and an empty one only
-     * where {@code helper} says what it does (a friend's own name back).
+     * A name in a dialog, {@code initial} in its field, {@code tag} after it ("#K3F9"): «Имя слишком длинное» past 24
+     * bytes, and an empty one only where {@code helper} says what it does (a friend's own name back).
      */
-    static void askName(@NonNull Context context, @StringRes int title, @NonNull String initial,
+    static void askName(@NonNull Context context, @StringRes int title, @NonNull String initial, @NonNull String tag,
             @StringRes int helper, @NonNull Consumer<String> done) {
         FriendsNameDialogBinding binding = FriendsNameDialogBinding.inflate(LayoutInflater.from(context));
         binding.name.setText(initial);
         binding.name.setSelection(binding.name.length());
+        binding.nameLayout.setSuffixText(tag.isEmpty() ? null : context.getString(R.string.friends_tag, tag));
         if (helper != 0) {
             binding.nameLayout.setHelperText(context.getString(helper));
         }
@@ -312,7 +407,7 @@ public final class FriendsSection {
 
     /** "Переименовать": a name of my own for {@code p}; an empty one brings their own back. */
     static void rename(@NonNull Context context, @NonNull Friends.Person p) {
-        askName(context, R.string.friends_rename, p.name, R.string.friends_rename_helper,
+        askName(context, R.string.friends_rename, p.name, p.tag, R.string.friends_rename_helper,
                 alias -> Friends.rename(p.id, alias));
     }
 

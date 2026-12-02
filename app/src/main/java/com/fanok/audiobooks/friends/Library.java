@@ -17,9 +17,11 @@ import com.fanok.audiobooks.room.FavoritePersonEntity;
 import com.fanok.audiobooks.room.HistoryEntity;
 import com.fanok.audiobooks.service.Checkpoint;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,8 +30,8 @@ import java.util.Set;
  * My lists as friends see them (friends-network.md 4.4, 4.7), read on the module's thread from the app's own data
  * (read-only queries): the favourites, the history with the share listened, the favourite authors and narrators,
  * newest first. Only a book with an http(s) page goes. A list the user does not share holds nothing. A day the app
- * does not know is the day the entry was first seen here. Each list is de-duplicated and capped before any share or
- * card is worked out.
+ * does not know is the day the entry was first seen here, and 0, "not known", for all that was there at the first
+ * reading after joining (П4). Each list is de-duplicated and capped before any share or card is worked out.
  */
 final class Library {
 
@@ -43,10 +45,13 @@ final class Library {
     /** Changes whenever what would be published changes. */
     final int hash;
 
-    /** One row of a list before it is capped: its ref, day, and what its card and share come from. */
+    /** A list's baseline, taken (П4): the key's suffix is the list. */
+    private static final String BASELINE = "baseline:";
+
+    /** One row of a list before it is capped: its ref, day (-1 until its first sight is known), its card's source. */
     private static final class Row {
         final byte[] ref;
-        final int day;
+        int day;
         final Object from;
 
         Row(byte[] ref, int day, Object from) {
@@ -62,8 +67,19 @@ final class Library {
      */
     static boolean due(String tables, String tablesBefore, String progress, String progressBefore, boolean playing,
             long now, long readAt) {
+        return due(tables, tablesBefore, progress, progressBefore, playing, now, readAt, PLAYING_MS);
+    }
+
+    /** The same, listening read again every {@code every} ms while a book plays ({@link Rhythm#listPlaying}). */
+    static boolean due(String tables, String tablesBefore, String progress, String progressBefore, boolean playing,
+            long now, long readAt, long every) {
         return !tables.equals(tablesBefore)
-                || !progress.equals(progressBefore) && (!playing || now - readAt >= PLAYING_MS);
+                || !progress.equals(progressBefore) && (!playing || now - readAt >= every);
+    }
+
+    /** Pure: whether a polled signature of the tables moved (the first poll only sets what it is compared with). */
+    static boolean moved(String tables, String before) {
+        return !before.isEmpty() && !tables.equals(before);
     }
 
     /** What the tables and the shares look like, cheaply: the signatures of the three tables. */
@@ -84,7 +100,27 @@ final class Library {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw new IllegalStateException("the library is read on the module's thread");
         }
-        return new Library(app, db, shares);
+        Library[] out = new Library[1];
+        db.atomically(() -> out[0] = new Library(app, db, shares)); // first sights and baselines together
+        return out[0];
+    }
+
+    /**
+     * Pure (П4): the first sights to keep for the entries of a list without a date of their own ({@code refs}, in
+     * hex), given those kept ({@code kept}): at the list's baseline (its first reading after joining: not
+     * {@code taken} and nothing kept, an install that kept days before keeps them) day 0, "not known", for every one,
+     * so what was there before is no news; after it, today for each new one.
+     */
+    static Map<String, Integer> firstSights(Collection<String> refs, Map<String, Integer> kept, boolean taken,
+            int today) {
+        int day = !taken && kept.isEmpty() ? 0 : today;
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (String ref : refs) {
+            if (!kept.containsKey(ref)) {
+                out.put(ref, day);
+            }
+        }
+        return out;
     }
 
     private Library(Context app, Db db, int shares) {
@@ -96,35 +132,59 @@ final class Library {
         for (FavoriteEntity f : favorites) {
             String key = key(f);
             if (key != null) {
-                byte[] ref = Card.ref(Card.BOOK, key);
-                rows.add(new Row(ref, db.seen(Shelf.FAVORITES, ref, today), f));
+                rows.add(new Row(Card.ref(Card.BOOK, key), -1, f));
             }
         }
-        add(Shelf.FAVORITES, rows, shares, null);
+        add(Shelf.FAVORITES, date(db, Shelf.FAVORITES, rows, today), shares, null);
         List<HistoryEntity> history = room.historyDao().getAll();
         Collections.reverse(history);
         rows = new ArrayList<>();
         for (HistoryEntity h : history) {
             String key = key(h);
             if (key != null) {
-                byte[] ref = Card.ref(Card.BOOK, key);
-                rows.add(new Row(ref, h.openedAt > 0 ? Shelf.day(h.openedAt / 1000)
-                        : db.seen(Shelf.HISTORY, ref, today), h));
+                rows.add(new Row(Card.ref(Card.BOOK, key), h.openedAt > 0 ? dated(h.openedAt) : -1, h));
             }
         }
-        add(Shelf.HISTORY, rows, shares, new Progress(app));
+        add(Shelf.HISTORY, date(db, Shelf.HISTORY, rows, today), shares, new Progress(app));
         for (int list : new int[] {Shelf.AUTHORS, Shelf.NARRATORS}) {
             rows = new ArrayList<>();
             int kind = list == Shelf.AUTHORS ? FavoritePeople.AUTHOR : FavoritePeople.READER;
             for (FavoritePersonEntity p : room.favoritePersonDao().getAll(kind)) { // newest first
                 if (p.personKey != null && !p.personKey.isEmpty()) {
                     byte[] ref = Card.ref(list == Shelf.AUTHORS ? Card.AUTHOR : Card.NARRATOR, p.personKey);
-                    rows.add(new Row(ref, p.addedAt > 0 ? Shelf.day(p.addedAt / 1000) : db.seen(list, ref, today), p));
+                    rows.add(new Row(ref, p.addedAt > 0 ? dated(p.addedAt) : -1, p));
                 }
             }
-            add(list, rows, shares, null);
+            add(list, date(db, list, rows, today), shares, null);
         }
         hash = lists.hashCode() * 31 + shares;
+    }
+
+    /** A date of the app's own (epoch ms) as a list's day: never 0, which means "not known". */
+    private static int dated(long ms) {
+        return Math.max(1, Shelf.day(ms / 1000));
+    }
+
+    /** The days of {@code rows} without one of their own: their first sights, the list's baseline taken once. */
+    private static List<Row> date(Db db, int list, List<Row> rows, int today) {
+        List<String> refs = new ArrayList<>();
+        for (Row r : rows) {
+            if (r.day < 0) {
+                refs.add(Books.hex(r.ref));
+            }
+        }
+        Map<String, Integer> kept = db.seen(list);
+        boolean taken = db.value(BASELINE + list) != null;
+        Map<String, Integer> fresh = firstSights(refs, kept, taken, today);
+        db.seen(list, fresh);
+        if (!taken) {
+            db.value(BASELINE + list, new byte[] {1}); // an empty list too: what comes later is dated
+        }
+        kept.putAll(fresh);
+        for (Row r : rows) {
+            r.day = r.day < 0 ? kept.get(Books.hex(r.ref)) : r.day;
+        }
+        return rows;
     }
 
     /** The card key of a book with an http(s) page; null for any other (a local file friends cannot open). */

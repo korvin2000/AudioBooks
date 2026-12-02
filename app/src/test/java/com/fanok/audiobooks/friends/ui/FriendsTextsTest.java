@@ -4,7 +4,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.fanok.audiobooks.friends.Friends;
+import com.fanok.audiobooks.friends.Friends.Happened;
 import com.fanok.audiobooks.friends.Friends.Listening;
+import com.fanok.audiobooks.friends.Friends.Relation;
 import com.fanok.audiobooks.friends.ui.FriendsTexts.Line;
 import java.util.Calendar;
 import java.util.TimeZone;
@@ -128,5 +131,120 @@ public class FriendsTextsTest {
         assertEquals("31 дек 2025", day(listDay(2025, 12, 31), at(2026, 1, 2, 10, 0), ZONE, true));
         // a status's time: the day it is here
         assertEquals("вчера", day(at(2026, 12, 1, 23, 50), now, ZONE, true));
+    }
+
+    // the words of strings_friends.xml, as the app has them
+    private static final String[] EVENT = {"%1$s · начал(а) слушать", "%1$s · слушает", "%1$s · слушал(а) %2$s",
+            "%1$s · слушал(а)", "%1$s · дослушал(а)", "%1$s · добавил(а) в избранное",
+            "%1$s · добавил(а) в избранные авторы", "%1$s · добавил(а) в избранные чтецы", "%1$s, %2$d %%",
+            "%1$s · как у вас"};
+    private static final String[] SHELF = {"в избранном с %1$s", "слушал(а) %1$s", "дослушал(а) %1$s", "%1$s, %2$d %%",
+            "%1$d %%"};
+    private static final String[] NOW = {"Слушает сейчас", "На паузе", "Дослушал(а)", "Слушал(а) %1$s",
+            "%1$s · %2$d %%"};
+    private static final String[] AROUND = {"слушает", "на паузе", "дослушал(а)", "%1$s, %2$d %%", "ваш друг",
+            "заявка отправлена", "хочет дружить с вами", "%1$s · %2$s", "%1$s · %2$s · %3$s", "%1$s · как у вас"};
+    private static final String[] PRESENCE = {"в сети", "был(а) %1$s", "ещё не был(а) в сети", "давно не был(а)"};
+
+    private static String event(Happened happened, int list, String when, int pct, boolean shared) {
+        return FriendsTexts.event(happened, list, "Алиса", when, pct, shared, EVENT);
+    }
+
+    @Test
+    public void everyKindOfTheFeedInPlainWords() {
+        assertEquals("Алиса · начал(а) слушать", event(Happened.STARTED, -1, null, 3, false));
+        assertEquals("Алиса · слушает, 37 %", event(Happened.LISTENING, -1, null, 37, false));
+        assertEquals("Алиса · слушает", event(Happened.LISTENING, -1, null, -1, false));
+        assertEquals("Алиса · слушал(а) вчера, 80 %", event(Happened.LISTENED, Friends.HISTORY, "вчера", 80, false));
+        assertEquals("Алиса · слушал(а), 80 %", event(Happened.LISTENED, Friends.HISTORY, null, 80, false));
+        assertEquals("Алиса · дослушал(а)", event(Happened.FINISHED, Friends.HISTORY, "вчера", 100, false));
+        assertEquals("Алиса · добавил(а) в избранное", event(Happened.FAVORITE, Friends.FAVORITES, "вчера", -1, false));
+        assertEquals("Алиса · добавил(а) в избранные авторы", event(Happened.FOLLOWED, Friends.AUTHORS, null, -1, false));
+        assertEquals("Алиса · добавил(а) в избранные чтецы", event(Happened.FOLLOWED, Friends.NARRATORS, null, -1, false));
+        // the same book or person in my library too
+        assertEquals("Алиса · слушает, 37 % · как у вас", event(Happened.LISTENING, -1, null, 37, true));
+        assertEquals("Алиса · добавил(а) в избранное · как у вас", event(Happened.FAVORITE, Friends.FAVORITES, null, -1,
+                true));
+    }
+
+    @Test
+    public void anEntryWithoutADaySaysNoDate() {
+        assertEquals("", FriendsTexts.shelf(Friends.FAVORITES, null, -1, SHELF));
+        assertEquals("", FriendsTexts.shelf(Friends.FAVORITES, null, 40, SHELF));
+        assertEquals("40 %", FriendsTexts.shelf(Friends.HISTORY, null, 40, SHELF)); // the history keeps its percent
+        assertEquals("", FriendsTexts.shelf(Friends.HISTORY, null, -1, SHELF));
+        assertEquals("в избранном с 12 мар", FriendsTexts.shelf(Friends.FAVORITES, "12 мар", -1, SHELF));
+        assertEquals("слушал(а) вчера, 37 %", FriendsTexts.shelf(Friends.HISTORY, "вчера", 37, SHELF));
+        assertEquals("слушал(а) вчера", FriendsTexts.shelf(Friends.HISTORY, "вчера", -1, SHELF));
+        assertEquals("дослушал(а) 12 мар", FriendsTexts.shelf(Friends.HISTORY, "12 мар", 100, SHELF));
+    }
+
+    @Test
+    public void theFriendsBookNowLeadsTheirScreen() {
+        assertEquals("Слушает сейчас · 37 %", FriendsTexts.current(Listening.PLAYING, true, "2 ч назад", 37, NOW));
+        assertEquals("На паузе · 37 %", FriendsTexts.current(Listening.PAUSED, true, "2 ч назад", 37, NOW));
+        assertEquals("Дослушал(а)", FriendsTexts.current(Listening.FINISHED, true, "2 ч назад", 100, NOW));
+        // a status older than the network's 25 minutes
+        assertEquals("Слушал(а) 2 ч назад · 37 %", FriendsTexts.current(Listening.PLAYING, false, "2 ч назад", 37, NOW));
+        assertEquals("Слушал(а) вчера", FriendsTexts.current(Listening.PAUSED, false, "вчера", -1, NOW));
+    }
+
+    @Test
+    public void theSubtitleSaysWhereTheFriendIs() {
+        assertEquals("Алиса · в сети", FriendsTexts.subtitle("Алиса", Line.ONLINE, "", PRESENCE));
+        assertEquals("Алиса · был(а) 2 ч назад", FriendsTexts.subtitle("Алиса", Line.SEEN, "2 ч назад", PRESENCE));
+        assertEquals("Алиса · давно не был(а)", FriendsTexts.subtitle("Алиса", Line.SILENT, "12 мар", PRESENCE));
+        assertEquals("Алиса · ещё не был(а) в сети", FriendsTexts.subtitle("Алиса", Line.NEVER, "", PRESENCE));
+    }
+
+    private static String around(Listening state, int pct, Relation relation, boolean shared) {
+        return FriendsTexts.around("Алиса", state, pct, relation, shared, AROUND);
+    }
+
+    @Test
+    public void everyListenerAndHowTheyAreToMe() {
+        assertEquals("Алиса · слушает, 37 %", around(Listening.PLAYING, 37, Relation.NONE, false));
+        assertEquals("Алиса · на паузе, 37 %", around(Listening.PAUSED, 37, Relation.NONE, false));
+        assertEquals("Алиса · дослушал(а)", around(Listening.FINISHED, 100, Relation.NONE, false));
+        // the relation as the network tells it, right after the name: the line's end is what an ellipsis may take
+        assertEquals("Алиса · ваш друг · слушает, 37 %", around(Listening.PLAYING, 37, Relation.FRIEND, false));
+        assertEquals("Алиса · заявка отправлена · на паузе, 5 %", around(Listening.PAUSED, 5, Relation.OUTGOING,
+                false));
+        assertEquals("Алиса · хочет дружить с вами · слушает", around(Listening.PLAYING, -1, Relation.INCOMING, false));
+        assertEquals("Алиса · ваш друг · слушает, 37 % · как у вас", around(Listening.PLAYING, 37, Relation.FRIEND,
+                true));
+    }
+
+    @Test
+    public void theRelationIsNeverCutEvenAfterTheLongestName() {
+        // 12 Cyrillic letters are the 24 bytes a name may have; the row's line holds about 38 characters on a 1080-px
+        // phone (296 dp beside the cover, 14 sp): the relation ends well before that
+        String name = "Константинов";
+        assertEquals(24, name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        for (Relation relation : new Relation[] {Relation.FRIEND, Relation.OUTGOING, Relation.INCOMING}) {
+            String line = FriendsTexts.around(name, Listening.PLAYING, 62, relation, true, AROUND);
+            int end = line.indexOf(" · ", name.length() + 3);
+            assertTrue(line, end > 0 && end <= 35);
+        }
+    }
+
+    @Test
+    public void everyListSaysItsOwnDay() {
+        // the history tells when they listened; the favourites, authors and narrators since when they have them
+        assertEquals("слушал(а) вчера, 37 %", FriendsTexts.shelf(Friends.HISTORY, "вчера", 37, SHELF));
+        assertEquals("в избранном с 28 ноя", FriendsTexts.shelf(Friends.FAVORITES, "28 ноя", -1, SHELF));
+        assertEquals("в избранном с 28 ноя", FriendsTexts.shelf(Friends.AUTHORS, "28 ноя", -1, SHELF));
+        assertEquals("в избранном с 28 ноя", FriendsTexts.shelf(Friends.NARRATORS, "28 ноя", 40, SHELF));
+        assertEquals("", FriendsTexts.shelf(Friends.AUTHORS, null, -1, SHELF)); // day 0: nothing
+        assertEquals("", FriendsTexts.shelf(Friends.NARRATORS, null, 40, SHELF));
+    }
+
+    @Test
+    public void theBadgeIsCalm() {
+        assertEquals("", FriendsTexts.unread(0));
+        assertEquals("3", FriendsTexts.unread(3));
+        assertEquals("9", FriendsTexts.unread(9));
+        assertEquals("9+", FriendsTexts.unread(10));
+        assertEquals("9+", FriendsTexts.unread(93));
     }
 }

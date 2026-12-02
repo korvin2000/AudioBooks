@@ -119,6 +119,8 @@ public final class Sync {
     static final String SEEK = "seek";
     /** A window file's MD5 as last applied, by "w:" and its name; my consent to be copied into the window (0/1). */
     static final String WINDOW = "w:", MIRROR = "mirror";
+    /** My status goes out open as well (0/1); one open "left" is still to go after it was switched off (0/1). */
+    static final String PUBLIC = "public", PUBLIC_LEFT = "public_left";
 
     private static final int CALLS = 8;
     private static final int SEEKS = 64;
@@ -142,6 +144,10 @@ public final class Sync {
     private boolean copy;
     /** The project's pinned key, which alone signs a MANIFEST that counts; null while none is pinned. */
     private byte[] project;
+    /** «Сейчас в сети» is on screen: the open network is read on a metered one too. */
+    private boolean around;
+    /** The store's last answer had more to give. */
+    private boolean more;
     private final CardSync cards;
     private final ShelfSync shelves;
     private final Friendships friends;
@@ -211,6 +217,18 @@ public final class Sync {
         friends.befriend(pk);
     }
 
+    /**
+     * A request to {@code pk} (someone found, or seen in «Сейчас в сети»), as things stand: none yet, it goes; theirs
+     * waiting, it accepts; mine sent already or friends, nothing at all (no LINK sealed again).
+     */
+    public void request(byte[] pk) {
+        Peer p = local.peer(pk);
+        int relation = p == null ? Peer.NONE : p.relation();
+        if (relation == Peer.NONE || relation == Peer.INCOMING) {
+            friends.befriend(pk);
+        }
+    }
+
     /** Hides their request as it stands; a newer one shows again. */
     public void decline(byte[] pk) {
         friends.decline(pk);
@@ -238,6 +256,24 @@ public final class Sync {
      */
     public void project(byte[] pk) {
         project = pk == null || Arrays.equals(pk, new byte[pk.length]) ? null : pk.clone();
+    }
+
+    /**
+     * «Показывать всем, что я слушаю» (with «Показывать, что я слушаю»): each status goes out open too (PUBLIC);
+     * switched off, one open status saying "left" goes, then nothing.
+     */
+    public void open(boolean on) {
+        if ((num(PUBLIC, 0) != 0) != on) {
+            local.atomically(() -> {
+                put(PUBLIC, on ? 1 : 0);
+                put(PUBLIC_LEFT, on ? 0 : 1);
+            });
+        }
+    }
+
+    /** «Сейчас в сети» is on screen ({@code on}): the open network is read even on a metered network. */
+    public void around(boolean on) {
+        around = on;
     }
 
     /** Whether I let the relay copy me into the window on Yandex Disk; null while not decided (then not). */
@@ -339,6 +375,11 @@ public final class Sync {
         return local.object(me) != null && !local.unknown(Collections.singletonList(keys.pk)).containsKey(me);
     }
 
+    /** Whether the last round ended caught up: the store had nothing more to give, and nothing of mine waits. */
+    public boolean caughtUp() {
+        return !more && !unpublished();
+    }
+
     /** Whether something of mine waits to be published or to reach the store. */
     public boolean unpublished() {
         if (local.value(STATUS) != null || num(RENAMED, 0) != 0 || shelves.pending() || !local.unknownCards().isEmpty()
@@ -429,6 +470,7 @@ public final class Sync {
                     Collections.<TrObject>emptyList(), subs).length, pages) : Collections.<String, TrObject>emptyMap();
             List<TrObject> objects = new ArrayList<>(send.values());
             Wire.Synced a = Wire.parseSync(t.call(Wire.sync(objects, subs)), subs.size());
+            more = a.more;
             local.atomically(() -> absorb(a, subs, new ArrayList<>(send.keySet()), objects, x.sent, x.retried));
             x.wanted = a.wanted;
             x.behind = a.more ? behind(a, subs) : Collections.<String>emptySet();
@@ -655,7 +697,7 @@ public final class Sync {
         for (int i = 0; i < seek.length && subs.size() < Wire.MAX_SUBS - 1; i += 6) {
             sub(subs, Wire.Sub.OWNER, Arrays.copyOfRange(seek, i, i + 6));
         }
-        if (!metered && num(CATCHUP, 0) == 0) {
+        if ((!metered || around) && num(CATCHUP, 0) == 0) {
             sub(subs, Wire.Sub.ALL, new byte[6]);
         } else if (project != null) {
             sub(subs, Wire.Sub.OWNER, TrObject.shortId(project)); // the project's list of entries all the same
@@ -995,16 +1037,25 @@ public final class Sync {
             }
         }
         byte[] draft = status ? local.value(STATUS) : null;
+        String open = TrObject.stream(keys.pk, Status.PUBLIC, Bytes.NONE);
+        List<Field> install = Collections.singletonList(new Field(Status.INSTALL, this.install));
         if (draft != null) {
             try {
                 Status d = Status.decode(draft);
                 long dt = ver - TrObject.minute(num(EVENT, 0) + num(OFFSET, 0));
                 Status s = new Status(d.state, d.speed, d.left, d.book, d.pos, (int) Math.max(0, Math.min(255, dt)),
-                        Collections.singletonList(new Field(Status.INSTALL, install)));
+                        install);
                 batch.put(TrObject.stream(keys.pk, Status.TYPE, Bytes.NONE), s.seal(keys, ver, salt(salts)));
+                if (num(PUBLIC, 0) != 0) {
+                    batch.put(open, s.open(keys, ver)); // the same status, open to all, in the same batch
+                }
             } catch (TrException | IllegalArgumentException e) {
                 local.value(STATUS, null); // not one of ours: dropped rather than blocking every batch
             }
+        }
+        boolean left = num(PUBLIC_LEFT, 0) != 0 && !batch.containsKey(open);
+        if (left) { // switched off: one open status saying "left", then nothing; it expires by itself
+            batch.put(open, new Status(Status.IDLE, 5, true, new byte[6], 0, 0, install).open(keys, ver));
         }
         if (batch.isEmpty()) {
             return;
@@ -1025,6 +1076,9 @@ public final class Sync {
             put(RENAMED, 0);
             if (sealedStatus) {
                 local.value(STATUS, null);
+            }
+            if (left) {
+                put(PUBLIC_LEFT, 0);
             }
         });
     }

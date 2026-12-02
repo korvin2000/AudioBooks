@@ -107,12 +107,19 @@ public final class FriendsListFragment extends FriendsScreen {
         Friends.Profile me = Friends.me();
         b.status.setText(FriendsTexts.status(requireContext(), me, Friends.net()));
         b.passive.setVisibility(me.passive ? View.VISIBLE : View.GONE);
-        // as the network orders them, the friends long silent moved to the end
+        // as the network orders them (requests, friends in the network first, mine), but the friends listening now
+        // right after the requests, and those long silent at the end
         List<Friends.Person> people = new ArrayList<>();
+        List<Friends.Person> playing = new ArrayList<>();
         List<Friends.Person> silent = new ArrayList<>();
         for (Friends.Person p : Friends.people()) {
-            (FriendsTexts.silent(p, now) ? silent : people).add(p);
+            (FriendsTexts.silent(p, now) ? silent : FriendsTexts.playing(p) ? playing : people).add(p);
         }
+        int requests = 0;
+        while (requests < people.size() && people.get(requests).relation == Friends.Relation.INCOMING) {
+            requests++;
+        }
+        people.addAll(requests, playing);
         people.addAll(silent);
         adapter.setItems(people, now);
         boolean empty = people.isEmpty() && Friends.joined(); // not before the network has read its data

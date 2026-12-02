@@ -36,6 +36,7 @@ public final class AddFragment extends FriendsScreen {
         adding = false;
         FriendsSection.install(this, FriendsSection.ADD);
         b.me.meCopy.setOnClickListener(v -> FriendsSection.copyMe(requireContext()));
+        b.me.meShare.setOnClickListener(v -> FriendsSection.share(requireContext()));
         b.code.addTextChangedListener(new CodeField(b.friendName));
         CodeField.splitInto(b.friendName, b.code);
         TextWatcher typed = new TextWatcher() {
@@ -79,6 +80,7 @@ public final class AddFragment extends FriendsScreen {
         binding.me.meTag.setText(me.tag.isEmpty() ? "" : getString(R.string.friends_tag, me.tag));
         binding.me.meCode.setText(me.code);
         binding.me.meCopy.setEnabled(!me.code.isEmpty());
+        binding.me.meShare.setEnabled(!me.invite.isEmpty());
     }
 
     private void updateAdd() {

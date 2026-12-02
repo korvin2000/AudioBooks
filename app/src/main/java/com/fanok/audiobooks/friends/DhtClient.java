@@ -74,10 +74,17 @@ final class DhtClient {
     long bridgedAt;
     private final Map<String, Long> renewed = new HashMap<>();
     private final Map<String, Long> looked = new HashMap<>();
-    /** The last lookup, on network {@link #seenOn}: how many nodes answered (-1 none yet), and when (epoch ms). */
+    /**
+     * The last lookup, on network {@link #seenOn}: how many nodes answered (-1 none yet), and when (epoch ms); the
+     * last look for my own record, on network {@link #recordOn}: 1 there, 0 not yet, -1 not looked for.
+     */
     private String seenOn = "";
     private int answered = -1;
     private long lookedAt;
+    private String recordOn = "";
+    private int record = -1;
+    /** The last lookup went out (packets sent). */
+    private boolean asked;
 
     DhtClient(Db db, Keys keys, byte[] project) {
         this.db = db;
@@ -86,32 +93,33 @@ final class DhtClient {
         new SecureRandom().nextBytes(id);
     }
 
+    /** Pure (ANDROID.md 9.5): the DHT's gate: the user there, an unmetered network, no Data Saver or battery saver. */
+    static boolean gate(boolean active, boolean unmetered, boolean saver) {
+        return active && unmetered && !saver;
+    }
+
     /**
-     * Pure (ANDROID.md 9.4): my record goes in while the app is in front or a book plays, on an unmetered network
-     * without Data Saver or battery saver; once an hour, 10 minutes after the last time when its content changed or
-     * no node took it.
+     * Pure (ANDROID.md 9.4): my record goes in through the open {@link #gate}; once an hour, 10 minutes after the
+     * last time when its content changed or no node took it.
      */
-    static boolean publishDue(boolean active, boolean unmetered, boolean saver, boolean changed, long now,
-            long publishedAt, boolean stored) {
-        return active && unmetered && !saver && (publishedAt == 0 || now - publishedAt >= HOUR
-                || (changed || !stored) && now - publishedAt >= SOON);
+    static boolean publishDue(boolean gate, boolean changed, long now, long publishedAt, boolean stored) {
+        return gate && (publishedAt == 0 || now - publishedAt >= HOUR || (changed || !stored) && now - publishedAt >= SOON);
     }
 
     /**
      * Pure (ANDROID.md 9.5): friends' records are read when the relay failed by every route and the window did not
-     * help (not allowed, or nothing of use came), the app active, the network unmetered and no saver on; every 5 min.
+     * help (not allowed, or nothing of use came), through the open {@link #gate}; every 5 minutes.
      */
-    static boolean readDue(boolean relayFailed, boolean windowOk, boolean active, boolean unmetered, boolean saver,
-            long now, long readAt) {
-        return relayFailed && !windowOk && active && unmetered && !saver && (readAt == 0 || now - readAt >= READ_EVERY);
+    static boolean readDue(boolean relayFailed, boolean windowOk, boolean gate, long now, long readAt) {
+        return relayFailed && !windowOk && gate && (readAt == 0 || now - readAt >= READ_EVERY);
     }
 
     /**
-     * Pure (friends-network.md 5.4, phones as bridges): while the relay works, the app in front on an unmetered
-     * network without a saver, one friend's record is read every 30 minutes, what only the DHT had going on to it.
+     * Pure (friends-network.md 5.4, phones as bridges): while the relay works and the {@link #gate} is open, one
+     * friend's record is read every 30 minutes, what only the DHT had going on to it.
      */
-    static boolean bridgeDue(boolean active, boolean unmetered, boolean saver, long now, long bridgedAt) {
-        return active && unmetered && !saver && (bridgedAt == 0 || now - bridgedAt >= BRIDGE_EVERY);
+    static boolean bridgeDue(boolean gate, long now, long bridgedAt) {
+        return gate && (bridgedAt == 0 || now - bridgedAt >= BRIDGE_EVERY);
     }
 
     /** Pure: a friend's record read is put back unchanged once an hour at most ({@code at} 0 for never). */
@@ -183,10 +191,12 @@ final class DhtClient {
 
     /**
      * Pure: the DHT's line in the map on a network: closed there (failed), nothing seen there yet ({@code here}
-     * false: another network's lookups say nothing of this one), or how many nodes answered.
+     * false: another network's lookups say nothing of this one; on a metered one only the button looks), or how many
+     * nodes answered.
      */
-    static Friends.Reach.State state(boolean closed, boolean here, int answered) {
-        return closed ? Friends.Reach.State.FAILED : !here || answered < 0 ? Friends.Reach.State.NOT_TRIED
+    static Friends.Reach.State state(boolean closed, boolean here, int answered, boolean metered) {
+        return closed ? Friends.Reach.State.FAILED : !here || answered < 0
+                ? metered ? Friends.Reach.State.MANUAL : Friends.Reach.State.NOT_TRIED
                 : answered > 0 ? Friends.Reach.State.OK : Friends.Reach.State.FAILED;
     }
 
@@ -212,9 +222,14 @@ final class DhtClient {
         return c.containsKey(network);
     }
 
-    private void close(String network) {
+    /** Marks the DHT closed on {@code network} for a day ({@code closed}), or open again: something answered there. */
+    private void mark(String network, boolean closed) {
         Map<String, Long> c = closures(db.value(CLOSED), System.currentTimeMillis());
-        c.put(network, System.currentTimeMillis());
+        if (closed) {
+            c.put(network, System.currentTimeMillis());
+        } else if (c.remove(network) == null) {
+            return;
+        }
         db.value(CLOSED, text(c));
     }
 
@@ -226,31 +241,58 @@ final class DhtClient {
         return text.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /** The DHT in the reachability map, from its own last lookup on this network. */
-    Friends.Reach reach(String network) {
+    /** The DHT in the reachability map, from its own last lookups on this network ({@code metered}: as it is now). */
+    Friends.Reach reach(String network, boolean metered) {
         boolean here = network.equals(seenOn);
-        return new Friends.Reach(Friends.Reach.Kind.DHT, LABEL, state(closed(network), here, answered), -1,
-                here ? lookedAt : 0,
-                here ? Math.max(0, answered) : 0);
+        return new Friends.Reach(Friends.Reach.Kind.DHT, LABEL, state(closed(network), here, answered, metered), -1,
+                here ? lookedAt : 0, here ? Math.max(0, answered) : 0, network.equals(recordOn) ? record : -1);
     }
 
     /** Puts my record into the DHT; true when a node took it. The cool-down starts only when a lookup went out. */
     boolean publish(String network, long now) {
-        if (!time()) {
-            return false;
+        return time() && mine(network, now, true, false);
+    }
+
+    /**
+     * One look for my own record by {@code end} («Проверить связь», which may use a metered network, or the probe),
+     * {@code publish}: putting it in when it is not there. Whether a node answered.
+     */
+    boolean own(String network, boolean publish, long end) {
+        until = end;
+        long now = SystemClock.elapsedRealtime();
+        asked = false;
+        if (now < until) {
+            mine(network, now, publish, true);
         }
+        return asked; // a look that went out: checked, whatever came of it
+    }
+
+    /**
+     * Looks for my record and puts it in: always ({@code absent} false), or only when it is not there; true when a
+     * node took it (a look only: when one answered).
+     */
+    private boolean mine(String network, long now, boolean publish, boolean absent) {
         try (Udp net = new Udp(SystemClock::elapsedRealtime)) {
             Lookup l = lookup(keys.pk, network, net);
-            publishedAt = cooled(publishedAt, l != null, now);
+            if (!absent) {
+                publishedAt = cooled(publishedAt, l != null, now);
+            }
             if (l == null) {
                 return false;
             }
+            recordOn = network;
+            record = l.item != null ? 1 : 0;
+            if (!publish || absent && l.item != null) {
+                return true;
+            }
+            publishedAt = cooled(publishedAt, true, now);
             Dht.Item mine = Dht.mine(db, keys, project, TrObject.minute(System.currentTimeMillis() / 1000), l.item);
             int took = l.put(net, id, mine, until);
             stored = took > 0;
+            record = stored || l.item != null ? 1 : 0;
             Log.i(TAG, "dht: my record (seq " + mine.seq + ", " + mine.v.length + " B) stored by " + took + " of "
                     + l.tokens.size());
-            return stored;
+            return stored || absent;
         } catch (IOException e) {
             Log.i(TAG, "dht: " + e);
             return false;
@@ -319,15 +361,17 @@ final class DhtClient {
         if (l.sent == 0) {
             return null;
         }
+        asked = true;
         seenOn = network;
         answered = l.answered.size();
         lookedAt = System.currentTimeMillis();
         if (!l.heard) {
             if (SystemClock.elapsedRealtime() < until) {
-                close(network);
+                mark(network, true);
             }
             return null;
         }
+        mark(network, false); // it answers here after all: «Проверить связь» found it so
         keep(l.answered);
         return l;
     }
