@@ -134,7 +134,7 @@ final class Relay implements Sync.Transport {
         if (order.isEmpty()) {
             throw new IOException("every route rests");
         }
-        return race(order, request, proxy);
+        return race(order, request);
     }
 
     /**
@@ -158,7 +158,7 @@ final class Relay implements Sync.Transport {
     }
 
     /**
-     * Probes (stage 4b): every route not used on this network for 30 minutes ({@code all}: every route, «Проверить
+     * Probes: every route not used on this network for 30 minutes ({@code all}: every route, «Проверить
      * связь») gets one INFO, all at once, until {@code until} (the monotonic clock). What each did goes into the map
      * only, never into a route's rest or the order a round tries them in; one still silent at the end was not seen to
      * fail, and is left out. While the store asks all to wait (429) none is called. Whether it ran.
@@ -177,14 +177,14 @@ final class Relay implements Sync.Transport {
         Map<String, Routes.Route> silent = new HashMap<>();
         try {
             for (Routes.Route r : stale) {
-                start(r, false, request, proxy, outcomes, calls, silent);
+                start(r, false, request, outcomes, calls, silent);
             }
             for (long left; !silent.isEmpty() && (left = until - SystemClock.elapsedRealtime()) > 0; ) {
                 Outcome o = outcomes.poll(left, TimeUnit.MILLISECONDS);
                 if (o == null) {
                     break;
                 } else if (o.retry) {
-                    start(o.route, true, request, proxy, outcomes, calls, silent);
+                    start(o.route, true, request, outcomes, calls, silent);
                 } else {
                     silent.remove(o.route.id());
                     routes.seen(o.route, net, System.currentTimeMillis(), o.answer != null, o.ms);
@@ -206,12 +206,12 @@ final class Relay implements Sync.Transport {
         for (String via : vias()) {
             for (String url : urls()) {
                 Routes.Route r = new Routes.Route(url, via);
-                long[] s = routes.seen(r, net);
+                Routes.Seen s = routes.seen(r, net);
                 String name = Routes.RELAY.equals(url) ? "Узел" : Routes.DOOR.equals(url) ? "Дверь"
                         : java.net.URI.create(url).getHost();
                 out.add(new Friends.Reach(Friends.Reach.Kind.STORE, via.isEmpty() ? name : name + " через прокси",
-                        s == null ? Friends.Reach.State.NOT_TRIED : s[1] != 0 ? Friends.Reach.State.OK
-                                : Friends.Reach.State.FAILED, s == null ? -1 : s[2], s == null ? 0 : s[0], -1, -1));
+                        s == null ? Friends.Reach.State.NOT_TRIED : s.n != 0 ? Friends.Reach.State.OK
+                                : Friends.Reach.State.FAILED, s == null ? -1 : s.ms, s == null ? 0 : s.at, -1, -1));
             }
         }
         return out;
@@ -251,7 +251,7 @@ final class Relay implements Sync.Transport {
 
     /** The client this module reads {@code url} with on the way out {@code via} (one of {@link #vias}). */
     OkHttpClient client(String url, String via, boolean lenient) {
-        return client(new Routes.Route(url, via), lenient, proxy);
+        return client(new Routes.Route(url, via), lenient);
     }
 
     /** An attempt's end: the answer, or why there is none. */
@@ -284,7 +284,7 @@ final class Relay implements Sync.Transport {
      * for 3 s or one failed; the first good answer wins. At the end of 30 s the routes still silent count as failed,
      * so the next call starts with those not tried yet.
      */
-    private byte[] race(List<Routes.Route> order, byte[] request, ProxyConfig custom) throws IOException {
+    private byte[] race(List<Routes.Route> order, byte[] request) throws IOException {
         BlockingQueue<Outcome> outcomes = new LinkedBlockingQueue<>();
         List<Call> calls = new ArrayList<>();
         Map<String, Routes.Route> silent = new HashMap<>();
@@ -292,7 +292,7 @@ final class Relay implements Sync.Transport {
         long end = Math.min(deadline, SystemClock.elapsedRealtime() + RACE_MS);
         int next = 0;
         try {
-            start(order.get(next++), false, request, custom, outcomes, calls, silent);
+            start(order.get(next++), false, request, outcomes, calls, silent);
             for (long left; !silent.isEmpty() && (left = end - SystemClock.elapsedRealtime()) > 0; ) {
                 Outcome o = outcomes.poll(next < order.size() ? Math.min(HEAD_START_MS, left) : left,
                         TimeUnit.MILLISECONDS);
@@ -308,10 +308,10 @@ final class Relay implements Sync.Transport {
                         failed(o.route, o.ms);
                     }
                     if (next < order.size()) { // silent for 3 s, or failed: the next one goes
-                        start(order.get(next++), false, request, custom, outcomes, calls, silent);
+                        start(order.get(next++), false, request, outcomes, calls, silent);
                     }
                 } else if (o.retry) {
-                    start(o.route, true, request, custom, outcomes, calls, silent); // 14.1: the same route, once
+                    start(o.route, true, request, outcomes, calls, silent); // 14.1: the same route, once
                 } else {
                     succeeded(o);
                     label = o.route.label();
@@ -332,12 +332,12 @@ final class Relay implements Sync.Transport {
         throw last;
     }
 
-    private void start(Routes.Route route, boolean retry, byte[] request, ProxyConfig custom,
-            BlockingQueue<Outcome> outcomes, List<Call> calls, Map<String, Routes.Route> silent) {
+    private void start(Routes.Route route, boolean retry, byte[] request, BlockingQueue<Outcome> outcomes,
+            List<Call> calls, Map<String, Routes.Route> silent) {
         silent.put(route.id(), route);
         long started = SystemClock.elapsedRealtime();
         boolean lenient = retry || routes.lenient(route, net);
-        Call call = client(route, lenient, custom).newCall(request(route.url, request));
+        Call call = client(route, lenient).newCall(request(route.url, request));
         calls.add(call);
         call.enqueue(new Callback() {
             @Override
@@ -403,7 +403,7 @@ final class Relay implements Sync.Transport {
      * app's proxy with its login, never the automatic mode's public proxies; for Russia and an unknown region a new
      * connection for every request to a door.
      */
-    private OkHttpClient client(Routes.Route route, boolean lenient, ProxyConfig custom) {
+    private OkHttpClient client(Routes.Route route, boolean lenient) {
         RegionCheck.Result region = AppRegion.last(app);
         boolean fresh = route.door() && (region == null || region.source == RegionCheck.Source.NONE
                 || region.region == Region.RUSSIA); // Russia, or not known
@@ -411,13 +411,13 @@ final class Relay implements Sync.Transport {
         OkHttpClient client = clients.get(key);
         if (client == null) {
             OkHttpClient.Builder b = route.via.isEmpty() ? AppProxy.deviceClient(base).newBuilder()
-                    : base.newBuilder().proxy(custom.toProxy()).proxyAuthenticator(AppProxy::proxyLogin)
+                    : base.newBuilder().proxy(proxy.toProxy()).proxyAuthenticator(AppProxy::proxyLogin)
                             .addNetworkInterceptor(AppProxy::keepProxyLoginToProxy);
             if (fresh) {
                 b.connectionPool(new ConnectionPool(0, 1, TimeUnit.SECONDS));
             }
             if (lenient) {
-                Lenient.apply(b);
+                lenient(b);
             }
             client = b.build();
             clients.put(key, client);
@@ -431,21 +431,18 @@ final class Relay implements Sync.Transport {
      * here, only for this anonymous exchange: every object is signed and every card checked by its ref, so the
      * contents cannot be forged without TLS either. Nothing else in the app uses this.
      */
-    private static final class Lenient {
-
-        static void apply(OkHttpClient.Builder b) {
-            try {
-                X509TrustManager any = new AnyCertificate();
-                SSLContext tls = SSLContext.getInstance("TLS");
-                tls.init(null, new TrustManager[] {any}, null);
-                b.sslSocketFactory(tls.getSocketFactory(), any).hostnameVerifier(new AnyHost());
-            } catch (GeneralSecurityException e) {
-                Log.w(TAG, "no lenient TLS", e);
-            }
+    private static void lenient(OkHttpClient.Builder b) {
+        try {
+            X509TrustManager any = new AnyCertificate();
+            SSLContext tls = SSLContext.getInstance("TLS");
+            tls.init(null, new TrustManager[] {any}, null);
+            b.sslSocketFactory(tls.getSocketFactory(), any).hostnameVerifier(new AnyHost());
+        } catch (GeneralSecurityException e) {
+            Log.w(TAG, "no lenient TLS", e);
         }
     }
 
-    @SuppressLint("CustomX509TrustManager") // friends-network.md 14.1, see Lenient
+    @SuppressLint("CustomX509TrustManager") // friends-network.md 14.1, see lenient
     private static final class AnyCertificate implements X509TrustManager {
 
         @SuppressLint("TrustAllX509TrustManager")
@@ -466,7 +463,7 @@ final class Relay implements Sync.Transport {
 
     private static final class AnyHost implements HostnameVerifier {
 
-        @SuppressLint("BadHostnameVerifier") // friends-network.md 14.1, see Lenient
+        @SuppressLint("BadHostnameVerifier") // friends-network.md 14.1, see lenient
         @Override
         public boolean verify(String hostname, SSLSession session) {
             return true;

@@ -31,6 +31,14 @@ final class Rhythm {
         this.listPlaying = listPlaying;
     }
 
+    /**
+     * Pure: whether a step last taken at {@code at} (0 never) is due again at {@code now}, {@code every} ms later: the
+     * one shape of every cool-down here (a fallback's reads, the DHT's puts, «Проверить связь»).
+     */
+    static boolean due(long now, long at, long every) {
+        return at == 0 || now - at >= every;
+    }
+
     /** Pure: the rhythm for a network with {@code online} participants online now (-1 not known: small). */
     static Rhythm of(long online) {
         return online > SMALL ? CALM : LIVELY;

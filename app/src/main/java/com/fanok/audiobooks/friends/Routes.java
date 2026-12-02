@@ -54,6 +54,35 @@ final class Routes {
         }
     }
 
+    /**
+     * How a way to a store last fared on network {@code net}: when (ms, by the clock its keeper uses), how many
+     * answered (1 or 0; for the DHT, its nodes), in how many ms (-1 unknown). The relay's routes, the window's listing
+     * and the DHT's lookups keep one each, and the map reads them alike.
+     */
+    static final class Seen {
+        final String net;
+        final long at;
+        final int n;
+        final long ms;
+
+        Seen(String net, long at, int n, long ms) {
+            this.net = net;
+            this.at = at;
+            this.n = n;
+            this.ms = ms;
+        }
+
+        /** Whether {@code s} is of network {@code net}: another network's says nothing of this one. */
+        static boolean on(Seen s, String net) {
+            return s != null && s.net.equals(net);
+        }
+
+        /** Whether {@code s} is of {@code net} and less than 30 minutes old at {@code now}: no probe there yet. */
+        static boolean recent(Seen s, String net, long now) {
+            return on(s, net) && now - s.at < PROBE_MS;
+        }
+    }
+
     private final Random random;
     /** By network and route: when it last answered (epoch ms), and whether it needed the lenient TLS of 14.1. */
     private final Map<String, Long> answered = new HashMap<>();
@@ -62,8 +91,8 @@ final class Routes {
      *  a monotonic clock (ms), which a changed wall clock cannot stretch. */
     private final Map<String, long[]> rest = new HashMap<>();
     private long pausedUntil;
-    /** By network and route, in this process: the last attempt's end (epoch ms), 1 if it answered, its time (ms). */
-    private final Map<String, long[]> seen = new HashMap<>();
+    /** By network and route, in this process: how the last attempt fared, as it ended (epoch ms). */
+    private final Map<String, Seen> seen = new HashMap<>();
 
     Routes(Random random) {
         this.random = random;
@@ -133,26 +162,25 @@ final class Routes {
 
     /** An attempt of {@code r} on {@code net} ended at {@code wall}: answered or not, in {@code ms} (-1 unknown). */
     void seen(Route r, String net, long wall, boolean ok, long ms) {
-        seen.put(net + '|' + r.id(), new long[] {wall, ok ? 1 : 0, ms});
+        seen.put(net + '|' + r.id(), new Seen(net, wall, ok ? 1 : 0, ms));
     }
 
-    /** How {@code r} last fared on {@code net}: {when (epoch ms), 1 answered, ms (-1 unknown)}, or null. */
-    long[] seen(Route r, String net) {
-        long[] s = seen.get(net + '|' + r.id());
+    /** How {@code r} last fared on {@code net}, in this process or, answered, in one before; null never tried. */
+    Seen seen(Route r, String net) {
+        Seen s = seen.get(net + '|' + r.id());
         Long ok = answered.get(net + '|' + r.id());
-        return s != null ? s : ok != null ? new long[] {ok, 1, -1} : null;
+        return s != null ? s : ok != null ? new Seen(net, ok, 1, -1) : null;
     }
 
     /**
-     * Pure (stage 4b): the routes to probe on {@code net} at {@code wall}, each address through each way out not used
+     * Pure: the routes to probe on {@code net} at {@code wall}, each address through each way out not used
      * there for 30 minutes.
      */
     List<Route> probe(List<String> urls, List<String> vias, String net, long wall) {
         List<Route> out = new ArrayList<>();
         for (String via : vias) {
             for (String url : urls) {
-                long[] s = seen(new Route(url, via), net);
-                if (s == null || wall - s[0] >= PROBE_MS) {
+                if (!Seen.recent(seen(new Route(url, via), net), net, wall)) {
                     out.add(new Route(url, via));
                 }
             }
@@ -174,7 +202,7 @@ final class Routes {
     }
 
     /**
-     * The doors of {@code entries} (the MANIFEST's and INFO's, stage 3's {@code ydisk:} windows among them) to use:
+     * The doors of {@code entries} (the MANIFEST's and INFO's, {@code ydisk:} windows among them) to use:
      * valid, distinct, other than the two built in, at most {@link #DOORS}; one on a Yandex host only where Yandex
      * may be used ({@code yandex}).
      */

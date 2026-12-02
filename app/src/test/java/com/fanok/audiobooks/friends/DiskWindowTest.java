@@ -31,9 +31,9 @@ public class DiskWindowTest {
     @Test
     public void readOnceTheRelayFailedAndNotAgainWithinFiveMinutes() {
         long now = 3_600_000;
-        assertTrue(DiskWindow.due(now, 0)); // the relay failed: read
-        assertFalse(DiskWindow.due(now + 4 * MINUTE, now)); // failed again soon after: not again
-        assertTrue(DiskWindow.due(now + 5 * MINUTE, now));
+        assertTrue(Rhythm.due(now, 0, DiskWindow.EVERY_MS)); // the relay failed: read
+        assertFalse(Rhythm.due(now + 4 * MINUTE, now, DiskWindow.EVERY_MS)); // failed again soon after: not again
+        assertTrue(Rhythm.due(now + 5 * MINUTE, now, DiskWindow.EVERY_MS));
     }
 
     @Test
@@ -41,9 +41,9 @@ public class DiskWindowTest {
         long now = 3_600_000;
         assertFalse(DiskWindow.useful(Collections.<DiskWindow.Fate>emptyList())); // an empty listing
         assertFalse(DiskWindow.useful(Arrays.asList(DiskWindow.Fate.MISSING, DiskWindow.Fate.FAILED)));
-        assertTrue(DhtClient.readDue(true, false, true, now, 0)); // so the DHT is read
+        assertTrue(DhtClient.readDue(false, true, now, 0)); // so the DHT is read
         assertTrue(DiskWindow.useful(Arrays.asList(DiskWindow.Fate.FAILED, DiskWindow.Fate.UNCHANGED)));
-        assertFalse(DhtClient.readDue(true, true, true, now, 0)); // a window that helped
+        assertFalse(DhtClient.readDue(true, true, now, 0)); // a window that helped
     }
 
     @Test

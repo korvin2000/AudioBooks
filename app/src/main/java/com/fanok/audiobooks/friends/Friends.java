@@ -5,6 +5,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.fanok.audiobooks.friends.core.Card;
 import com.fanok.audiobooks.friends.core.Shelf;
+import com.fanok.audiobooks.friends.core.Sync;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -490,7 +491,7 @@ public final class Friends {
      * nothing else still see me (my IDENTITY carries the consent), or stops it.
      */
     public static void setMirrored(boolean mirrored) {
-        run(e -> e.mirrored(mirrored));
+        run(e -> e.act(s -> s.mirrored(mirrored)));
     }
 
     /**
@@ -553,33 +554,33 @@ public final class Friends {
      * already or a friend does nothing, a request of theirs is accepted; the relation comes with the next change.
      */
     public static void request(@NonNull String id) {
-        run(e -> e.request(id));
+        run(e -> e.act(s -> s.request(Books.bytes(id))));
     }
 
     public static void accept(@NonNull String id) {
-        run(e -> e.befriend(id));
+        run(e -> e.act(s -> s.befriend(Books.bytes(id))));
     }
 
     public static void decline(@NonNull String id) {
-        run(e -> e.decline(id));
+        run(e -> e.act(s -> s.decline(Books.bytes(id))));
     }
 
     public static void remove(@NonNull String id) {
-        run(e -> e.remove(id));
+        run(e -> e.act(s -> s.remove(Books.bytes(id))));
     }
 
     /** A name of my own for {@code id}; empty for theirs. */
     public static void rename(@NonNull String id, @NonNull String alias) {
-        run(e -> e.rename(id, alias));
+        run(e -> e.act(s -> s.rename(Books.bytes(id), alias)));
     }
 
     public static void setNick(@NonNull String nick) {
-        run(e -> e.nick(nick));
+        run(e -> e.act(s -> s.nick(nick)));
     }
 
     /** A new add code; the old one no longer adds without asking. */
     public static void newCode() {
-        run(Engine::newCode);
+        run(e -> e.act(Sync::newCode));
     }
 
     /** Off: "left" is published once, then no network at all; the identity and the friends stay. */

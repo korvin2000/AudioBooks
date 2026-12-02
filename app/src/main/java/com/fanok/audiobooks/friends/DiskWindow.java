@@ -48,11 +48,13 @@ final class DiskWindow {
     static final String SEED = "https://yadi.sk/d/vO438kWzx4qVWQ";
     /** What the screens say an exchange through it was. */
     static final String LABEL = "Яндекс Диск · только чтение";
-    /** A run's time in all, a file's at most; what a run may read on a metered network. */
-    static final long RUN_MS = 40_000, FILE_MS = 20_000, METERED = 1 << 20;
+    /**
+     * A run's time in all, a file's at most; what a run may read on a metered network; once the relay could not be
+     * reached, a run every 5 minutes at most.
+     */
+    static final long RUN_MS = 40_000, FILE_MS = 20_000, METERED = 1 << 20, EVERY_MS = 5 * 60_000;
     private static final String TAG = "Friends";
     private static final String API = "https://cloud-api.yandex.net/v1/disk/public/resources";
-    private static final long EVERY_MS = 5 * 60_000;
     /** The largest listing and file read. */
     private static final int LISTING = 256 * 1024, FILE = Window.MAX;
 
@@ -71,12 +73,8 @@ final class DiskWindow {
     private final BooleanSupplier allowed;
     /** When a run last went out (elapsedRealtime), 0 never. */
     long readAt;
-    /** The last listing, on network {@link #listedOn}: when it ended (epoch ms, 0 never), answered, in how many ms. */
-    private String listedOn = "";
-    private long listedAt;
-    private boolean listed;
-    private long listMs = -1;
-    /** Whether its last download there came (1), failed (0), or none was tried yet (-1). */
+    /** The last listing, as it ended (epoch ms); whether a download on its network came (1), failed (0), or none (-1). */
+    private Routes.Seen listing;
     private int fetched = -1;
     /** Files refused as malformed, by their MD5: not read again until it changes. */
     private final Map<String, String> refused = new HashMap<>();
@@ -101,11 +99,6 @@ final class DiskWindow {
 
     private static String trim(String s) {
         return s == null ? "" : s.trim();
-    }
-
-    /** Pure: once the relay could not be reached, the window is read every 5 minutes at most ({@code readAt} 0 never). */
-    static boolean due(long now, long readAt) {
-        return readAt == 0 || now - readAt >= EVERY_MS;
     }
 
     /** Pure: the hosts a download may be redirected to, Yandex's own. */
@@ -184,10 +177,10 @@ final class DiskWindow {
         return false;
     }
 
-    /** Probes the window (stage 4b): one listing by {@code until}, unless one was made here in the last 30 minutes. */
+    /** Probes the window: one listing by {@code until}, unless one was made here in the last 30 minutes. */
     void probe(long until, String network) {
-        boolean recent = network.equals(listedOn) && System.currentTimeMillis() - listedAt < Routes.PROBE_MS;
-        if (allowed.getAsBoolean() && !recent && left(until, SystemClock.elapsedRealtime()) > 0) {
+        if (allowed.getAsBoolean() && !Routes.Seen.recent(listing, network, System.currentTimeMillis())
+                && left(until, SystemClock.elapsedRealtime()) > 0) {
             try {
                 list(folders().get(0), until, network);
             } catch (IOException e) {
@@ -208,10 +201,11 @@ final class DiskWindow {
 
     /** The window in the reachability map on {@code network}: forbidden here, not tried, or how it last went. */
     Friends.Reach reach(String network) {
-        boolean here = network.equals(listedOn);
+        boolean here = Routes.Seen.on(listing, network);
+        boolean listed = here && listing.n != 0;
         return new Friends.Reach(Friends.Reach.Kind.WINDOW, "Яндекс Диск",
-                state(allowed.getAsBoolean(), here, listed, fetched), here && listed ? listMs : -1,
-                here ? listedAt : 0, -1, -1);
+                state(allowed.getAsBoolean(), here, listed, fetched), listed ? listing.ms : -1, here ? listing.at : 0,
+                -1, -1);
     }
 
     /**
@@ -236,7 +230,7 @@ final class DiskWindow {
                 fetched = 1;
             }
         } catch (IOException | com.fanok.audiobooks.friends.core.TrException e) {
-            fetched = listed ? 0 : fetched;
+            fetched = listing != null && listing.n != 0 ? 0 : fetched; // listed: its file did not come
             Log.i(TAG, "window check: " + e);
         }
         return true;
@@ -265,9 +259,8 @@ final class DiskWindow {
         String url = API + "?public_key=" + URLEncoder.encode(folder, "UTF-8") + "&limit=100&fields="
                 + "_embedded.items.name,_embedded.items.md5,_embedded.items.file,_embedded.items.size";
         long started = SystemClock.elapsedRealtime();
-        fetched = network.equals(listedOn) ? fetched : -1; // another network: its downloads say nothing of this one
-        listedOn = network;
-        listed = false;
+        fetched = Routes.Seen.on(listing, network) ? fetched : -1; // another network: its downloads say nothing here
+        boolean listed = false;
         try {
             Map<String, String[]> files = new HashMap<>();
             JSONObject embedded = new JSONObject(new String(get(url, false, LISTING, fileEnd(until, started)),
@@ -283,12 +276,12 @@ final class DiskWindow {
                 }
             }
             listed = true;
-            listMs = SystemClock.elapsedRealtime() - started;
             return files;
         } catch (JSONException e) {
             throw new IOException("not a folder listing", e);
         } finally {
-            listedAt = System.currentTimeMillis();
+            listing = new Routes.Seen(network, System.currentTimeMillis(), listed ? 1 : 0,
+                    listed ? SystemClock.elapsedRealtime() - started : -1);
         }
     }
 

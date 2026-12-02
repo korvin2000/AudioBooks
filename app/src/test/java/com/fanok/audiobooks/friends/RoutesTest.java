@@ -140,8 +140,8 @@ public class RoutesTest {
         List<String> vias = Arrays.asList("", "proxy");
         assertEquals(Arrays.asList(Routes.DOOR, "proxy " + Routes.DOOR), ids(routes.probe(urls, vias, "w:1", wall)));
         assertEquals(4, routes.probe(urls, vias, "m:25001", wall).size()); // another network: all of them
-        assertEquals(80, routes.seen(relay, "w:1")[2]);
-        assertEquals(-1, routes.seen(new Routes.Route(Routes.RELAY, "proxy"), "w:1")[2]); // a past process's success
+        assertEquals(80, routes.seen(relay, "w:1").ms);
+        assertEquals(-1, routes.seen(new Routes.Route(Routes.RELAY, "proxy"), "w:1").ms); // a past process's success
     }
 
     @Test
@@ -151,7 +151,7 @@ public class RoutesTest {
         List<String> vias = Collections.singletonList("");
         Routes.Route relay = new Routes.Route(Routes.RELAY, "");
         routes.seen(relay, "w:1", 5_000, false, -1); // what a probe records of an INFO that failed or a 429
-        assertEquals(0, routes.seen(relay, "w:1")[1]);
+        assertEquals(0, routes.seen(relay, "w:1").n);
         assertEquals(Arrays.asList(Routes.RELAY, Routes.DOOR), ids(routes.order(urls, vias, "w:1", 10)));
         routes.failed(relay, 10); // a round's failure does rest it
         assertEquals(Collections.singletonList(Routes.DOOR), ids(routes.order(urls, vias, "w:1", 20)));

@@ -2,12 +2,13 @@ package com.fanok.audiobooks.friends;
 
 /**
  * When the status goes out (friends-network.md 4.7): 30 s after what it says changed, the last change only (a
- * repeat, such as the player's checkpoint every 10 s, restarts nothing), and every 20 min while the user is present,
- * whatever is pending. Times are a monotonic clock's milliseconds. Plain Java; the module's thread.
+ * repeat, such as the player's checkpoint every 10 s, restarts nothing), and on a heartbeat ({@link Rhythm#beat})
+ * while the user is present, whatever is pending. Times are a monotonic clock's milliseconds. Plain Java; the
+ * module's thread.
  */
 final class Beat {
 
-    static final long SETTLE_MS = 30_000, PRESENCE_MS = 20 * 60_000;
+    private static final long SETTLE_MS = 30_000;
 
     /** What the last status said, and what the next one will say while it settles (null none). */
     private String shown;
@@ -47,10 +48,6 @@ final class Beat {
     /** Whether to publish at {@code now}; {@code present}: the app in front or a book playing. */
     boolean due(long now, boolean present) {
         return settled != 0 && now >= settled || present && now >= heartbeat;
-    }
-
-    void published(String state, long now) {
-        published(state, now, PRESENCE_MS);
     }
 
     /** Published at {@code now}; the heartbeat in {@code every} ms ({@link Rhythm#beat}). */

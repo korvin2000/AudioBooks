@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,16 +73,16 @@ import java.util.function.Consumer;
 final class Engine {
 
     private static final String TAG = "Friends";
-    private static final long POLL_MS = 30_000, INFO_MS = 15 * 60_000, ONLINE_S = 25 * 60,
-            DAY_MS = 24 * 3600_000L, PROBE_MS = 20_000, CHECK_MS = 40_000, CHECK_EVERY_MS = 60_000;
-    /** An item of the feed counts as unread only when it happened within these days ({@link #fresh}). */
-    private static final int FRESH_DAYS = 3;
+    private static final long POLL_MS = 30_000, INFO_MS = 15 * 60_000, DAY_MS = 24 * 3600_000L, PROBE_MS = 20_000,
+            CHECK_MS = 40_000;
+    /** «Проверить связь» runs at most once a minute. */
+    static final long CHECK_EVERY_MS = 60_000;
     /** The module's own settings beside the protocol's; SHARES: bit {@code 1 << list} for each list shown. */
     private static final String ENABLED = "enabled", LISTENING = "listening", SYNCED = "synced", ROUTE = "route",
             MEMBERS = "members", ONLINE = "online", ADDS = "adds", TRIED = "tried", REACHED = "reached",
             TIDIED = "tidied", SHARES = "shares", DHT = "dht", CHECKED = "checked", SEEN_FEED = "seen_feed",
             OPEN = "open";
-    private static final int FEED = 300, CARDS = 2000, FAVORITES_A_DAY = 3, AROUND = 200;
+    private static final int CARDS = 2000;
     /** Beside the install number, out of backups: switched off, so a start opens nothing. */
     private static final String OFF = "friends.off";
     private static final Sync.Transport OFFLINE = request -> {
@@ -158,9 +159,8 @@ final class Engine {
     /** The DHT (ANDROID.md 9); the key of the network last gone out on. */
     private DhtClient dht;
     private String network = "";
-    /** The network last probed on, and when (elapsedRealtime); when «Проверить связь» last started, whether it runs. */
-    private String probedOn = "";
-    private long probedAt;
+    /** The last probe (elapsedRealtime); when «Проверить связь» last started, whether it runs. */
+    private Routes.Seen probed;
     private long checkStarted;
     private boolean checking;
     /** How the last round ended: caught up, and with how many calls to the relay (the pace of the next). */
@@ -430,11 +430,6 @@ final class Engine {
     /** The steps of «Проверить связь», in order. */
     enum Check { ROUND, ROUTES, WINDOW, DHT }
 
-    /** Pure: «Проверить связь» runs at most once a minute ({@code last}: when it last started, 0 never). */
-    static boolean checkDue(long now, long last) {
-        return last == 0 || now - last >= CHECK_EVERY_MS;
-    }
-
     /** Pure: its steps: a round and every route always; the window where Yandex may be used; the DHT unless off. */
     static List<Check> checks(boolean yandex, boolean dht) {
         List<Check> out = new ArrayList<>(Arrays.asList(Check.ROUND, Check.ROUTES));
@@ -454,7 +449,7 @@ final class Engine {
      */
     void checkNow() {
         long now = SystemClock.elapsedRealtime();
-        if (sync == null || !running || !checkDue(now, checkStarted)) {
+        if (sync == null || !running || !Rhythm.due(now, checkStarted, CHECK_EVERY_MS)) {
             return;
         }
         checkStarted = now;
@@ -557,28 +552,6 @@ final class Engine {
         }
     }
 
-    /** The user is there for the presence heartbeat: the app in front, or a book playing that may use the network. */
-    private boolean present() {
-        return here || playing && !thrifty();
-    }
-
-    /** Whether Yandex may be used here (ANDROID.md 7.6): the region known, not Ukraine, no Ukrainian SIM or network. */
-    private boolean yandex() {
-        RegionCheck.Result r = AppRegion.last(app);
-        String sim = "";
-        String net = "";
-        try {
-            TelephonyManager tm = app.getSystemService(TelephonyManager.class);
-            if (tm != null) {
-                sim = tm.getSimCountryIso();
-                net = tm.getNetworkCountryIso();
-            }
-        } catch (RuntimeException e) {
-            // no telephony: unknown, no reason to refuse by itself
-        }
-        return DiskWindow.allowed(r == null || r.source == RegionCheck.Source.NONE ? null : r.region, sim, net);
-    }
-
     /**
      * The relay out of reach by every route: its read-only copy on Yandex Disk where allowed (every 5 min at most),
      * else, while the app is active on an unmetered network, the friends' records in the DHT; the route it was.
@@ -588,15 +561,14 @@ final class Engine {
         long now = SystemClock.elapsedRealtime();
         if (!yandex()) { // asked now, right before the window would be read
             windowOk = false;
-        } else if (DiskWindow.due(now, window.readAt)) {
+        } else if (Rhythm.due(now, window.readAt, DiskWindow.EVERY_MS)) {
             windowOk = window(now, stop);
             if (windowOk) {
                 return DiskWindow.LABEL;
             }
         }
         now = SystemClock.elapsedRealtime(); // the window may have taken its 40 s
-        if (stop.getAsBoolean() || num(DHT, 1) == 0 || dht.closed(network)
-                || !DhtClient.readDue(true, windowOk, gate(here || playing), now, dht.readAt)) {
+        if (stop.getAsBoolean() || !dhtOpen() || !DhtClient.readDue(windowOk, gate(here || playing), now, dht.readAt)) {
             return null;
         }
         return dht.read(sync, friends(), network, now, stop) ? DhtClient.LABEL : null;
@@ -608,14 +580,9 @@ final class Engine {
      */
     private void bridge(BooleanSupplier stop) {
         long now = SystemClock.elapsedRealtime();
-        if (num(DHT, 1) != 0 && !dht.closed(network) && DhtClient.bridgeDue(gate(front), now, dht.bridgedAt)) {
+        if (dhtOpen() && DhtClient.bridgeDue(gate(front), now, dht.bridgedAt)) {
             dht.bridge(sync, friends(), network, now, stop);
         }
-    }
-
-    /** The DHT's gate (ANDROID.md 9.5): the user there ({@code active}), an unmetered network, no saver on. */
-    private boolean gate(boolean active) {
-        return DhtClient.gate(active, !metered(), saver());
     }
 
     private List<Peer> friends() {
@@ -633,34 +600,31 @@ final class Engine {
      * publishes, once my key is proven.
      */
     private void record() {
-        if (num(DHT, 1) == 0 || sync.passive() || db.value(Sync.POW) == null || dht.closed(network)) {
-            return;
-        }
-        long now = SystemClock.elapsedRealtime();
-        if (!gate(here || playing) || friends().isEmpty()) {
+        if (!dhtOpen() || sync.passive() || db.value(Sync.POW) == null || !gate(here || playing)
+                || friends().isEmpty()) {
             return; // before the record is built
         }
-        if (DhtClient.publishDue(true, Dht.changed(db, keys.pk, Project.key()), now, dht.publishedAt, dht.stored)) {
+        long now = SystemClock.elapsedRealtime();
+        if (DhtClient.publishDue(Dht.changed(db, keys.pk, Project.key()), now, dht.publishedAt, dht.stored)) {
             dht.publish(network, now);
         }
     }
 
     /**
-     * The probe (stage 4b): on a new network and every 30 minutes while the app is in front, never under a saver,
+     * The probe: on a new network and every 30 minutes while the app is in front, never under a saver,
      * every way to a store not used for 30 minutes is tried once, the window first, and, through the DHT's gate, my
      * own record looked for, so its line says something; 20 s from when it starts.
      */
     private void probe() {
         long now = SystemClock.elapsedRealtime();
-        if (!front || saver() || network.equals(probedOn) && now - probedAt < Routes.PROBE_MS) {
+        if (!front || saver() || Routes.Seen.recent(probed, network, now)) {
             return;
         }
-        probedOn = network;
-        probedAt = now;
+        probed = new Routes.Seen(network, now, 1, -1);
         long until = now + PROBE_MS;
         window.probe(now + PROBE_MS / 2, network); // one listing, then the routes all at once in what is left
         relay.probe(until, false);
-        if (num(DHT, 1) != 0 && gate(true) && !dht.closed(network)) {
+        if (dhtOpen() && gate(true)) {
             dht.own(network, false, until);
         }
     }
@@ -675,10 +639,8 @@ final class Engine {
             @Override
             public Collection<byte[]> friends() {
                 List<byte[]> out = new ArrayList<>();
-                for (Peer p : db.peers()) {
-                    if (p.relation() == Peer.FRIEND) {
-                        out.add(TrObject.shortId(p.pk));
-                    }
+                for (Peer p : Engine.this.friends()) {
+                    out.add(TrObject.shortId(p.pk));
                 }
                 return out;
             }
@@ -689,9 +651,8 @@ final class Engine {
                 for (String ref : unresolved) {
                     out.add(Books.bytes(ref));
                 }
-                for (Peer p : metered ? Collections.<Peer>emptyList() : db.peers()) {
-                    if (p.relation() == Peer.FRIEND && p.statusVer != 0 && !Arrays.equals(p.book, new byte[6])
-                            && db.card(p.book) == null) {
+                for (Peer p : metered ? Collections.<Peer>emptyList() : Engine.this.friends()) {
+                    if (p.statusVer != 0 && !Arrays.equals(p.book, new byte[6]) && db.card(p.book) == null) {
                         out.add(p.book);
                     }
                 }
@@ -711,23 +672,6 @@ final class Engine {
             }
         }
         return useful;
-    }
-
-    /** In the background, Data Saver or battery saver holds periodic traffic back. */
-    private boolean thrifty() {
-        return !front && saver();
-    }
-
-    /** Data Saver or battery saver is on. */
-    private boolean saver() {
-        try {
-            ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
-            PowerManager pm = app.getSystemService(PowerManager.class);
-            return cm != null && cm.getRestrictBackgroundStatus()
-                    == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED || pm != null && pm.isPowerSaveMode();
-        } catch (RuntimeException e) {
-            return false;
-        }
     }
 
     /** Once a day: what this phone no longer needs goes ({@link Db#tidy}). */
@@ -799,25 +743,26 @@ final class Engine {
      * not show it; "left" when no screen is in front and nothing plays.
      */
     private void publish() {
-        String url = book;
         boolean left = !here && !playing;
-        int speed = Books.speed(BookPresenter.getSpeed());
-        List<Field> none = Collections.emptyList();
-        long event = System.currentTimeMillis() / 1000;
-        if (!Books.web(url) || num(LISTENING, 1) == 0) { // a local file is no book a friend can open
-            sync.status(new Status(Status.IDLE, speed, left, new byte[6], 0, 0, none), event, null);
+        if (!Books.web(book) || num(LISTENING, 1) == 0) { // a local file is no book a friend can open
+            status(Status.IDLE, left, new byte[6], 0, null);
             return;
         }
-        String key = Books.key(url);
+        String key = Books.key(book);
         int percent;
         try {
-            percent = ListeningProgress.of(new AudioListDBModel(app), new AudioDBModel(app), url);
+            percent = ListeningProgress.of(new AudioListDBModel(app), new AudioDBModel(app), book);
         } catch (RuntimeException e) {
             percent = -1;
         }
-        int state = playing ? Status.PLAYING : percent >= 100 ? Status.FINISHED : Status.PAUSED;
-        sync.status(new Status(state, speed, left, Card.ref(Card.BOOK, key), Books.pos(percent), 0, none), event,
-                Books.card(key, MediaPlayerService.currentBook()));
+        status(playing ? Status.PLAYING : percent >= 100 ? Status.FINISHED : Status.PAUSED, left,
+                Card.ref(Card.BOOK, key), Books.pos(percent), Books.card(key, MediaPlayerService.currentBook()));
+    }
+
+    /** Hands the logic the status to publish, as of now, at the player's speed; {@code card}: its book's, if known. */
+    private void status(int state, boolean left, byte[] ref, int pos, @Nullable Card card) {
+        sync.status(new Status(state, Books.speed(BookPresenter.getSpeed()), left, ref, pos, 0,
+                Collections.<Field>emptyList()), System.currentTimeMillis() / 1000, card);
     }
 
     // ---- actions ----
@@ -892,46 +837,18 @@ final class Engine {
         main.post(() -> callback.accept(result));
     }
 
-    void befriend(String id) {
-        act(() -> sync.befriend(Books.bytes(id)));
-    }
-
-    void request(String id) {
-        act(() -> sync.request(Books.bytes(id)));
-    }
-
-    void decline(String id) {
-        act(() -> sync.decline(Books.bytes(id)));
-    }
-
-    void remove(String id) {
-        act(() -> sync.remove(Books.bytes(id)));
-    }
-
-    void rename(String id, String alias) {
-        act(() -> sync.rename(Books.bytes(id), alias));
-    }
-
-    void nick(String nick) {
-        act(() -> sync.nick(nick));
-    }
-
-    void newCode() {
-        act(() -> sync.newCode());
-    }
-
     void takeOver() {
-        act(() -> {
-            sync.takeOver();
+        act(s -> {
+            s.takeOver();
             beat.soon(what(), SystemClock.elapsedRealtime()); // this install says what is true at once
         });
     }
 
     /** «Показывать всем, что я слушаю»: in effect while «Показывать, что я слушаю» is on; said at once. */
     void openly(boolean on) {
-        act(() -> {
+        act(s -> {
             put(OPEN, on ? 1 : 0);
-            sync.open(on && num(LISTENING, 1) != 0);
+            s.open(on && num(LISTENING, 1) != 0);
             beat.soon(what(), SystemClock.elapsedRealtime());
         });
     }
@@ -947,26 +864,21 @@ final class Engine {
     }
 
     void listening(boolean show) {
-        act(() -> {
-            sync.open(num(OPEN, 0) != 0 && show);
+        act(s -> {
+            s.open(num(OPEN, 0) != 0 && show);
             put(LISTENING, show ? 1 : 0);
             beat.soon(what(), SystemClock.elapsedRealtime());
         });
     }
 
-    /** My consent to be copied into the window on Yandex Disk: my IDENTITY is sealed again. */
-    void mirrored(boolean on) {
-        act(() -> sync.mirrored(on));
-    }
-
     /** «Использовать DHT»: whether my record goes into the DHT and friends' records are read from it. */
     void dht(boolean on) {
-        act(() -> put(DHT, on ? 1 : 0));
+        act(s -> put(DHT, on ? 1 : 0));
     }
 
     void shared(int list, boolean on) {
         if (list >= 0 && list < Shelf.LISTS) {
-            act(() -> {
+            act(s -> {
                 int shares = (int) num(SHARES, 15);
                 put(SHARES, on ? shares | 1 << list : shares & ~(1 << list));
             });
@@ -1051,10 +963,10 @@ final class Engine {
         }
     }
 
-    /** A user's action: done here, shown, and the store told at once. */
-    private void act(Runnable action) {
+    /** A user's action on the logic: done here, shown, and the store told at once. */
+    void act(Consumer<Sync> action) {
         if (sync != null) {
-            action.run();
+            action.accept(sync);
             changed();
             wake(0);
         }
@@ -1072,8 +984,7 @@ final class Engine {
             beat.soon(what(), SystemClock.elapsedRealtime()); // friends saw "left": what is true goes at once
             wake(0);
         } else {
-            sync.status(new Status(Status.IDLE, Books.speed(BookPresenter.getSpeed()), true, new byte[6], 0, 0,
-                    Collections.<Field>emptyList()), System.currentTimeMillis() / 1000, null);
+            status(Status.IDLE, true, new byte[6], 0, null);
             try {
                 if (online()) {
                     sync.round(relay, metered());
@@ -1132,7 +1043,7 @@ final class Engine {
         }
         Friends.Phase phase = db.value(Sync.POW) == null ? Friends.Phase.CREATING
                 : sync.registered() ? Friends.Phase.READY : Friends.Phase.REGISTERING;
-        Friends.Profile me = new Friends.Profile(sync.nick(), tag(keys.pk),
+        Friends.Profile me = new Friends.Profile(sync.nick(), Feed.tag(keys.pk),
                 AddCode.of(keys.pk, keys.codeSecret(sync.code())).toString(), phase, sync.passive(), running,
                 num(LISTENING, 1) != 0, (int) num(SHARES, 15), Boolean.TRUE.equals(sync.mirrored()),
                 num(DHT, 1) != 0, num(OPEN, 0) != 0);
@@ -1155,15 +1066,21 @@ final class Engine {
             shelvesRead = db.shelvesVersion;
             shelves = Collections.unmodifiableMap(db.shelves());
         }
+        long wall = System.currentTimeMillis();
+        Set<String> mine = library == null ? Collections.<String>emptySet() : library.refs;
+        Map<String, String> names = new HashMap<>(); // by key in hex: my people's, then the open listeners'
+        Map<String, Friends.Relation> relations = new HashMap<>();
         StringBuilder from = new StringBuilder().append(shelvesRead) // what the feed is made of
-                .append(library == null ? 0 : library.hash).append(System.currentTimeMillis() / DAY_MS);
+                .append(library == null ? 0 : library.hash).append(wall / DAY_MS);
         for (Friends.Person p : people) {
+            names.put(p.id, p.name);
+            relations.put(p.id, p.relation);
             from.append('|').append(p.id).append(p.name).append(p.relation).append(p.lastSeen).append(p.listening)
                     .append(p.percent);
         }
         if (!from.toString().equals(feedFrom)) {
             feedFrom = from.toString();
-            feed = feed(friends, people);
+            feed = feed(friends, names, mine, wall);
         }
         byte[] route = db.value(ROUTE);
         List<Friends.Reach> reach = relay.reach();
@@ -1173,76 +1090,32 @@ final class Engine {
         for (int i = 0; i < reach.size() && !checking; i++) {
             reach.set(i, unchecked(reach.get(i), unchecked, checkedFrom));
         }
-        Map<String, String> names = new java.util.HashMap<>();
-        Map<String, Friends.Relation> relations = new java.util.HashMap<>();
-        Map<String, TrObject> publics = shown(db.publics(), Books.hex(keys.pk), System.currentTimeMillis());
+        Map<String, TrObject> publics = Feed.shown(db.publics(), Books.hex(keys.pk), wall);
         for (String pk : publics.keySet()) {
-            Identity id = db.identity(Books.bytes(pk));
-            Peer p = db.peer(Books.bytes(pk));
-            names.put(pk, p != null && !p.alias.isEmpty() ? p.alias : id == null ? "" : id.nick);
-            relations.put(pk, Friends.Relation.values()[relation(p == null ? Peer.NONE : p.relation())]);
+            if (!names.containsKey(pk)) {
+                Identity id = db.identity(Books.bytes(pk));
+                Peer p = db.peer(Books.bytes(pk));
+                names.put(pk, p != null && !p.alias.isEmpty() ? p.alias : id == null ? "" : id.nick);
+                relations.put(pk, Friends.Relation.values()[relation(p == null ? Peer.NONE : p.relation())]);
+            }
         }
-        List<Friends.Around> around = around(publics, names, relations, Books.hex(keys.pk),
-                library == null ? Collections.<String>emptySet() : library.refs, System.currentTimeMillis());
+        List<Friends.Around> around = Feed.around(publics, names, relations, Books.hex(keys.pk), mine, wall);
         return new Friends.State(me, people, new Friends.Net(num(SYNCED, 0),
                 route == null ? null : new String(route, StandardCharsets.UTF_8), num(MEMBERS, -1), num(ONLINE, -1),
                 sync.unpublished(), num(REACHED, 0) != 0, num(TRIED, 0), reach, checking, num(CHECKED, 0),
-                !unchecked.isEmpty(), around.size()), shelves, feed, fresh(feed, feedMet, num(SEEN_FEED, 0), System.currentTimeMillis()),
+                !unchecked.isEmpty(), around.size()), shelves, feed, Feed.fresh(feed, feedMet, num(SEEN_FEED, 0), wall),
                 around);
     }
 
     /**
-     * Pure («Сейчас в сети»): the participants listening openly now, from the open statuses held ({@code publics}, by
-     * owner): what {@link Status#shown} shows at {@code wall}, never mine ({@code me}), the newest event first, 200 at
-     * most; {@code names} and {@code relations} by owner, {@code mine} my library's refs.
+     * «Что слушают друзья» ({@link Feed#events}): the lists' part read with one bounded query, the first sights kept.
+     * Cards are attached by the getter.
      */
-    static List<Friends.Around> around(Map<String, TrObject> publics, Map<String, String> names,
-            Map<String, Friends.Relation> relations, String me, Set<String> mine, long wall) {
-        List<Friends.Around> out = new ArrayList<>();
-        for (Map.Entry<String, TrObject> e : shown(publics, me, wall).entrySet()) {
-            Status s = Status.shown(e.getValue(), wall);
-            if (s != null) {
-                String ref = Books.hex(s.book);
-                Friends.Relation relation = relations.get(e.getKey());
-                out.add(new Friends.Around(e.getKey(), names.containsKey(e.getKey()) ? names.get(e.getKey()) : "",
-                        tag(Books.bytes(e.getKey())), relation == null ? Friends.Relation.NONE : relation,
-                        Friends.Listening.values()[s.state], Books.percent(s.pos), Status.at(e.getValue(), s), ref,
-                        mine.contains(ref), null));
-            }
-        }
-        Collections.sort(out, (a, b) -> Long.compare(b.at, a.at));
-        return out.size() > AROUND ? new ArrayList<>(out.subList(0, AROUND)) : out;
-    }
-
-    /**
-     * Pure: the open statuses that show at {@code wall} (not expired, not "left", something playing, recent), mine
-     * ({@code me}, by full key) left out: what names are then loaded for.
-     */
-    static Map<String, TrObject> shown(Map<String, TrObject> publics, String me, long wall) {
-        Map<String, TrObject> out = new LinkedHashMap<>();
-        for (Map.Entry<String, TrObject> e : publics.entrySet()) {
-            if (!e.getKey().equals(me) && Status.shown(e.getValue(), wall) != null) {
-                out.put(e.getKey(), e.getValue());
-            }
-        }
-        return out;
-    }
-
-    /**
-     * «Что слушают друзья»: for each friend and book the newest of what they listen to now (their status), listened
-     * to (history) and added to their favourites; newest first, at most 300, the lists' part read with one bounded
-     * query. Cards are attached by the getter.
-     */
-    private List<Friends.Event> feed(List<Peer> friends, List<Friends.Person> people) {
-        Map<String, String> names = new java.util.HashMap<>();
-        for (Friends.Person p : people) {
-            names.put(p.id, p.name);
-        }
+    private List<Friends.Event> feed(List<Peer> friends, Map<String, String> names, Set<String> mine, long wall) {
         Map<String, Long> known = db.met();
-        Map<String, Long> met = new java.util.HashMap<>(known);
-        List<Friends.Event> out = events(friends, db.feed(FEED, caps()), names, met,
-                library == null ? Collections.<String>emptySet() : library.refs, System.currentTimeMillis());
-        Map<String, Long> first = new java.util.HashMap<>(met);
+        Map<String, Long> met = new HashMap<>(known);
+        List<Friends.Event> out = Feed.events(friends, db.feed(Feed.FEED, Feed.caps()), names, met, mine, wall);
+        Map<String, Long> first = new HashMap<>(met);
         first.keySet().removeAll(known.keySet());
         if (!first.isEmpty()) {
             db.met(first);
@@ -1251,119 +1124,11 @@ final class Engine {
         return out;
     }
 
-    /**
-     * Pure (the feed): what the friends did, from their statuses ({@code friends}) and the dated entries of their
-     * lists ({@code rows}, newest first; day 0, there before they joined, is no news): a book STARTED (first seen here
-     * within the last day, and that recent), LISTENING now, LISTENED, FINISHED (finished or at 100 %), a FAVORITE, a
-     * person FOLLOWED; at most 3 favourites and persons a friend a day, the newest. One item a friend and ref (its
-     * newest), newest first, 300 at most; {@code shared} when it is in my library ({@code mine}, refs in hex).
-     * {@code met}: when this phone first saw each "friend ref" (epoch ms), what it had not yet seen added as {@code wall}.
-     */
-    static List<Friends.Event> events(List<Peer> friends, List<Db.Row> rows, Map<String, String> names,
-            Map<String, Long> met, Set<String> mine, long wall) {
-        Map<String, Friends.Event> newest = new LinkedHashMap<>(); // by friend and ref
-        for (Peer p : friends) {
-            if (p.statusVer != 0 && p.state != Status.IDLE && !Arrays.equals(p.book, new byte[6])) {
-                int pct = Books.percent(p.pos);
-                long at = Math.min(p.at * 1000, wall); // a clock ahead tells no future
-                boolean began = began(met, wall, p.pk, p.book, at);
-                boolean now = p.state == Status.PLAYING && !p.left && wall - at < ONLINE_S * 1000; // the status fresh
-                Friends.Happened h = p.state == Status.FINISHED || pct >= 100 ? Friends.Happened.FINISHED
-                        : now ? Friends.Happened.LISTENING : began ? Friends.Happened.STARTED : Friends.Happened.LISTENED;
-                event(newest, event(p.pk, p.book, names, h, at, pct, -1, mine));
-            }
-        }
-        for (Db.Row r : rows) { // capped as read (caps): dated, a few favourites a friend a day
-            long at = Math.min(Friends.day(r.entry.day), wall);
-            int pct = r.entry.pct == Shelf.UNKNOWN ? -1 : r.entry.pct;
-            boolean history = r.list == Shelf.HISTORY;
-            boolean began = began(met, wall, r.pk, r.entry.ref, at);
-            Friends.Happened h = !history ? r.list == Shelf.FAVORITES ? Friends.Happened.FAVORITE
-                    : Friends.Happened.FOLLOWED : pct >= 100 ? Friends.Happened.FINISHED
-                    : began ? Friends.Happened.STARTED : Friends.Happened.LISTENED;
-            event(newest, event(r.pk, r.entry.ref, names, h, at, pct, r.list, mine));
-        }
-        List<Friends.Event> out = new ArrayList<>(newest.values());
-        Collections.sort(out, (a, b) -> Long.compare(b.at, a.at));
-        out = out.size() > FEED ? new ArrayList<>(out.subList(0, FEED)) : out;
-        for (Friends.Event e : out) {
-            if (!met.containsKey(identity(e))) { // first told now: a later finish or favourite is news again
-                met.put(identity(e), wall);
-            }
-        }
-        return Collections.unmodifiableList(out);
-    }
-
-    /**
-     * Pure: what the feed reads of the friends' list rows (newest first): only dated ones (day 0 is no news), and at
-     * most 3 favourites and persons a friend a day, the first (newest) of them; it decides as the rows are read,
-     * before the feed's 300, so a busy friend crowds nobody out.
-     */
-    static java.util.function.Predicate<Db.Row> caps() {
-        Map<String, Integer> told = new java.util.HashMap<>(); // by friend and day
-        return r -> {
-            String day = Books.hex(r.pk) + ' ' + r.entry.day;
-            int n = told.containsKey(day) ? told.get(day) : 0;
-            if (r.entry.day == 0 || r.list != Shelf.HISTORY && n >= FAVORITES_A_DAY) {
-                return false;
-            }
-            told.put(day, r.list == Shelf.HISTORY ? n : n + 1);
-            return true;
-        };
-    }
-
-    /** An item's identity for what is unread: the friend, the ref and the kind (listening in any form is one). */
-    static String identity(Friends.Event e) {
-        int kind = e.happened == Friends.Happened.FINISHED ? 1 : e.happened == Friends.Happened.FAVORITE ? 2
-                : e.happened == Friends.Happened.FOLLOWED ? 3 : 0;
-        return e.person + ' ' + e.ref + "0" + kind;
-    }
-
-    /** Whether a friend's ref was first seen here within the last day, and its event is that recent; seen now if new. */
-    private static boolean began(Map<String, Long> met, long wall, byte[] pk, byte[] ref, long at) {
-        String key = Books.hex(pk) + ' ' + Books.hex(ref);
-        if (!met.containsKey(key)) {
-            met.put(key, wall);
-        }
-        return wall - met.get(key) < DAY_MS && wall - at < DAY_MS;
-    }
-
-    private static Friends.Event event(byte[] pk, byte[] ref, Map<String, String> names, Friends.Happened h, long at,
-            int pct, int list, Set<String> mine) {
-        String id = Books.hex(pk);
-        return new Friends.Event(id, names.get(id), h, at, pct, list, Books.hex(ref), mine.contains(Books.hex(ref)),
-                null, null);
-    }
-
-    /**
-     * Pure: how many items of the feed this phone first saw after {@code seen} (epoch ms, 0: never shown) and that
-     * happened lately themselves, within 3 days (within a day for a feed never shown): the unread ones, a friend's old
-     * history arriving at once not among them.
-     */
-    static int fresh(List<Friends.Event> feed, Map<String, Long> met, long seen, long now) {
-        long lately = seen == 0 ? DAY_MS : FRESH_DAYS * DAY_MS;
-        int n = 0;
-        for (Friends.Event e : feed) {
-            Long first = met.get(identity(e));
-            n += first != null && first > seen && now - e.at < lately ? 1 : 0;
-        }
-        return n;
-    }
-
     /** The feed was shown: what is in it is not fresh any more. */
     void seenFeed() {
         if (db != null) {
             put(SEEN_FEED, System.currentTimeMillis());
             changed();
-        }
-    }
-
-    /** Keeps the newest event of a friend's book; at the same time, the one told first (now, then the lists). */
-    private static void event(Map<String, Friends.Event> newest, Friends.Event e) {
-        String key = e.person + e.ref;
-        Friends.Event had = newest.get(key);
-        if (had == null || e.at > had.at) {
-            newest.put(key, e);
         }
     }
 
@@ -1380,8 +1145,8 @@ final class Engine {
             }
         }
         Friends.Listening listening = !heard ? Friends.Listening.NONE : Friends.Listening.values()[p.state];
-        return new Friends.Person(Books.hex(p.pk), p.alias.isEmpty() ? id.nick : p.alias, tag(p.pk),
-                Friends.Relation.values()[relation(p.relation())], heard && !p.left && now - p.at < ONLINE_S,
+        return new Friends.Person(Books.hex(p.pk), p.alias.isEmpty() ? id.nick : p.alias, Feed.tag(p.pk),
+                Friends.Relation.values()[relation(p.relation())], heard && !p.left && now - p.at < Feed.ONLINE_S,
                 heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1);
     }
 
@@ -1392,10 +1157,6 @@ final class Engine {
 
     private static int rank(Friends.Relation r) {
         return r == Friends.Relation.INCOMING ? 0 : r == Friends.Relation.FRIEND ? 1 : 2;
-    }
-
-    private static String tag(byte[] pk) {
-        return AddCode.of(pk, 0).toString().substring(0, 4);
     }
 
     // ---- the device ----
@@ -1448,6 +1209,55 @@ final class Engine {
             network = net;
         }
         return net != null;
+    }
+
+    /** The user is there for the presence heartbeat: the app in front, or a book playing that may use the network. */
+    private boolean present() {
+        return here || playing && !thrifty();
+    }
+
+    /** In the background, Data Saver or battery saver holds periodic traffic back. */
+    private boolean thrifty() {
+        return !front && saver();
+    }
+
+    /** Data Saver or battery saver is on. */
+    private boolean saver() {
+        try {
+            ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
+            PowerManager pm = app.getSystemService(PowerManager.class);
+            return cm != null && cm.getRestrictBackgroundStatus()
+                    == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED || pm != null && pm.isPowerSaveMode();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The DHT's gate (ANDROID.md 9.5): the user there ({@code active}), an unmetered network, no saver on. */
+    private boolean gate(boolean active) {
+        return DhtClient.gate(active, !metered(), saver());
+    }
+
+    /** Whether the DHT may be used on this network: switched on, and not found closed here within the day. */
+    private boolean dhtOpen() {
+        return num(DHT, 1) != 0 && !dht.closed(network);
+    }
+
+    /** Whether Yandex may be used here (ANDROID.md 7.6): the region known, not Ukraine, no Ukrainian SIM or network. */
+    private boolean yandex() {
+        RegionCheck.Result r = AppRegion.last(app);
+        String sim = "";
+        String net = "";
+        try {
+            TelephonyManager tm = app.getSystemService(TelephonyManager.class);
+            if (tm != null) {
+                sim = tm.getSimCountryIso();
+                net = tm.getNetworkCountryIso();
+            }
+        } catch (RuntimeException e) {
+            // no telephony: unknown, no reason to refuse by itself
+        }
+        return DiskWindow.allowed(r == null || r.source == RegionCheck.Source.NONE ? null : r.region, sim, net);
     }
 
     private boolean metered() {

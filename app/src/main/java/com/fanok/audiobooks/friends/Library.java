@@ -35,8 +35,6 @@ import java.util.Set;
  */
 final class Library {
 
-    private static final long PLAYING_MS = 10 * 60_000;
-
     /** The entries of each list as they should be published, and the cards they name. */
     final Map<Integer, List<Shelf.Entry>> lists = new HashMap<>();
     final List<Card> cards = new ArrayList<>();
@@ -63,14 +61,9 @@ final class Library {
 
     /**
      * Pure: whether to read the library again. Its tables or the shares changed ({@code tables}); or listening
-     * moved on ({@code progress}): at once when nothing plays, at most every 10 minutes while something does.
+     * moved on ({@code progress}): at once when nothing plays, at most every {@code every} ms while something does
+     * ({@link Rhythm#listPlaying}).
      */
-    static boolean due(String tables, String tablesBefore, String progress, String progressBefore, boolean playing,
-            long now, long readAt) {
-        return due(tables, tablesBefore, progress, progressBefore, playing, now, readAt, PLAYING_MS);
-    }
-
-    /** The same, listening read again every {@code every} ms while a book plays ({@link Rhythm#listPlaying}). */
     static boolean due(String tables, String tablesBefore, String progress, String progressBefore, boolean playing,
             long now, long readAt, long every) {
         return !tables.equals(tablesBefore)

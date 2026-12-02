@@ -17,7 +17,7 @@ public final class Identity {
     public static final int FLAGS = 0x3C;
     /** caps: the owner lets the node copy his objects into the public window on Yandex Disk. */
     public static final int CAPS_MIRROR = 0x8000;
-    /** Field: the proof of work, a 4-byte nonce. (Field 08, the owner's mailbox, comes with stage 3.) */
+    /** Field: the proof of work, a 4-byte nonce. */
     public static final int POW = 0x05;
     /** What the node asks of a new identity. */
     public static final int POW_BITS = 22;

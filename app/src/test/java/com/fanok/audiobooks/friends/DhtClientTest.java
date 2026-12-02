@@ -25,27 +25,25 @@ public class DhtClientTest {
         assertFalse(DhtClient.gate(false, true, false)); // in the background
         assertFalse(DhtClient.gate(true, false, false)); // metered
         assertFalse(DhtClient.gate(true, true, true)); // a saver on
-        assertTrue(DhtClient.publishDue(true, false, now, 0, false));
-        assertFalse(DhtClient.publishDue(false, true, now, 0, true)); // the gate is shut
-        assertFalse(DhtClient.publishDue(true, false, now, now - 59 * MINUTE, true));
-        assertTrue(DhtClient.publishDue(true, false, now, now - HOUR, true));
-        assertTrue(DhtClient.publishDue(true, true, now, now - 10 * MINUTE, true));
-        assertFalse(DhtClient.publishDue(true, true, now, now - 9 * MINUTE, true));
-        assertTrue(DhtClient.publishDue(true, false, now, now - 10 * MINUTE, false)); // no node took it
+        assertTrue(DhtClient.publishDue(false, now, 0, false));
+        assertFalse(DhtClient.publishDue(false, now, now - 59 * MINUTE, true));
+        assertTrue(DhtClient.publishDue(false, now, now - HOUR, true));
+        assertTrue(DhtClient.publishDue(true, now, now - 10 * MINUTE, true));
+        assertFalse(DhtClient.publishDue(true, now, now - 9 * MINUTE, true));
+        assertTrue(DhtClient.publishDue(false, now, now - 10 * MINUTE, false)); // no node took it
     }
 
     @Test
     public void friendsRecordsAreReadOnlyWhenNothingElseAnswered() {
-        assertTrue(DhtClient.readDue(true, false, true, now, 0));
-        assertFalse(DhtClient.readDue(false, false, true, now, 0)); // the relay is back
-        assertFalse(DhtClient.readDue(true, true, true, now, 0)); // the window helped
-        assertFalse(DhtClient.readDue(true, false, false, now, 0)); // the gate is shut
-        assertFalse(DhtClient.readDue(true, false, true, now, now - 4 * MINUTE));
-        assertTrue(DhtClient.readDue(true, false, true, now, now - 5 * MINUTE));
+        assertTrue(DhtClient.readDue(false, true, now, 0));
+        assertFalse(DhtClient.readDue(true, true, now, 0)); // the window helped
+        assertFalse(DhtClient.readDue(false, false, now, 0)); // the gate is shut
+        assertFalse(DhtClient.readDue(false, true, now, now - 4 * MINUTE));
+        assertTrue(DhtClient.readDue(false, true, now, now - 5 * MINUTE));
 
-        assertTrue(DhtClient.renewDue(now, 0));
-        assertFalse(DhtClient.renewDue(now, now - 59 * MINUTE));
-        assertTrue(DhtClient.renewDue(now, now - HOUR));
+        assertTrue(Rhythm.due(now, 0, DhtClient.RENEW_EVERY));
+        assertFalse(Rhythm.due(now, now - 59 * MINUTE, DhtClient.RENEW_EVERY));
+        assertTrue(Rhythm.due(now, now - HOUR, DhtClient.RENEW_EVERY));
 
         assertTrue(DhtClient.bridgeDue(true, now, 0));
         assertFalse(DhtClient.bridgeDue(false, now, 0)); // the gate is shut
@@ -87,13 +85,10 @@ public class DhtClientTest {
     }
 
     @Test
-    public void theRoundsThirtySecondsRunFromItsFirstStepAndCoolDownsMoveOnlyOnARealAttempt() {
+    public void theRoundsThirtySecondsRunFromItsFirstStep() {
         long first = DhtClient.phaseEnd(0, now); // the first DHT step of the round, after the window's 40 s maybe
         assertEquals(now + DhtClient.PHASE_MS, first);
         assertEquals(first, DhtClient.phaseEnd(first, now + 25_000)); // a later step: the same end
-        assertEquals(now, DhtClient.cooled(now - HOUR, true, now));
-        assertEquals(now - HOUR, DhtClient.cooled(now - HOUR, false, now)); // nothing went out: retried soon
-        assertEquals(0, DhtClient.cooled(0, false, now));
     }
 
     @Test
