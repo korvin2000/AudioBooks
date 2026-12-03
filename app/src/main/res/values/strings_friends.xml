@@ -37,7 +37,7 @@
     <string name="friends_incoming">хочет добавить вас в друзья</string>
     <string name="friends_outgoing">заявка отправлена, ждём ответа</string>
     <!-- my request carries their code: no answer is needed, only their app in the network once -->
-    <string name="friends_outgoing_code">код принят — станете друзьями, когда друг откроет приложение</string>
+    <string name="friends_outgoing_code">заявка с кодом — станете друзьями, когда друг откроет приложение</string>
     <string name="friends_cancel_request">Отменить заявку</string>
     <string name="friends_rename">Переименовать</string>
     <string name="friends_rename_helper">Пустое — вернётся имя, которое друг выбрал сам</string>
@@ -134,7 +134,7 @@
     <string name="friends_friend_name">Имя друга</string>
     <string name="friends_code">Код</string>
     <string name="friends_add">Добавить</string>
-    <string name="friends_added_done">Готово, код верный. Подтверждать заявку другу не нужно: вы станете друзьями, как только он откроет приложение.</string>
+    <string name="friends_added_done">Заявка с кодом отправлена. Вы станете друзьями, как только друг откроет приложение, — подтверждать ему ничего не нужно.</string>
     <string name="friends_added_queued">Нет связи. Добавим автоматически, когда она появится.</string>
     <string name="friends_added_not_found">Не нашли участника с таким именем и кодом. Проверьте оба.</string>
     <string name="friends_added_bad_code">В коде 8 знаков: буквы и цифры.</string>

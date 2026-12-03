@@ -33,6 +33,7 @@ final class Beat {
         } else {
             pending = state;
             settled = now + SETTLE_MS;
+            moved = 0; // the change says the percent too, once it has settled
         }
     }
 
@@ -52,10 +53,11 @@ final class Beat {
 
     /**
      * The playing book is {@code percent} far (-1 unknown) at {@code now}: another percent than the last status told
-     * is said {@code every} ms after that status at the earliest, the same one is nothing to say.
+     * is said {@code every} ms after that status at the earliest, the same one is nothing to say. While a change
+     * settles it waits for that: a moved percent never says a state before its 30 s.
      */
     void at(int percent, long now, long every) {
-        moved = percent == told ? 0 : Math.max(now, toldAt + every);
+        moved = percent == told || pending != null ? 0 : Math.max(now, toldAt + every);
     }
 
     /** Whether to publish at {@code now}; {@code present}: the app in front or a book playing. */

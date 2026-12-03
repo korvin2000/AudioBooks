@@ -39,10 +39,10 @@ final class Rhythm {
 
     /**
      * How long after a status the playing book's moved percent may be said: {@code thrifty} (Data Saver or battery
-     * saver in the background, where there is no heartbeat at all) as rarely as the heartbeat would be.
+     * saver in the background, where there is no heartbeat at all), every 5 minutes at most.
      */
     long progress(boolean thrifty) {
-        return thrifty ? beatPlaying : progress;
+        return thrifty ? 5 * MINUTE : progress;
     }
 
     /**

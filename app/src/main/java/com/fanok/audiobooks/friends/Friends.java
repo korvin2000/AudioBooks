@@ -32,7 +32,7 @@ public final class Friends {
     /** What {@link #add} did: QUEUED when there was no connection; it is retried by itself. */
     public enum Added { DONE, QUEUED, NOT_FOUND, BAD_CODE, SELF, ALREADY }
 
-    /** How many participants {@link #members} gives at most. */
+    /** How many participants of {@link #members} are shown. */
     public static final int MEMBERS = 50;
 
     /** The lists a member shares: favourite books, the history, favourite authors, favourite narrators. */
@@ -471,8 +471,9 @@ public final class Friends {
 
     /**
      * The participants of the network who are no friends of mine (never me), to ask: those in the network now first,
-     * then the most recently there, {@link #MEMBERS} at most (the rest are found by name). Of someone who is no
-     * friend only the name and when they were last there is known; {@link #request} works for each of them.
+     * then the most recently there: {@link #MEMBERS} to show, and one more when there are more (the rest are found by
+     * name). Of someone who is no friend only the name and when they were last there is known; {@link #request}
+     * works for each of them.
      */
     @NonNull
     public static List<Person> members() {

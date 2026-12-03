@@ -86,6 +86,21 @@ public class BeatTest {
     }
 
     @Test
+    public void aMovedPercentNeverSaysAStateBeforeItHasSettled() {
+        Beat beat = new Beat();
+        beat.published("paused x", 37, 0, EVERY);
+        beat.saw("playing y", 2 * MIN); // another book: its 30 s
+        beat.at(5, 2 * MIN, MIN); // its percent is news as well, long after the last status
+        assertFalse(beat.due(2 * MIN + 29 * S, false));
+        assertTrue(beat.due(2 * MIN + 30 * S, false));
+        beat.published("playing y", 5, 2 * MIN + 30 * S, EVERY);
+        beat.at(6, 3 * MIN, MIN); // due at 3 min 30 s
+        beat.saw("paused y", 3 * MIN + 20 * S); // a pause meanwhile: the moved percent does not say it early
+        assertFalse(beat.due(3 * MIN + 40 * S, false));
+        assertTrue(beat.due(3 * MIN + 50 * S, false));
+    }
+
+    @Test
     public void soonSaysItAgainAtOnce() {
         Beat beat = new Beat();
         beat.published("playing x", -1, 0, EVERY);

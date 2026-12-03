@@ -24,6 +24,7 @@ import com.fanok.audiobooks.friends.core.Dht;
 import com.fanok.audiobooks.friends.core.Field;
 import com.fanok.audiobooks.friends.core.Identity;
 import com.fanok.audiobooks.friends.core.Keys;
+import com.fanok.audiobooks.friends.core.Link;
 import com.fanok.audiobooks.friends.core.Peer;
 import com.fanok.audiobooks.friends.core.Shelf;
 import com.fanok.audiobooks.friends.core.Status;
@@ -790,6 +791,8 @@ final class Engine {
             } catch (IOException e) {
                 queue(nick, code);
                 result = Friends.Added.QUEUED;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "add", e); // the caller hears of it all the same: its button waits for the answer
             }
             changed();
             wake(0);
@@ -844,7 +847,7 @@ final class Engine {
                     found.add(person(p == null ? new Peer(id.pk) : p, id, now));
                 }
                 out = found;
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) { // the caller hears of it all the same
                 Log.i(TAG, "search: " + e);
             }
         }
@@ -1064,8 +1067,10 @@ final class Engine {
                 num(DHT, 1) != 0, num(OPEN, 0) != 0);
         List<Friends.Person> people = new ArrayList<>();
         List<Peer> friends = new ArrayList<>();
+        Map<String, Peer> peers = new HashMap<>();
         long now = sync.now();
         for (Peer p : db.peers()) {
+            peers.put(Books.hex(p.pk), p);
             Identity id = p.relation() == Peer.NONE ? null : db.identity(p.pk);
             if (id != null) {
                 people.add(person(p, id, now));
@@ -1117,15 +1122,19 @@ final class Engine {
         List<Friends.Around> around = Feed.around(publics, names, relations, Books.hex(keys.pk), mine, wall);
         // the participants who are no friends: of them only the name and the minute of their last status are known
         List<Friends.Person> members = new ArrayList<>();
-        for (Db.Member m : db.members(Friends.MEMBERS + friends.size() + 2)) { // room for the friends, me, the project
-            Peer p = db.peer(m.id.pk);
+        // one more than is shown tells that there are more; room for the friends, me and the project
+        for (Db.Member m : db.members(Friends.MEMBERS + friends.size() + 3)) {
+            Peer p = peers.get(Books.hex(m.id.pk));
             long at = m.ver == 0 ? 0 : TrObject.EPOCH + m.ver * 60;
-            if (members.size() < Friends.MEMBERS && !Arrays.equals(m.id.pk, keys.pk)
-                    && !Arrays.equals(m.id.pk, Project.key()) && (p == null || p.relation() != Peer.FRIEND)) {
+            if (members.size() > Friends.MEMBERS) {
+                break;
+            }
+            if (!Arrays.equals(m.id.pk, keys.pk) && !Arrays.equals(m.id.pk, Project.key())
+                    && (p == null || p.relation() != Peer.FRIEND)) {
                 members.add(new Friends.Person(Books.hex(m.id.pk), p != null && !p.alias.isEmpty() ? p.alias : m.id.nick,
                         Feed.tag(m.id.pk), Friends.Relation.values()[relation(p == null ? Peer.NONE : p.relation())],
                         at != 0 && now - at < Feed.ONLINE_S, at * 1000, Friends.Listening.NONE, null, -1,
-                        p != null && p.code != 0));
+                        p != null && coded(p, m.id)));
             }
         }
         return new Friends.State(me, people, new Friends.Net(num(SYNCED, 0),
@@ -1175,7 +1184,23 @@ final class Engine {
         Friends.Listening listening = !heard ? Friends.Listening.NONE : Friends.Listening.values()[p.state];
         return new Friends.Person(Books.hex(p.pk), p.alias.isEmpty() ? id.nick : p.alias, Feed.tag(p.pk),
                 Friends.Relation.values()[relation(p.relation())], heard && !p.left && now - p.at < Feed.ONLINE_S,
-                heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1, p.code != 0);
+                heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1, coded(p, id));
+    }
+
+    /**
+     * Whether my pending request to {@code p} carries their add code: the one still to be sealed, else what my LINK
+     * to them says (sealing it empties {@link Peer#code}).
+     */
+    private boolean coded(Peer p, Identity id) {
+        if (p.relation() != Peer.OUTGOING || p.code != 0) {
+            return p.relation() == Peer.OUTGOING;
+        }
+        TrObject mine = db.object(TrObject.stream(keys.pk, Link.TYPE, TrObject.shortId(p.pk)));
+        try {
+            return mine != null && Link.sent(mine, keys, id).code != 0;
+        } catch (TrException | RuntimeException e) {
+            return false; // not a link of mine to them that opens
+        }
     }
 
     /** Peer's relation as {@link Friends.Relation}'s ordinal. */
