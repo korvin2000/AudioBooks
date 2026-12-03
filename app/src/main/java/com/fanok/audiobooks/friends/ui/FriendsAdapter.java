@@ -6,8 +6,10 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageButton;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.TooltipCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.databinding.FriendsItemBinding;
@@ -16,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The rows of Друзья: requests to answer with «Принять» / «Отклонить», friends, my requests. Ids are stable, so a
+ * The rows of Друзья: requests to answer with the icons «Принять» / «Отклонить», friends, my requests. Ids are stable, so a
  * redraw (every change, every minute) keeps a TV remote's focus on its row.
  */
 final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
@@ -75,12 +77,20 @@ final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
         boolean incoming = p.relation == Friends.Relation.INCOMING;
         row.first.setVisibility(incoming ? View.VISIBLE : View.GONE);
         row.second.setVisibility(incoming ? View.VISIBLE : View.GONE);
-        row.first.setText(R.string.friends_accept);
-        row.second.setText(R.string.friends_decline);
+        action(row.first, R.drawable.ic_check, R.string.friends_accept);
+        action(row.second, R.drawable.ic_close, R.string.friends_decline);
         // a request is answered by its buttons; the row itself takes no focus then
         row.row.setClickable(!incoming);
         row.row.setLongClickable(!incoming);
         row.row.setFocusable(!incoming);
+    }
+
+    /** A row's icon button: what it does is read aloud, and shown on a long press or a hover. */
+    static void action(@NonNull ImageButton button, int icon, int label) {
+        CharSequence text = button.getContext().getText(label);
+        button.setImageResource(icon);
+        button.setContentDescription(text);
+        TooltipCompat.setTooltipText(button, text);
     }
 
     final class Holder extends RecyclerView.ViewHolder {

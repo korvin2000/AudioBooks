@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A person in Сеть друзей (FriendsAdapter, and a search result of AddFragment): the avatar, the name with the tag,
-     the state line; a request to answer or a person found ends with its buttons. The card of genre_recycler_item. -->
+     the state line; a request to answer or a person found ends with its icon buttons (what each does is its
+     description and tooltip, set with the icon). The card of genre_recycler_item. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -41,8 +43,10 @@
             android:layout_marginStart="@dimen/text_margin"
             android:orientation="vertical">
 
+            <!-- wraps its content, and the name alone has a weight: a long name takes a second line, the tag stays
+                 whole on the first -->
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
@@ -50,8 +54,10 @@
                     android:id="@+id/name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:ellipsize="end"
-                    android:maxLines="1"
+                    android:maxLines="2"
+                    tools:ignore="InefficientWeight"
                     android:textColor="?attr/colorPrimaryText"
                     android:textSize="@dimen/titleSize"
                     tools:text="Алиса" />
@@ -73,30 +79,32 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:textColor="?attr/subTextColor"
                 tools:text="слушает: Дюна — 37 %" />
         </LinearLayout>
     </LinearLayout>
 
-    <Button
+    <ImageButton
         android:id="@+id/first"
-        style="@style/Widget.MaterialComponents.Button.TextButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textColor="?attr/hrefColor"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:visibility="gone"
-        tools:text="@string/friends_accept"
+        app:tint="?attr/hrefColor"
+        android:contentDescription="@string/friends_accept"
+        app:srcCompat="@drawable/ic_check"
         tools:visibility="visible" />
 
-    <Button
+    <ImageButton
         android:id="@+id/second"
-        style="@style/Widget.MaterialComponents.Button.TextButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:layout_marginEnd="4dp"
-        android:textColor="?attr/subTextColor"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:visibility="gone"
-        tools:text="@string/friends_decline"
+        app:tint="?attr/subTextColor"
+        android:contentDescription="@string/friends_decline"
+        app:srcCompat="@drawable/ic_close"
         tools:visibility="visible" />
 </LinearLayout>

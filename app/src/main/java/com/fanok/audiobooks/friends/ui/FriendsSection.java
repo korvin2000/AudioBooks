@@ -343,7 +343,7 @@ public final class FriendsSection {
     }
 
     /**
-     * A name in a dialog, {@code initial} in its field, {@code tag} after it ("#K3F9"): «Имя слишком длинное» past 24
+     * A name in a dialog, {@code initial} in its field, {@code tag} after it ("#K3F9"): «Имя слишком длинное» past 48
      * bytes, and an empty one only where {@code helper} says what it does (a friend's own name back).
      */
     static void askName(@NonNull Context context, @StringRes int title, @NonNull String initial, @NonNull String tag,

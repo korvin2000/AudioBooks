@@ -25,8 +25,8 @@ final class FriendsTexts {
     /** A friend not heard of this long is "давно не был(а)" and sinks to the bottom of the list. */
     static final long SILENT_MS = 30L * 24 * 60 * 60_000;
     static final long DAY_MS = 24L * 60 * 60_000;
-    /** A name of the network: 1…24 bytes of UTF-8. */
-    static final int NAME_BYTES = 24;
+    /** A name of the network: 1…48 bytes of UTF-8 (Identity.MAX_NICK), 24 Cyrillic letters. */
+    static final int NAME_BYTES = 48;
     private static final String SEP = " · ";
     private static final Locale RUSSIAN = new Locale("ru");
 
@@ -138,7 +138,7 @@ final class FriendsTexts {
                 : String.format(RUSSIAN, words[3], date.get(Calendar.DAY_OF_MONTH), month, date.get(Calendar.YEAR));
     }
 
-    /** Pure: {@code name} fits the network (1…24 bytes of UTF-8 once trimmed); an empty one does not. */
+    /** Pure: {@code name} fits the network (1…48 bytes of UTF-8 once trimmed); an empty one does not. */
     static boolean nameFits(@NonNull String name) {
         int bytes = name.trim().getBytes(StandardCharsets.UTF_8).length;
         return bytes > 0 && bytes <= NAME_BYTES;

@@ -586,7 +586,7 @@ public final class Sync {
 
     /** People whose nickname starts with {@code prefix}, any case; they join the catalogue, so they can be asked. */
     public List<Identity> search(Transport t, String prefix) throws IOException {
-        byte[] q = Bytes.utf8(Bytes.cut(prefix.trim(), Identity.MAX_NICK));
+        byte[] q = Bytes.utf8(Bytes.cut(prefix.trim(), Wire.NICK_START));
         List<Identity> out = new ArrayList<>();
         if (q.length == 0) {
             return out;

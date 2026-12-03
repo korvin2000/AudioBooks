@@ -174,7 +174,7 @@ public final class AddFragment extends FriendsScreen {
                 row.state.setText(R.string.friends_already);
             } else if (p.relation == Friends.Relation.NONE) {
                 row.state.setVisibility(View.GONE);
-                row.first.setText(R.string.friends_request);
+                FriendsAdapter.action(row.first, R.drawable.ic_account_plus, R.string.friends_request);
                 row.first.setVisibility(View.VISIBLE);
                 row.first.setOnClickListener(v -> {
                     Friends.request(p.id);

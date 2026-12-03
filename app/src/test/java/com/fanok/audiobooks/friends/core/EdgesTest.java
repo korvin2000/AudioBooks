@@ -208,13 +208,15 @@ public class EdgesTest {
 
     @Test
     public void nickIsCutAtACharacterBoundary() throws TrException {
-        assertEquals("Алиса Иванов", identity(A, "Алиса Иванова-Петрова").nick); // 23 bytes: one more letter is 25
-        assertEquals("abcdefghijklmnopqrstu", identity(A, "abcdefghijklmnopqrstu😀").nick); // emoji: 4 bytes
-        assertEquals("abcdefghijklmnopqrst😀", identity(A, "abcdefghijklmnopqrst😀!").nick);
-        assertEquals("aАБВГДЕЖЗИЙК", identity(A, "aАБВГДЕЖЗИЙКЛ").nick);
-        Identity back = Identity.decode(identity(A, "Ёжик в тумане и снова ёжик").encode());
-        assertEquals("Ёжик в тумане", back.nick); // exactly 24 bytes
-        assertEquals(24, Bytes.utf8(back.nick).length);
+        // 48 bytes with the hyphen: one more letter is 50
+        assertEquals("Александра Константинова-", identity(A, "Александра Константинова-Петрова").nick);
+        String latin = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqr"; // 44 bytes
+        assertEquals(latin + "s", identity(A, latin + "s😀").nick); // emoji: 4 bytes
+        assertEquals(latin + "😀", identity(A, latin + "😀!").nick);
+        assertEquals("aАБВГДЕЖЗИЙКЛМНОПРСТУФХЦ", identity(A, "aАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧ").nick);
+        Identity back = Identity.decode(identity(A, "Ёжик в тумане и опять ёжик! И ещё один").encode());
+        assertEquals("Ёжик в тумане и опять ёжик!", back.nick); // exactly 48 bytes
+        assertEquals(Identity.MAX_NICK, Bytes.utf8(back.nick).length);
     }
 
     @Test

@@ -85,11 +85,12 @@ public class FriendsTextsTest {
         assertTrue(FriendsTexts.nameFits("  Алиса  "));
         assertFalse(FriendsTexts.nameFits(""));
         assertFalse(FriendsTexts.nameFits("   "));
-        assertTrue(FriendsTexts.nameFits("абвгдежзийкл")); // 12 Cyrillic letters: 24 bytes
-        assertFalse(FriendsTexts.nameFits("абвгдежзийклм"));
-        assertTrue(FriendsTexts.nameTooLong("абвгдежзийклм"));
-        assertTrue(FriendsTexts.nameFits("abcdefghijklmnopqrstuvwx"));
-        assertTrue(FriendsTexts.nameTooLong("abcdefghijklmnopqrstuvwxy"));
+        assertTrue(FriendsTexts.nameFits("абвгдежзийклмнопрстуфхцч")); // 24 Cyrillic letters: 48 bytes
+        assertFalse(FriendsTexts.nameFits("абвгдежзийклмнопрстуфхцчш"));
+        assertTrue(FriendsTexts.nameTooLong("абвгдежзийклмнопрстуфхцчш"));
+        assertTrue(FriendsTexts.nameFits("abcdefghijklmnopqrstuvwxabcdefghijklmnopqrstuvwx"));
+        assertTrue(FriendsTexts.nameTooLong("abcdefghijklmnopqrstuvwxabcdefghijklmnopqrstuvwxy"));
+        assertEquals(com.fanok.audiobooks.friends.core.Identity.MAX_NICK, FriendsTexts.NAME_BYTES);
         assertFalse(FriendsTexts.nameTooLong(""));
     }
 
@@ -217,14 +218,14 @@ public class FriendsTextsTest {
 
     @Test
     public void theRelationIsNeverCutEvenAfterTheLongestName() {
-        // 12 Cyrillic letters are the 24 bytes a name may have; the row's line holds about 38 characters on a 1080-px
-        // phone (296 dp beside the cover, 14 sp): the relation ends well before that
-        String name = "Константинов";
-        assertEquals(24, name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        // 24 Cyrillic letters are about the 48 bytes a name may have; the row's two lines hold about 38 characters
+        // each on a 1080-px phone (296 dp beside the cover, 14 sp): the relation ends well inside the second
+        String name = "Александра Константинова";
+        assertEquals(47, name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
         for (Relation relation : new Relation[] {Relation.FRIEND, Relation.OUTGOING, Relation.INCOMING}) {
             String line = FriendsTexts.around(name, Listening.PLAYING, 62, relation, true, AROUND);
             int end = line.indexOf(" · ", name.length() + 3);
-            assertTrue(line, end > 0 && end <= 35);
+            assertTrue(line, end > 0 && end <= 60);
         }
     }
 

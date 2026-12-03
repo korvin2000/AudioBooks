@@ -31,6 +31,8 @@ public final class Wire {
     /** FIND modes: by a ShortID's start (2…6 bytes); by a nickname's start (1…24 bytes of UTF-8, any case). */
     public static final int BY_ID = 0;
     public static final int BY_NICK = 1;
+    /** The longest start of a nickname a node takes; a longer name is found by its first bytes. */
+    public static final int NICK_START = 24;
 
     private static final int INFO = 2;
     private static final int SYNC = 4;

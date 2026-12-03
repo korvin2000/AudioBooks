@@ -9,6 +9,7 @@ import android.widget.CompoundButton;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.TooltipCompat;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.databinding.FriendsProfileBinding;
 import com.fanok.audiobooks.fragment.FavoritesSwitcher;
@@ -55,6 +56,7 @@ public final class ProfileFragment extends FriendsScreen {
         binding = b;
         FriendsSection.install(this, FriendsSection.PROFILE);
         b.me.meEditName.setVisibility(View.VISIBLE);
+        TooltipCompat.setTooltipText(b.me.meEditName, getText(R.string.friends_edit_name));
         b.me.meNewCode.setVisibility(View.VISIBLE);
         b.me.meCopy.setOnClickListener(v -> FriendsSection.copyMe(requireContext()));
         b.me.meShare.setOnClickListener(v -> FriendsSection.share(requireContext()));

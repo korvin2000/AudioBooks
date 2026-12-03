@@ -21,12 +21,13 @@ public final class Identity {
     public static final int POW = 0x05;
     /** What the node asks of a new identity. */
     public static final int POW_BITS = 22;
-    public static final int MAX_NICK = 24;
+    /** Bytes of UTF-8 a name may take: 24 Cyrillic letters, a first name and a surname. */
+    public static final int MAX_NICK = 48;
 
     public final byte[] pk;
     public final byte[] xpk;
     public final int caps;
-    /** At most 24 bytes of UTF-8, cut at a character boundary; not unique. */
+    /** At most {@link #MAX_NICK} bytes of UTF-8, cut at a character boundary; not unique. */
     public final String nick;
     public final List<Field> fields;
 

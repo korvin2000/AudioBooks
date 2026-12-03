@@ -20,7 +20,8 @@ import org.junit.Test;
  * ("bot" by default), so every run is the same participant: it reads itself back first, as a restored install, and
  * goes on from there. {@code FRIENDS_POW}: the relay's proof of work (22 by default). Skipped without the three.
  * {@code FRIENDS_BOT_OPEN=1}: its status goes out open too («Сейчас в сети»); {@code FRIENDS_BOT_STRANGER=1}: a second
- * stable participant, no friend of the human, listens openly to another book. Its lists hold, dated today, the book
+ * stable participant, no friend of the human, listens openly to another book; {@code FRIENDS_BOT_ASKER=1}: a third
+ * one asks the human to be friends without a code. Its lists hold, dated today, the book
  * playing, one finished, favourites and a favourite author, so the human's feed shows each kind.
  */
 public class PeerBotTest {
@@ -120,6 +121,35 @@ public class PeerBotTest {
         System.out.println("stranger: listening openly to " + shown("Солярис") + " at 62 %");
     }
 
+    /**
+     * With {@code FRIENDS_BOT_ASKER=1}: a third stable participant («Олег Слушатель»; {@code FRIENDS_BOT_ASKER_NAME}
+     * makes another one of that name) who finds the human by name and asks without a code, so the human has a request
+     * to accept; it listens to a book its friends alone see. A later run prints what became of the request.
+     */
+    private static void asker(String seed, int bits, Sync.Transport node, String human, String code) throws Exception {
+        String other = setting("FRIENDS_BOT_ASKER_NAME", ""); // another name is another participant: a fresh request
+        Participant p = new Participant(seed + "|asker" + (other.isEmpty() ? "" : "|" + other),
+                other.isEmpty() ? "Олег Слушатель" : other, bits, node);
+        AddCode theirs = AddCode.parse(code);
+        byte[] pk = null;
+        for (Identity id : p.sync.search(node, human)) {
+            if (theirs.matches(id.pk)) {
+                pk = id.pk;
+            }
+        }
+        assertTrue("the human is found by name", pk != null);
+        Card book = Card.book("https://akniga.org/bulgakov-mihail-master-i-margarita", "Мастер и Маргарита",
+                "Михаил Булгаков", "Владимир Левашёв",
+                "https://akniga.org/uploads/media/topic/2015/03/02/master-i-margarita.jpg", "Классика", "16:40:00");
+        p.sync.status(new Status(Status.PLAYING, 5, false, book.ref(), 65535 * 18 / 100, 0,
+                Collections.<Field>emptyList()), System.currentTimeMillis() / 1000, book);
+        p.sync.request(pk);
+        p.sync.round(node, false); // the human's answer, if there is one by now
+        p.publish(node);
+        Peer peer = p.local.peer(pk);
+        System.out.println("asker: " + shown(human) + " is " + relation(peer == null ? Peer.NONE : peer.relation()));
+    }
+
     @Test
     public void bot() throws Exception {
         String url = setting("FRIENDS_BOT_RELAY", "");
@@ -138,6 +168,10 @@ public class PeerBotTest {
         if ("1".equals(setting("FRIENDS_BOT_STRANGER", ""))) {
             System.out.print("stranger: ");
             stranger(seed, bits, node);
+        }
+        if ("1".equals(setting("FRIENDS_BOT_ASKER", ""))) {
+            System.out.print("asker: ");
+            asker(seed, bits, node, human, code);
         }
         if ("1".equals(setting("FRIENDS_BOT_OPEN", ""))) {
             sync.open(true); // its status open to all as well: «Сейчас в сети»

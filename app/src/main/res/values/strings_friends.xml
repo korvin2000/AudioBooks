@@ -16,7 +16,7 @@
     <string name="friends_join_creating">Создаём ваш код…</string>
     <string name="friends_join_registering">Подключаемся к сети…</string>
     <string name="friends_join_offline">Нет связи — подключимся автоматически</string>
-    <string name="friends_name_too_long">Имя слишком длинное</string>
+    <string name="friends_name_too_long">Имя слишком длинное: не больше 24 русских букв или 48 латинских</string>
 
     <!-- the status line over the friends (FriendsTexts.status) -->
     <string name="friends_status_never">Ещё не обновлялось</string>
