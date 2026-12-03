@@ -135,6 +135,23 @@
                 android:textColor="?attr/prefIconColor"
                 tools:textColor="" />
 
+            <!-- its text ends with the friend requests to answer (MainActivity.updateFriendsEntry) -->
+            <TextView
+                android:id="@+id/layout_nav_friends"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/focusable"
+                android:drawableStart="@drawable/ic_menu_friends"
+                android:drawablePadding="20dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/menu_friends"
+                android:textColor="?attr/prefIconColor"
+                tools:textColor="" />
+
             <TextView
                 android:id="@+id/layout_nav_now_playing"
                 android:layout_width="match_parent"

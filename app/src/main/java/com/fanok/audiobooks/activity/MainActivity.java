@@ -32,8 +32,10 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBarDrawerToggle;
+import androidx.appcompat.graphics.drawable.DrawerArrowDrawable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
+import android.graphics.drawable.Drawable;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
@@ -55,6 +57,8 @@ import com.fanok.audiobooks.fragment.FavoriteFragment;
 import com.fanok.audiobooks.fragment.ProxyDialogFragment;
 import com.fanok.audiobooks.fragment.SettingsFragment;
 import com.fanok.audiobooks.fragment.SourcesDialogFragment;
+import com.fanok.audiobooks.friends.Friends;
+import com.fanok.audiobooks.friends.ui.FriendsSection;
 import com.fanok.audiobooks.interface_pacatge.main.MainView;
 import com.fanok.audiobooks.net.AppProxy;
 import com.fanok.audiobooks.net.ProxyFinder;
@@ -129,6 +133,8 @@ public class MainActivity extends MvpAppCompatActivity
     }
 
     private NavigationView navigationView;
+    /** The drawer's toggle on the toolbar; null beside the side menu of a tablet or TV. */
+    private ActionBarDrawerToggle mDrawerToggle;
     /** A request of the source screens, handled once the activity is resumed (fragments can be shown). */
     private Intent pendingSources;
     private final DialogQueue dialogs = new DialogQueue();
@@ -325,6 +331,29 @@ public class MainActivity extends MvpAppCompatActivity
         }
     }
 
+    /**
+     * The "Сеть друзей" entry ends with the friend requests to answer, else what is new in the feed, hidden while there
+     * is neither: the drawer's badge, or the side menu's text ("Сеть друзей · 2"), at most "9+". The network tells of
+     * every change while this screen is started.
+     */
+    private void updateFriendsEntry() {
+        String count = FriendsSection.badge();
+        MenuItem item = navigationView == null ? null : navigationView.getMenu().findItem(R.id.nav_friends);
+        View action = item == null ? null : item.getActionView();
+        TextView badge = action == null ? null : action.findViewById(R.id.navFriendsRequests);
+        if (badge != null) {
+            badge.setText(count);
+            badge.setVisibility(count.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        TextView side = findViewById(R.id.layout_nav_friends);
+        if (side != null) {
+            side.setText(count.isEmpty() ? getString(R.string.menu_friends)
+                    : getString(R.string.friends_counted, getString(R.string.menu_friends), count));
+        }
+    }
+
+    private final Runnable friendsListener = this::updateFriendsEntry;
+
     /** The "Источники" entry names the catalog source, as it is when the drawer starts to open. */
     private void updateSourcesEntry() {
         Provider catalog = Provider.current();
@@ -341,6 +370,8 @@ public class MainActivity extends MvpAppCompatActivity
     protected void onStart() {
         super.onStart();
         ProxyFinder.get(this).addListener(proxyListener); // onResume looks at the state of now
+        Friends.addListener(friendsListener);
+        updateFriendsEntry();
         if (!freshStart) {
             return;
         }
@@ -417,6 +448,7 @@ public class MainActivity extends MvpAppCompatActivity
     @Override
     protected void onStop() {
         ProxyFinder.get(this).removeListener(proxyListener);
+        Friends.removeListener(friendsListener);
         super.onStop();
     }
 
@@ -708,6 +740,9 @@ public class MainActivity extends MvpAppCompatActivity
             ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
                     this, drawer, toolbar, R.string.navigation_drawer_open,
                     R.string.navigation_drawer_close);
+            mDrawerToggle = toggle;
+            toggle.setHomeAsUpIndicator(upArrow(toolbar));
+            toggle.setToolbarNavigationClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
             drawer.addDrawerListener(toggle);
             drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
                 @Override
@@ -865,6 +900,31 @@ public class MainActivity extends MvpAppCompatActivity
         }
         transaction.commit();
 
+    }
+
+    /**
+     * The toolbar's navigation icon as a back arrow that leaves the screen on top ({@code up}: a screen pushed over
+     * its section, such as a friend's), or as it is elsewhere: the drawer's icon on a phone, none beside the side menu
+     * of a tablet or TV. The screen sets it while it is started.
+     */
+    public void setUpArrow(boolean up) {
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        if (mDrawerToggle != null) {
+            mDrawerToggle.setDrawerIndicatorEnabled(!up);
+        } else {
+            toolbar.setNavigationIcon(up ? upArrow(toolbar) : null);
+            toolbar.setNavigationOnClickListener(up ? v -> getOnBackPressedDispatcher().onBackPressed() : null);
+        }
+        if (up) {
+            toolbar.setNavigationContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description);
+        }
+    }
+
+    /** The drawer icon's own arrow, in its colour. */
+    private static Drawable upArrow(@NonNull Toolbar toolbar) {
+        DrawerArrowDrawable arrow = new DrawerArrowDrawable(toolbar.getContext());
+        arrow.setProgress(1f);
+        return arrow;
     }
 
     /**

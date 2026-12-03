@@ -46,6 +46,12 @@
             android:id="@+id/nav_saved"
             android:icon="@drawable/ic_menu_saved"
             android:title="@string/menu_saved" />
+        <!-- friends.ui.FriendsSection; ends with the number of friend requests to answer (MainActivity) -->
+        <item
+            android:id="@+id/nav_friends"
+            android:icon="@drawable/ic_menu_friends"
+            android:title="@string/menu_friends"
+            app:actionLayout="@layout/nav_action_friends" />
         <!-- opens the book screen; never left checked, shown only while the player holds a book -->
         <item
             android:id="@+id/nav_now_playing"

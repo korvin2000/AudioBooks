@@ -17,7 +17,7 @@ with `app/`. Symbols are given as `Class.member`; line numbers are deliberately 
   4. **WebView** — Chromium's own network stack. **Browser checks** (`activity/ActivityCookies`) and the forum login
      (`activity/ForumLoginActivity`).
 - A few **special-purpose OkHttp clients** are built separately on purpose (region check, cloud sync, proxy search and
-  proxy test). They never touch the sites' content.
+  proxy test, the friends network's transport). They never touch the sites' content.
 - **Routing (direct vs proxy) is process-wide**: `net/AppProxy` installs a `java.net.ProxySelector` and an
   `Authenticator`, so stacks 1–3 follow the user's proxy setting per host without per-request code. **WebView ignores
   it.**
@@ -89,6 +89,14 @@ request headers that a real browser would send anyway. The change is confined to
 does not bypass authentication, defeat payment, or touch any private or paid resource. The existing privacy invariants
 below (site cookies/UA stay on their own host; proxy logins stay on the proxy; cloud-sync and region checks stay
 direct) are unchanged.
+
+**A second owner decision (02.12.2026): the friends network's lenient TLS.** The friends-network transport
+(`friends/Relay`, used by `friends/DiskWindow`) retries a route once **without certificate or host-name validation**
+when, and only when, that validation is what failed (a wrong clock, an intercepting proxy, old roots on the phone).
+This applies only to its anonymous exchange of signed data — the relay, its doors and the public Yandex Disk reads —
+where every object is signed and every card checked by its ref, so the content cannot be forged without TLS either;
+it never carries credentials, tokens or personal data, and nothing else in the app uses it. See
+`tasks/friends-network.md`, section 14.1.
 
 ## Decision table: which stack to use
 
@@ -242,6 +250,7 @@ bound to a different IP than the app's requests (the check screen says so).
 | `net/ProxyFinder.OkNetwork` (`base()`, `lists()`, `through(candidate)`) | Fetching public proxy lists and testing candidates | Explicit proxy per request, no pool reuse, strict timeouts. Its site check sends the browser headers of a page (`BrowserHeaders.page`), so a proxy that passes it is one the app's own page requests pass through |
 | `net/ProxyFinder.OkNetwork.reachable(control)` | The direct control probe: when the automatic proxy in use and every spare fail a control check, one GET of the same connectivity server (Google/Mozilla/Apple/Ubuntu, `ProxyFinder.CONTROLS`) tells dead proxies (the list runs out, a search follows) from a dead network (the list stays) | `Proxy.NO_PROXY` (`base()`), no cookies, no redirects, 7.5 s timeouts; passes on the server's own answer only. A request from the device's own network, like `region/DirectNet` |
 | `net/AppProxy.check(config, url)` | "Test" button of the proxy settings | Only the typed proxy and its login |
+| `friends/Relay` (and `friends/DiskWindow` through its clients) | «Сеть друзей»: the relay, its doors, and the anonymous reads of its public Yandex Disk window | Own OkHttp clients: HTTP/1.1, `User-Agent: tropa/1`, no cookies, no redirects except a window download's within Yandex, no browser headers; routes built explicitly per request (`AppProxy.deviceClient` or the user's own proxy with its login), never the process-wide selector or the automatic mode's public proxies |
 
 ## Routing: `net/AppProxy`
 

@@ -17,6 +17,9 @@
 -keep class com.fanok.audiobooks.sync.SyncSettingsFragment { public <init>(); }
 # the Yandex LoginSDK ships no rules; minified 3.1 lost its options on Android 13 (its issue #17)
 -keep class com.yandex.authsdk.** { *; }
+# BouncyCastle (friends network) ships no rules; three of its JCA classes (LDAP cert stores, CrlCache) name
+# javax.naming, which Android lacks. The module uses only the lightweight API, never those classes.
+-dontwarn javax.naming.**
 
 # Media3 & ExoPlayer
 -keep class androidx.media3.** { *; }

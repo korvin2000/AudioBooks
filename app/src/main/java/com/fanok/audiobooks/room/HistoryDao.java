@@ -56,4 +56,8 @@ public interface HistoryDao {
 
     @Query("SELECT series FROM history WHERE series <> '' GROUP BY series ORDER BY series ASC")
     List<String> getSeries();
+
+    /** Changes whenever a row comes, goes or is opened again: the friends network reads the table only then. */
+    @Query("SELECT COUNT(id) || ':' || IFNULL(MAX(id), 0) || ':' || IFNULL(MAX(opened_at), 0) FROM history")
+    String signature();
 }

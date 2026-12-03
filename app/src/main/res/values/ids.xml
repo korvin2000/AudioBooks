@@ -35,4 +35,9 @@
     <item name="collections_new" type="id" />
     <item name="collections_top" type="id" />
     <item name="collections_discussed" type="id" />
+    <!-- Сеть друзей: «+» on Друзья, and a friend's menu (friends.ui), filled in code -->
+    <item name="friends_add" type="id" />
+    <item name="friends_rename" type="id" />
+    <item name="friends_remove" type="id" />
+    <item name="friends_add_all" type="id" />
 </resources>

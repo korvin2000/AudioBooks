@@ -84,7 +84,7 @@ public final class CloudSync {
     /** Starts following the app: call once, at process start. */
     public static void install(@NonNull Application app) {
         app.registerActivityLifecycleCallbacks(new Foreground());
-        MediaPlayerService.setCheckpointListener((checkpoint, playing) ->
+        MediaPlayerService.addCheckpointListener((checkpoint, playing) ->
                 request(app, playing ? PLAYING_MS : PAUSED_MS));
     }
 

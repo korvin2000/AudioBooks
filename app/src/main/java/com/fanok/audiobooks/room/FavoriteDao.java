@@ -48,4 +48,8 @@ public interface FavoriteDao {
 
     @Query("SELECT series FROM favorite WHERE series <> '' GROUP BY series ORDER BY series ASC")
     List<String> getSeries();
+
+    /** Changes whenever a row comes or goes: the friends network reads the table only then. */
+    @Query("SELECT COUNT(id) || ':' || IFNULL(MAX(id), 0) FROM favorite")
+    String signature();
 }

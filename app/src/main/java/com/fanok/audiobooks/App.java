@@ -259,6 +259,7 @@ public class App extends Application {
         com.fanok.audiobooks.activity.BookActivity.newToolbarDefaults(PreferenceManager.getDefaultSharedPreferences(this));
         //before any HTTP client exists: OkHttp captures the default ProxySelector when it is built
         AppProxy.install(this);
+        com.fanok.audiobooks.friends.Friends.install(this); // the friends network: nothing runs until it is joined
         if (BuildConfig.DEBUG) {
             // Debug only: report main-thread disk/network access and leaked closeables/cursors (DATA-07).
             StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build());
