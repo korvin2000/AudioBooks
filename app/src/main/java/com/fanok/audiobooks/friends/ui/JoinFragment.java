@@ -14,7 +14,8 @@ import com.fanok.audiobooks.databinding.FriendsJoinBinding;
 import com.fanok.audiobooks.friends.Friends;
 
 /**
- * The first entry: what is seen by whom, the name, «Подключиться»; then the code being made and the registration,
+ * The first entry: what is seen by whom, the name, «Показывать всем, что я слушаю» (on unless the user switches it
+ * off, and said so in plain words), «Подключиться»; then the code being made and the registration,
  * and once the user is in, the section (on Добавить друга the first time). It is also the way in while the network
  * has not read its data yet (switched off, it reads them only when the section opens).
  */
@@ -77,7 +78,7 @@ public final class JoinFragment extends FriendsScreen {
 
     private void join() {
         if (binding != null && binding.join.isEnabled()) {
-            Friends.join(String.valueOf(binding.name.getText()).trim());
+            Friends.join(String.valueOf(binding.name.getText()).trim(), binding.openAll.isChecked());
             binding.join.setEnabled(false); // the phases follow
         }
     }

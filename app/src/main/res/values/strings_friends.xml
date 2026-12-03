@@ -10,7 +10,8 @@
     <string name="friends_section_profile">Мой профиль</string>
 
     <!-- the first entry (JoinFragment) -->
-    <string name="friends_join_about">Друзья видят ваше имя, что вы слушаете, историю и избранное: книги, авторов и чтецов. Остальные участники видят только имя.</string>
+    <string name="friends_join_about">Друзья видят ваше имя, что вы слушаете, историю и избранное: книги, авторов и чтецов. Остальные участники видят имя и, пока включён переключатель ниже, книгу, которую вы слушаете сейчас.</string>
+    <string name="friends_join_open_summary">Так вас находят новые друзья: в разделе „Сейчас в сети“ все участники видят ваше имя, текущую книгу и сколько прослушано. Списки и история — только для друзей. Выключить можно здесь или позже в профиле.</string>
     <string name="friends_join_name">Ваше имя</string>
     <string name="friends_join">Подключиться</string>
     <string name="friends_join_creating">Создаём ваш код…</string>
@@ -34,7 +35,9 @@
     <string name="friends_accept">Принять</string>
     <string name="friends_decline">Отклонить</string>
     <string name="friends_incoming">хочет добавить вас в друзья</string>
-    <string name="friends_outgoing">заявка отправлена</string>
+    <string name="friends_outgoing">заявка отправлена, ждём ответа</string>
+    <!-- my request carries their code: no answer is needed, only their app in the network once -->
+    <string name="friends_outgoing_code">код принят — станете друзьями, когда друг откроет приложение</string>
     <string name="friends_cancel_request">Отменить заявку</string>
     <string name="friends_rename">Переименовать</string>
     <string name="friends_rename_helper">Пустое — вернётся имя, которое друг выбрал сам</string>
@@ -123,24 +126,28 @@
     <string name="friends_accept_request">Принять заявку</string>
     <string name="friends_request_sent">Заявка отправлена</string>
 
-    <!-- Добавить друга (AddFragment) and the block of one's own name and code (friends_me) -->
+    <!-- Добавить друга (AddFragment) and the block of one's own name and code (friends_me, in the profile) -->
     <string name="friends_me_title">Ваше имя и код</string>
-    <string name="friends_me_hint">Сообщите их другу — и он добавит вас. Или введите его имя и код:</string>
+    <string name="friends_me_tell">Ваше имя и код — сообщите их другу</string>
     <string name="friends_copy">Скопировать</string>
     <string name="friends_share">Поделиться</string>
     <string name="friends_friend_name">Имя друга</string>
     <string name="friends_code">Код</string>
     <string name="friends_add">Добавить</string>
-    <string name="friends_added_done">Готово. Вы станете друзьями, как только приложение друга выйдет в сеть.</string>
+    <string name="friends_added_done">Готово, код верный. Подтверждать заявку другу не нужно: вы станете друзьями, как только он откроет приложение.</string>
     <string name="friends_added_queued">Нет связи. Добавим автоматически, когда она появится.</string>
     <string name="friends_added_not_found">Не нашли участника с таким именем и кодом. Проверьте оба.</string>
     <string name="friends_added_bad_code">В коде 8 знаков: буквы и цифры.</string>
     <string name="friends_added_self">Это ваш собственный код.</string>
     <string name="friends_added_already">Вы уже друзья или заявка уже отправлена.</string>
-    <string name="friends_find_title">Найти по имени (без кода)</string>
     <string name="friends_find_name">Имя</string>
-    <string name="friends_find">Найти</string>
-    <string name="friends_find_note">Без кода друг должен будет подтвердить заявку</string>
+    <string name="friends_find_by_name">Найти по имени</string>
+    <string name="friends_add_note">С кодом — сразу в друзья. Без кода найдём по имени, и человек сам решит, принять ли заявку.</string>
+    <!-- the participants who are no friends yet, under the form there -->
+    <string name="friends_add_members">Участники сети</string>
+    <string name="friends_add_members_note">Кто в сети — первыми. Отправьте заявку, и человек сам решит, принять ли её.</string>
+    <string name="friends_add_members_empty">Пока здесь никого, кроме вас и ваших друзей.</string>
+    <string name="friends_add_members_more">Показаны не все: остальных можно найти по имени.</string>
     <string name="friends_find_offline">Нет связи</string>
     <string name="friends_find_nobody">Никого не найдено</string>
     <string name="friends_request">Отправить заявку</string>

@@ -32,8 +32,10 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBarDrawerToggle;
+import androidx.appcompat.graphics.drawable.DrawerArrowDrawable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
+import android.graphics.drawable.Drawable;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
@@ -131,6 +133,8 @@ public class MainActivity extends MvpAppCompatActivity
     }
 
     private NavigationView navigationView;
+    /** The drawer's toggle on the toolbar; null beside the side menu of a tablet or TV. */
+    private ActionBarDrawerToggle mDrawerToggle;
     /** A request of the source screens, handled once the activity is resumed (fragments can be shown). */
     private Intent pendingSources;
     private final DialogQueue dialogs = new DialogQueue();
@@ -736,6 +740,9 @@ public class MainActivity extends MvpAppCompatActivity
             ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
                     this, drawer, toolbar, R.string.navigation_drawer_open,
                     R.string.navigation_drawer_close);
+            mDrawerToggle = toggle;
+            toggle.setHomeAsUpIndicator(upArrow(toolbar));
+            toggle.setToolbarNavigationClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
             drawer.addDrawerListener(toggle);
             drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
                 @Override
@@ -893,6 +900,31 @@ public class MainActivity extends MvpAppCompatActivity
         }
         transaction.commit();
 
+    }
+
+    /**
+     * The toolbar's navigation icon as a back arrow that leaves the screen on top ({@code up}: a screen pushed over
+     * its section, such as a friend's), or as it is elsewhere: the drawer's icon on a phone, none beside the side menu
+     * of a tablet or TV. The screen sets it while it is started.
+     */
+    public void setUpArrow(boolean up) {
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        if (mDrawerToggle != null) {
+            mDrawerToggle.setDrawerIndicatorEnabled(!up);
+        } else {
+            toolbar.setNavigationIcon(up ? upArrow(toolbar) : null);
+            toolbar.setNavigationOnClickListener(up ? v -> getOnBackPressedDispatcher().onBackPressed() : null);
+        }
+        if (up) {
+            toolbar.setNavigationContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description);
+        }
+    }
+
+    /** The drawer icon's own arrow, in its colour. */
+    private static Drawable upArrow(@NonNull Toolbar toolbar) {
+        DrawerArrowDrawable arrow = new DrawerArrowDrawable(toolbar.getContext());
+        arrow.setProgress(1f);
+        return arrow;
     }
 
     /**

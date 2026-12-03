@@ -48,6 +48,24 @@
                     android:maxLines="1" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- on unless switched off here: new members are seen in «Сейчас в сети», and told so -->
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/openAll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:checked="true"
+                android:minHeight="48dp"
+                android:text="@string/friends_open_all"
+                android:textColor="?attr/colorPrimaryText"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_join_open_summary"
+                android:textColor="?attr/subTextColor" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/join"
                 style="@style/Widget.MaterialComponents.Button"

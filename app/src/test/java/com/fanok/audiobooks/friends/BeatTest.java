@@ -30,7 +30,7 @@ public class BeatTest {
     @Test
     public void onlyTheLastChangeIsSaidAndNoneWhenItCameBack() {
         Beat beat = new Beat();
-        beat.published("paused x", 0, EVERY);
+        beat.published("paused x", -1, 0, EVERY);
         beat.saw("playing x", 1 * S);
         beat.saw("playing y", 20 * S); // another book: 30 s from here
         assertFalse(beat.due(49 * S, false));
@@ -43,13 +43,13 @@ public class BeatTest {
     public void presenceIsNeverHeldBackByAChangeStillSettling() {
         Beat beat = new Beat();
         assertTrue(beat.due(0, true)); // present and nothing said yet: at once
-        beat.published("playing x", 0, EVERY);
+        beat.published("playing x", -1, 0, EVERY);
         assertFalse(beat.due(19 * MIN, true));
         beat.saw("paused x", 20 * MIN - 10 * S); // settles 20 s after the heartbeat is due
         assertTrue(beat.due(20 * MIN, true));
         assertFalse(beat.due(20 * MIN, false)); // gone: only the settled change
         assertEquals(0, beat.next(20 * MIN, true));
-        beat.published("paused x", 20 * MIN, EVERY);
+        beat.published("paused x", -1, 20 * MIN, EVERY);
         assertEquals(20 * MIN, beat.next(20 * MIN, true));
         assertEquals(Long.MAX_VALUE, beat.next(20 * MIN, false));
     }
@@ -57,19 +57,38 @@ public class BeatTest {
     @Test
     public void switchedOnAgainTheStatusGoesAtOnce() {
         Beat beat = new Beat();
-        beat.published("left x", 0, EVERY); // switched off: "left" went out
+        beat.published("left x", -1, 0, EVERY); // switched off: "left" went out
         beat.quiet("left x"); // on again in the background: as at a start
         assertFalse(beat.due(5 * S, false));
         beat.soon("left x", 5 * S); // what the engine does when the module is switched on again
         assertTrue(beat.due(5 * S, false)); // friends do not see "left" until the next heartbeat
-        beat.published("left x", 5 * S, EVERY);
+        beat.published("left x", -1, 5 * S, EVERY);
         assertFalse(beat.due(6 * S, false));
+    }
+
+    @Test
+    public void aMovedPercentIsSaidAMinuteAfterTheLastStatusAndTheSameOneNever() {
+        Beat beat = new Beat();
+        beat.published("playing x", 37, 0, EVERY);
+        beat.at(37, 10 * S, MIN); // the same percent: nothing to say, present or not
+        assertFalse(beat.due(5 * MIN, false));
+        assertEquals(Long.MAX_VALUE, beat.next(5 * MIN, false));
+        beat.at(38, 20 * S, MIN); // moved: a minute after the last status, in the background and under a saver too
+        assertFalse(beat.due(59 * S, false));
+        assertEquals(40 * S, beat.next(20 * S, false));
+        assertTrue(beat.due(MIN, false));
+        beat.published("playing x", 38, MIN, EVERY);
+        assertFalse(beat.due(2 * MIN, false));
+        beat.at(39, 10 * MIN, MIN); // long after the last status: at once
+        assertTrue(beat.due(10 * MIN, false));
+        beat.at(38, 10 * MIN + S, MIN); // back where the status said (a rewind): nothing again
+        assertFalse(beat.due(11 * MIN, false));
     }
 
     @Test
     public void soonSaysItAgainAtOnce() {
         Beat beat = new Beat();
-        beat.published("playing x", 0, EVERY);
+        beat.published("playing x", -1, 0, EVERY);
         beat.soon("playing x", 5 * S); // the user took over, or changed what is shown
         assertTrue(beat.due(5 * S, false));
     }

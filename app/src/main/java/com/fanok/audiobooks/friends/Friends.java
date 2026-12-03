@@ -32,6 +32,9 @@ public final class Friends {
     /** What {@link #add} did: QUEUED when there was no connection; it is retried by itself. */
     public enum Added { DONE, QUEUED, NOT_FOUND, BAD_CODE, SELF, ALREADY }
 
+    /** How many participants {@link #members} gives at most. */
+    public static final int MEMBERS = 50;
+
     /** The lists a member shares: favourite books, the history, favourite authors, favourite narrators. */
     public static final int FAVORITES = Shelf.FAVORITES, HISTORY = Shelf.HISTORY, AUTHORS = Shelf.AUTHORS,
             NARRATORS = Shelf.NARRATORS;
@@ -229,9 +232,12 @@ public final class Friends {
         public final Book book;
         /** How far into it, 0…100; -1 unknown. */
         public final int percent;
+        /** My request carries their add code: it needs no answer, only their app in the network once. */
+        public final boolean coded;
 
         Person(String id, String name, String tag, Relation relation, boolean online, long lastSeen,
-                Listening listening, @Nullable Book book, int percent) {
+                Listening listening, @Nullable Book book, int percent, boolean coded) {
+            this.coded = coded;
             this.id = id;
             this.name = name;
             this.tag = tag;
@@ -325,7 +331,7 @@ public final class Friends {
                 false), Collections.<Person>emptyList(), new Net(0, null, -1, -1, false, false, 0,
                         Collections.<Reach>emptyList(), false, 0, false, 0),
                 Collections.<String, List<List<Shelf.Entry>>>emptyMap(), Collections.<Event>emptyList(), 0,
-                Collections.<Around>emptyList());
+                Collections.<Around>emptyList(), Collections.<Person>emptyList());
 
         final Profile me;
         final List<Person> people;
@@ -339,9 +345,12 @@ public final class Friends {
         final int fresh;
         /** «Сейчас в сети», cards not attached. */
         final List<Around> around;
+        /** The participants who are no friends of mine, those in the network first. */
+        final List<Person> members;
 
         State(Profile me, List<Person> people, Net net, Map<String, List<List<Shelf.Entry>>> shelves,
-                List<Event> feed, int fresh, List<Around> around) {
+                List<Event> feed, int fresh, List<Around> around, List<Person> members) {
+            this.members = Collections.unmodifiableList(members);
             this.me = me;
             this.people = Collections.unmodifiableList(people);
             this.net = net;
@@ -460,6 +469,16 @@ public final class Friends {
         return out;
     }
 
+    /**
+     * The participants of the network who are no friends of mine (never me), to ask: those in the network now first,
+     * then the most recently there, {@link #MEMBERS} at most (the rest are found by name). Of someone who is no
+     * friend only the name and when they were last there is known; {@link #request} works for each of them.
+     */
+    @NonNull
+    public static List<Person> members() {
+        return state().members;
+    }
+
     /** «Сейчас в сети» is on screen or not: while it is, the open network is read on a metered network too. */
     public static void setAroundVisible(boolean visible) {
         Engine e = engine;
@@ -534,9 +553,12 @@ public final class Friends {
                 urls.isEmpty() ? Collections.<String>emptyList() : Arrays.asList(urls.split("\n")));
     }
 
-    /** Becomes a member named {@code nick}: an identity, its proof of work, its registration. */
-    public static void join(@NonNull String nick) {
-        run(e -> e.join(nick));
+    /**
+     * Becomes a member named {@code nick}: an identity, its proof of work, its registration; {@code open}: «Показывать
+     * всем, что я слушаю» as the first screen's switch was left ({@link #setOpen} changes it later).
+     */
+    public static void join(@NonNull String nick, boolean open) {
+        run(e -> e.join(nick, open));
     }
 
     /** Adds the person named {@code nick} whose add code is {@code code}. */

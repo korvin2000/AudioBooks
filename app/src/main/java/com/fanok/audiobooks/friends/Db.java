@@ -244,6 +244,35 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
         return out;
     }
 
+    /** A participant held here, and the version of their newest status, open or not (0 none): when they were there. */
+    static final class Member {
+        final Identity id;
+        final long ver;
+
+        Member(Identity id, long ver) {
+            this.id = id;
+            this.ver = ver;
+        }
+    }
+
+    /**
+     * The participants held here, the most recently heard first (those never heard last), {@code limit} at most. A
+     * status of someone who is no friend does not open, but its version is its minute all the same.
+     */
+    List<Member> members(int limit) {
+        List<Member> out = new ArrayList<>();
+        try (Cursor c = w().rawQuery("SELECT i.body, (SELECT MAX(o.ver) FROM obj o WHERE o.pk = i.pk AND o.type IN ("
+                + Status.TYPE + ", " + Status.PUBLIC + ")) AS v FROM ident i ORDER BY v DESC LIMIT " + limit, null)) {
+            while (c.moveToNext()) {
+                Identity id = identityOf(c.getBlob(0));
+                if (id != null) {
+                    out.add(new Member(id, c.getLong(1)));
+                }
+            }
+        }
+        return out;
+    }
+
     /** When this phone first saw each friend's book or person, by "pk ref" in hex (epoch ms). */
     Map<String, Long> met() {
         Map<String, Long> out = new java.util.HashMap<>();

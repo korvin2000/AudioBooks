@@ -9,8 +9,10 @@ final class Rhythm {
 
     private static final long MINUTE = 60_000, SMALL = 50, BUSY_REST = MINUTE;
     private static final int BUSY_CALLS = 2;
-    static final Rhythm LIVELY = new Rhythm(20_000, 2 * MINUTE, 5 * MINUTE, 5 * MINUTE, 10 * MINUTE, 5 * MINUTE);
-    static final Rhythm CALM = new Rhythm(30_000, 5 * MINUTE, 5 * MINUTE, 20 * MINUTE, 20 * MINUTE, 10 * MINUTE);
+    static final Rhythm LIVELY = new Rhythm(20_000, 2 * MINUTE, 5 * MINUTE, 5 * MINUTE, 10 * MINUTE, 5 * MINUTE,
+            MINUTE);
+    static final Rhythm CALM = new Rhythm(30_000, 5 * MINUTE, 5 * MINUTE, 20 * MINUTE, 20 * MINUTE, 10 * MINUTE,
+            2 * MINUTE);
 
     /** A round: the section on screen, the app in front elsewhere, a book playing in the background. */
     final long visible;
@@ -21,14 +23,26 @@ final class Rhythm {
     final long beatFront;
     /** The library read again while a book plays: the playing book's history entry follows it so often. */
     final long listPlaying;
+    /** The status said again once the playing book's percent has moved: no sooner after the last one. */
+    final long progress;
 
-    private Rhythm(long visible, long front, long playing, long beatPlaying, long beatFront, long listPlaying) {
+    private Rhythm(long visible, long front, long playing, long beatPlaying, long beatFront, long listPlaying,
+            long progress) {
         this.visible = visible;
         this.front = front;
         this.playing = playing;
         this.beatPlaying = beatPlaying;
         this.beatFront = beatFront;
         this.listPlaying = listPlaying;
+        this.progress = progress;
+    }
+
+    /**
+     * How long after a status the playing book's moved percent may be said: {@code thrifty} (Data Saver or battery
+     * saver in the background, where there is no heartbeat at all) as rarely as the heartbeat would be.
+     */
+    long progress(boolean thrifty) {
+        return thrifty ? beatPlaying : progress;
     }
 
     /**

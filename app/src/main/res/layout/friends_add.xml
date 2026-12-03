@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Сеть друзей → Добавить друга (friends.ui.AddFragment): one's own name and code to tell, a friend's name and code
-     to type, and the search by name for a request without a code. -->
+<!-- Сеть друзей → Добавить друга (friends.ui.AddFragment): one's own name and code to tell, in a line; a friend's name
+     and code side by side under one button (with a code it adds, without it searches by the name); then the
+     participants who are no friends yet, those in the network first, to ask. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -13,9 +15,81 @@
         android:orientation="vertical"
         android:paddingBottom="@dimen/text_margin">
 
-        <include
-            android:id="@+id/me"
-            layout="@layout/friends_me" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/backgroundItem"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/text_margin"
+            android:paddingTop="4dp"
+            android:paddingEnd="4dp"
+            android:paddingBottom="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/friends_me_tell"
+                    android:textColor="?attr/subTextColor"
+                    android:textSize="@dimen/subTextSize" />
+
+                <!-- wraps its content, and the name alone has a weight: a long name gives way, the code stays whole -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/meName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorPrimaryText"
+                        android:textSize="18sp"
+                        tools:ignore="InefficientWeight"
+                        tools:text="Алиса" />
+
+                    <TextView
+                        android:id="@+id/meCode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="monospace"
+                        android:maxLines="1"
+                        android:textColor="?attr/hrefColor"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        tools:text="K3F9-T7QA" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/meCopy"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/friends_copy"
+                app:srcCompat="@drawable/ic_file_copy"
+                app:tint="?attr/hrefColor" />
+
+            <!-- the invitation in words through the system's share sheet (FriendsSection.share) -->
+            <ImageButton
+                android:id="@+id/meShare"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/friends_share"
+                app:srcCompat="@drawable/ic_share"
+                app:tint="?attr/hrefColor" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -24,93 +98,11 @@
             android:paddingStart="@dimen/text_margin"
             android:paddingEnd="@dimen/text_margin">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/friends_me_hint"
-                android:textColor="?attr/colorPrimaryText" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:hint="@string/friends_friend_name">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/friendName"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:imeOptions="actionNext"
-                    android:inputType="textPersonName|textCapWords"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="@string/friends_code">
-
-                <!-- CodeField writes it as XXXX-XXXX; a keyboard's suggestions would only fight it -->
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/code"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:imeOptions="actionDone"
-                    android:inputType="textCapCharacters|textNoSuggestions|textVisiblePassword"
-                    android:maxLines="1" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/add"
-                style="@style/Widget.MaterialComponents.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:minHeight="56dp"
-                android:text="@string/friends_add"
-                android:textSize="16sp" />
-
-            <TextView
-                android:id="@+id/result"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="?attr/colorPrimaryText"
-                android:visibility="gone"
-                tools:text="@string/friends_added_done"
-                tools:visibility="visible" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1px"
-                android:layout_marginTop="24dp"
-                android:alpha="0.3"
-                android:background="?attr/colorPrimaryText" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/friends_find_title"
-                android:textColor="?attr/colorPrimaryText"
-                android:textSize="@dimen/titleSize" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/friends_find_note"
-                android:textColor="?attr/subTextColor" />
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -118,34 +110,61 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="@string/friends_find_name">
+                    android:hint="@string/friends_friend_name">
 
                     <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/findName"
+                        android:id="@+id/friendName"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:imeOptions="actionSearch"
+                        android:imeOptions="actionNext"
                         android:inputType="textPersonName|textCapWords"
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/find"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
+                    android:layout_width="136dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="@string/friends_find" />
+                    android:hint="@string/friends_code">
+
+                    <!-- CodeField writes it as XXXX-XXXX; a keyboard's suggestions would only fight it -->
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/code"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:imeOptions="actionDone"
+                        android:inputType="textCapCharacters|textNoSuggestions|textVisiblePassword"
+                        android:maxLines="1" />
+                </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
 
             <TextView
-                android:id="@+id/findResult"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
+                android:text="@string/friends_add_note"
                 android:textColor="?attr/subTextColor"
+                android:textSize="@dimen/subTextSize" />
+
+            <!-- «Добавить» with a code, «Найти по имени» without one -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/add"
+                style="@style/Widget.MaterialComponents.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/friends_find_by_name" />
+
+            <TextView
+                android:id="@+id/result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="?attr/colorPrimaryText"
                 android:visibility="gone"
-                tools:text="@string/friends_find_offline"
+                tools:text="@string/friends_added_done"
                 tools:visibility="visible" />
         </LinearLayout>
 
@@ -154,7 +173,47 @@
             android:id="@+id/found"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
             android:orientation="vertical" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:paddingStart="@dimen/text_margin"
+            android:paddingEnd="@dimen/text_margin"
+            android:text="@string/friends_add_members"
+            android:textColor="?attr/colorPrimaryText"
+            android:textSize="@dimen/titleSize" />
+
+        <!-- what the rows under it are, or why there are none -->
+        <TextView
+            android:id="@+id/membersNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/text_margin"
+            android:paddingTop="2dp"
+            android:paddingEnd="@dimen/text_margin"
+            android:paddingBottom="2dp"
+            android:textColor="?attr/subTextColor"
+            tools:text="@string/friends_add_members_note" />
+
+        <!-- the participants who are no friends yet: rows of friends_item, set in code -->
+        <LinearLayout
+            android:id="@+id/members"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <!-- the list is full: the rest are found by name -->
+        <TextView
+            android:id="@+id/membersMore"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/text_margin"
+            android:paddingTop="8dp"
+            android:paddingEnd="@dimen/text_margin"
+            android:text="@string/friends_add_members_more"
+            android:textColor="?attr/subTextColor"
+            android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

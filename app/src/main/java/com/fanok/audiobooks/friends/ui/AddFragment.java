@@ -1,5 +1,6 @@
 package com.fanok.audiobooks.friends.ui;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -8,35 +9,51 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.TooltipCompat;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.databinding.FriendsAddBinding;
 import com.fanok.audiobooks.databinding.FriendsItemBinding;
 import com.fanok.audiobooks.fragment.FavoritesSwitcher;
 import com.fanok.audiobooks.friends.Friends;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Сеть друзей → Добавить друга: one's own name and code to tell; a friend's name and code, and what came of adding
- * them in plain words; a search by name, whose people get a request they decide on.
+ * Сеть друзей → Добавить друга: one's own name and code to tell; a friend's name and code under one button (with a
+ * code it adds them, and says what came of it in plain words; without one it searches by the name, and the people
+ * found get a request they decide on); then the participants who are no friends yet, those in the network first,
+ * each with a request to send: "в сети", "был(а) 2 ч назад", or what they listen to when they show it to all.
  */
 public final class AddFragment extends FriendsScreen {
 
     @Nullable
     private FriendsAddBinding binding;
-    /** An add is under way: the button waits for its answer. */
-    private boolean adding;
+    /** An add or a search is under way: the button waits for its answer. */
+    private boolean busy;
+    /** What the participants' rows were built from: built again only when it changes, so a row keeps its focus. */
+    private String membersShown = "";
+    /** The cards asked for already. */
+    private final Set<String> asked = new HashSet<>();
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
             @Nullable Bundle savedInstanceState) {
         FriendsAddBinding b = FriendsAddBinding.inflate(inflater, container, false);
         binding = b;
-        adding = false;
+        busy = false;
+        membersShown = "";
         FriendsSection.install(this, FriendsSection.ADD);
-        b.me.meCopy.setOnClickListener(v -> FriendsSection.copyMe(requireContext()));
-        b.me.meShare.setOnClickListener(v -> FriendsSection.share(requireContext()));
+        b.meCopy.setOnClickListener(v -> FriendsSection.copyMe(requireContext()));
+        b.meShare.setOnClickListener(v -> FriendsSection.share(requireContext()));
+        TooltipCompat.setTooltipText(b.meCopy, getText(R.string.friends_copy));
+        TooltipCompat.setTooltipText(b.meShare, getText(R.string.friends_share));
         b.code.addTextChangedListener(new CodeField(b.friendName));
         CodeField.splitInto(b.friendName, b.code);
         TextWatcher typed = new TextWatcher() {
@@ -55,12 +72,22 @@ public final class AddFragment extends FriendsScreen {
         };
         b.friendName.addTextChangedListener(typed);
         b.code.addTextChangedListener(typed);
-        b.code.setOnEditorActionListener((v, action, event) -> action == EditorInfo.IME_ACTION_DONE && add());
-        b.add.setOnClickListener(v -> add());
-        b.find.setOnClickListener(v -> find());
-        b.findName.setOnEditorActionListener((v, action, event) -> action == EditorInfo.IME_ACTION_SEARCH && find());
+        b.code.setOnEditorActionListener((v, action, event) -> action == EditorInfo.IME_ACTION_DONE && submit());
+        b.add.setOnClickListener(v -> submit());
         updateAdd();
         return b.getRoot();
+    }
+
+    @Override
+    public void onStart() {
+        FriendsSection.around(true);
+        super.onStart();
+    }
+
+    @Override
+    public void onStop() {
+        FriendsSection.around(false);
+        super.onStop();
     }
 
     @Override
@@ -72,46 +99,106 @@ public final class AddFragment extends FriendsScreen {
 
     @Override
     void render() {
-        if (binding == null) {
+        FriendsAddBinding b = binding;
+        if (b == null) {
             return;
         }
         Friends.Profile me = Friends.me();
-        binding.me.meName.setText(me.nick);
-        binding.me.meTag.setText(me.tag.isEmpty() ? "" : getString(R.string.friends_tag, me.tag));
-        binding.me.meCode.setText(me.code);
-        binding.me.meCopy.setEnabled(!me.code.isEmpty());
-        binding.me.meShare.setEnabled(!me.invite.isEmpty());
-    }
-
-    private void updateAdd() {
-        if (binding != null) {
-            binding.add.setEnabled(!adding && !text(binding.friendName.getText()).isEmpty()
-                    && !text(binding.code.getText()).isEmpty());
+        b.meName.setText(me.nick);
+        b.meCode.setText(me.code);
+        b.meCopy.setEnabled(!me.code.isEmpty());
+        b.meShare.setEnabled(!me.invite.isEmpty());
+        Context context = requireContext();
+        long now = System.currentTimeMillis();
+        List<Friends.Person> members = Friends.members();
+        Map<String, Friends.Around> listening = new HashMap<>(); // those who show what they listen to
+        for (Friends.Around a : Friends.around()) {
+            listening.put(a.id, a);
+        }
+        b.membersNote.setText(members.isEmpty() ? R.string.friends_add_members_empty
+                : R.string.friends_add_members_note);
+        b.membersMore.setVisibility(members.size() >= Friends.MEMBERS ? View.VISIBLE : View.GONE);
+        StringBuilder shown = new StringBuilder();
+        List<String> lines = new ArrayList<>();
+        List<String> wanted = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        Set<String> shared = new HashSet<>(); // the names two of them bear: those rows keep their tag
+        for (Friends.Person p : members) {
+            Friends.Around a = listening.get(p.id);
+            lines.add(a == null || p.relation == Friends.Relation.INCOMING
+                    ? FriendsTexts.state(context, p, null, now) : FriendsTexts.listener(context, a, book(context, a)));
+            shown.append(p.id).append(p.name).append(p.relation).append(lines.get(lines.size() - 1)).append('\n');
+            if (a != null && a.book == null && asked.add(a.ref)) {
+                wanted.add(a.ref);
+            }
+            if (!names.add(p.name)) {
+                shared.add(p.name);
+            }
+        }
+        if (!wanted.isEmpty()) {
+            Friends.resolve(wanted);
+        }
+        if (!shown.toString().equals(membersShown)) {
+            membersShown = shown.toString();
+            b.members.removeAllViews();
+            for (int i = 0; i < members.size(); i++) {
+                Friends.Person p = members.get(i);
+                showMember(p, listening.get(p.id), lines.get(i), now, shared.contains(p.name));
+            }
         }
     }
 
-    private boolean add() {
+    /** The card of {@code a}'s book to show: none while it is on its way, or parental control keeps it back. */
+    @Nullable
+    private static Friends.Book book(@NonNull Context context, @NonNull Friends.Around a) {
+        return a.book != null && FriendsSection.visible(context, a.book) ? a.book : null;
+    }
+
+    /** With a code the button adds, without one it searches by the name. */
+    private void updateAdd() {
+        if (binding != null) {
+            binding.add.setText(text(binding.code.getText()).isEmpty() ? R.string.friends_find_by_name
+                    : R.string.friends_add);
+            binding.add.setEnabled(!busy && !text(binding.friendName.getText()).isEmpty());
+        }
+    }
+
+    private boolean submit() {
         FriendsAddBinding b = binding;
         if (b == null || !b.add.isEnabled()) {
             return false;
         }
-        adding = true;
+        String name = text(b.friendName.getText());
+        String code = text(b.code.getText());
+        busy = true;
         updateAdd();
         b.result.setVisibility(View.GONE);
-        Friends.add(text(b.friendName.getText()), text(b.code.getText()), added -> {
-            adding = false;
-            if (binding == null) {
-                return;
-            }
-            binding.result.setText(said(added));
-            binding.result.setVisibility(View.VISIBLE);
-            if (added == Friends.Added.DONE || added == Friends.Added.QUEUED) {
-                binding.friendName.setText(null);
-                binding.code.setText(null);
-            }
-            updateAdd();
-        });
+        b.found.removeAllViews();
+        if (code.isEmpty()) {
+            Friends.search(name, people -> done(people == null ? R.string.friends_find_offline
+                    : binding != null && showFound(people) ? 0 : R.string.friends_find_nobody, false));
+        } else {
+            Friends.add(name, code, added -> done(said(added),
+                    added == Friends.Added.DONE || added == Friends.Added.QUEUED));
+        }
         return true;
+    }
+
+    /** The add or the search answered: what to say of it (0 nothing), the fields emptied when it is done with them. */
+    private void done(int said, boolean clear) {
+        busy = false;
+        if (binding == null) {
+            return;
+        }
+        if (said != 0) {
+            binding.result.setText(said);
+        }
+        binding.result.setVisibility(said != 0 ? View.VISIBLE : View.GONE);
+        if (clear) {
+            binding.friendName.setText(null);
+            binding.code.setText(null);
+        }
+        updateAdd();
     }
 
     private static int said(@NonNull Friends.Added added) {
@@ -131,42 +218,19 @@ public final class AddFragment extends FriendsScreen {
         }
     }
 
-    private boolean find() {
-        FriendsAddBinding b = binding;
-        String prefix = b == null ? "" : text(b.findName.getText());
-        if (b == null || prefix.isEmpty() || !b.find.isEnabled()) {
-            return false;
-        }
-        b.find.setEnabled(false);
-        b.findResult.setVisibility(View.GONE);
-        b.found.removeAllViews();
-        Friends.search(prefix, people -> {
-            if (binding == null) {
-                return;
-            }
-            binding.find.setEnabled(true);
-            if (people == null || people.isEmpty()) {
-                binding.findResult.setText(people == null ? R.string.friends_find_offline
-                        : R.string.friends_find_nobody);
-                binding.findResult.setVisibility(View.VISIBLE);
-            } else {
-                showFound(people);
-            }
-        });
-        return true;
-    }
-
-    /** The people found, but me: a request for those with none yet, an answer for those who asked. */
-    private void showFound(@NonNull List<Friends.Person> people) {
+    /**
+     * The people found, but me, each with the tag that tells people of one name apart: a request for those with none
+     * yet, an answer for those who asked. False when there is nobody to show.
+     */
+    private boolean showFound(@NonNull List<Friends.Person> people) {
         Friends.Profile me = Friends.me();
-        int margin = getResources().getDimensionPixelSize(R.dimen.recycler_item_margin);
         long now = System.currentTimeMillis();
         for (Friends.Person p : people) {
             if (p.tag.equals(me.tag) && p.name.equals(me.nick)) {
                 continue;
             }
-            FriendsItemBinding row = FriendsItemBinding.inflate(getLayoutInflater(), binding.found, false);
-            FriendsAdapter.bind(row, p, now);
+            FriendsItemBinding row = row(binding.found);
+            FriendsAdapter.bind(row, p, now, true);
             row.row.setClickable(false);
             row.row.setLongClickable(false);
             row.row.setFocusable(false);
@@ -190,14 +254,50 @@ public final class AddFragment extends FriendsScreen {
                     binding.found.removeView(row.getRoot());
                 });
             }
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getRoot().getLayoutParams();
-            params.setMargins(margin, margin, margin, 0);
-            binding.found.addView(row.getRoot(), params);
         }
-        if (binding.found.getChildCount() == 0) {
-            binding.findResult.setText(R.string.friends_find_nobody);
-            binding.findResult.setVisibility(View.VISIBLE);
+        return binding.found.getChildCount() > 0;
+    }
+
+    /**
+     * A participant who is no friend yet: where they are ({@code line}; of one who shows it to all, what they listen
+     * to, and a tap opens the book), and a request to send, or the answer to theirs. What the tap does comes back with
+     * the network's next change.
+     */
+    private void showMember(@NonNull Friends.Person p, @Nullable Friends.Around a, @NonNull String line, long now,
+            boolean tagged) {
+        FriendsItemBinding row = row(binding.members);
+        Friends.Book book = a == null ? null : book(requireContext(), a);
+        FriendsAdapter.bind(row, p, now, tagged);
+        row.state.setText(line);
+        row.row.setLongClickable(false);
+        row.row.setClickable(book != null);
+        row.row.setFocusable(book != null);
+        if (book != null) {
+            row.row.setOnClickListener(v -> FriendsSection.openBook(this, FriendsSection.pojo(book)));
         }
+        if (p.relation == Friends.Relation.NONE) {
+            FriendsAdapter.action(row.first, R.drawable.ic_account_plus, R.string.friends_request);
+            row.first.setVisibility(View.VISIBLE);
+            row.first.setOnClickListener(v -> {
+                Friends.request(p.id);
+                row.first.setVisibility(View.GONE);
+                Toast.makeText(requireContext(), R.string.friends_request_sent, Toast.LENGTH_SHORT).show();
+            });
+        } else if (p.relation == Friends.Relation.INCOMING) {
+            row.first.setOnClickListener(v -> Friends.accept(p.id));
+            row.second.setOnClickListener(v -> Friends.decline(p.id));
+        }
+    }
+
+    /** A new row of friends_item at the end of {@code rows}, spaced as the lists' rows are. */
+    @NonNull
+    private FriendsItemBinding row(@NonNull LinearLayout rows) {
+        FriendsItemBinding row = FriendsItemBinding.inflate(getLayoutInflater(), rows, false);
+        int margin = getResources().getDimensionPixelSize(R.dimen.recycler_item_margin);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getRoot().getLayoutParams();
+        params.setMargins(margin, margin, margin, 0);
+        rows.addView(row.getRoot(), params);
+        return row;
     }
 
     /** The row of someone just asked or answered: what it is now, its buttons gone. */

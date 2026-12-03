@@ -74,7 +74,7 @@ final class Engine {
 
     private static final String TAG = "Friends";
     private static final long POLL_MS = 30_000, INFO_MS = 15 * 60_000, DAY_MS = 24 * 3600_000L, PROBE_MS = 20_000,
-            CHECK_MS = 40_000;
+            CHECK_MS = 40_000, PROGRESS_MS = 60_000;
     /** «Проверить связь» runs at most once a minute. */
     static final long CHECK_EVERY_MS = 60_000;
     /** The module's own settings beside the protocol's; SHARES: bit {@code 1 << list} for each list shown. */
@@ -131,6 +131,8 @@ final class Engine {
     private String book;
     private boolean here;
     private final Beat beat = new Beat();
+    /** When the playing book's percent was last looked at (elapsedRealtime, 0 never). */
+    private long progressAt;
     private long infoAt;
     /** My library as last collected, what it hashed to when it last went to the logic, whether a book played then;
      *  the friends' lists as last read. */
@@ -276,7 +278,7 @@ final class Engine {
         return new File(app.getNoBackupFilesDir(), OFF);
     }
 
-    void join(String nick) {
+    void join(String nick, boolean open) {
         if (sync != null || nick.trim().isEmpty()) {
             return;
         }
@@ -286,6 +288,7 @@ final class Engine {
             me.commit(); // the number first: an identity older than it would read as restored
             keys = Me.create(db, nick);
             put(ENABLED, 1);
+            put(OPEN, open ? 1 : 0); // as the first screen's switch was left
             off().delete();
             start(me);
         } catch (IOException | RuntimeException e) {
@@ -361,8 +364,7 @@ final class Engine {
             }
             long now = SystemClock.elapsedRealtime();
             if (beat.due(now, present())) {
-                publish();
-                beat.published(what(), now, rhythm().beat(playing));
+                beat.published(what(), publish(), now, rhythm().beat(playing));
             }
             try {
                 collect();
@@ -729,7 +731,12 @@ final class Engine {
         this.playing = playing;
         this.book = book;
         this.here = here;
-        beat.saw(what(), SystemClock.elapsedRealtime());
+        long now = SystemClock.elapsedRealtime();
+        beat.saw(what(), now);
+        if (playing && Rhythm.due(now, progressAt, PROGRESS_MS)) { // the player's checkpoints: a look a minute
+            progressAt = now;
+            beat.at(percent(), now, rhythm().progress(thrifty()));
+        }
         plan();
     }
 
@@ -740,23 +747,31 @@ final class Engine {
     /**
      * The status of the player as last handed over: the book by its card's ref (its card goes after the round), the
      * share listened from {@link ListeningProgress}; no book, and state 0, when nothing is loaded or the user does
-     * not show it; "left" when no screen is in front and nothing plays.
+     * not show it; "left" when no screen is in front and nothing plays. Returns the percent it told ({@link #percent}).
      */
-    private void publish() {
+    private int publish() {
         boolean left = !here && !playing;
+        int percent = percent();
         if (!Books.web(book) || num(LISTENING, 1) == 0) { // a local file is no book a friend can open
             status(Status.IDLE, left, new byte[6], 0, null);
-            return;
+            return percent;
         }
         String key = Books.key(book);
-        int percent;
-        try {
-            percent = ListeningProgress.of(new AudioListDBModel(app), new AudioDBModel(app), book);
-        } catch (RuntimeException e) {
-            percent = -1;
-        }
         status(playing ? Status.PLAYING : percent >= 100 ? Status.FINISHED : Status.PAUSED, left,
                 Card.ref(Card.BOOK, key), Books.pos(percent), Books.card(key, MediaPlayerService.currentBook()));
+        return percent;
+    }
+
+    /** How far the player's book is listened, as a status tells it: 0…100; -1 unknown, or no book to tell of. */
+    private int percent() {
+        if (!Books.web(book) || num(LISTENING, 1) == 0) {
+            return -1;
+        }
+        try {
+            return ListeningProgress.of(new AudioListDBModel(app), new AudioDBModel(app), book);
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     /** Hands the logic the status to publish, as of now, at the player's speed; {@code card}: its book's, if known. */
@@ -1100,11 +1115,24 @@ final class Engine {
             }
         }
         List<Friends.Around> around = Feed.around(publics, names, relations, Books.hex(keys.pk), mine, wall);
+        // the participants who are no friends: of them only the name and the minute of their last status are known
+        List<Friends.Person> members = new ArrayList<>();
+        for (Db.Member m : db.members(Friends.MEMBERS + friends.size() + 2)) { // room for the friends, me, the project
+            Peer p = db.peer(m.id.pk);
+            long at = m.ver == 0 ? 0 : TrObject.EPOCH + m.ver * 60;
+            if (members.size() < Friends.MEMBERS && !Arrays.equals(m.id.pk, keys.pk)
+                    && !Arrays.equals(m.id.pk, Project.key()) && (p == null || p.relation() != Peer.FRIEND)) {
+                members.add(new Friends.Person(Books.hex(m.id.pk), p != null && !p.alias.isEmpty() ? p.alias : m.id.nick,
+                        Feed.tag(m.id.pk), Friends.Relation.values()[relation(p == null ? Peer.NONE : p.relation())],
+                        at != 0 && now - at < Feed.ONLINE_S, at * 1000, Friends.Listening.NONE, null, -1,
+                        p != null && p.code != 0));
+            }
+        }
         return new Friends.State(me, people, new Friends.Net(num(SYNCED, 0),
                 route == null ? null : new String(route, StandardCharsets.UTF_8), num(MEMBERS, -1), num(ONLINE, -1),
                 sync.unpublished(), num(REACHED, 0) != 0, num(TRIED, 0), reach, checking, num(CHECKED, 0),
                 !unchecked.isEmpty(), around.size()), shelves, feed, Feed.fresh(feed, feedMet, num(SEEN_FEED, 0), wall),
-                around);
+                around, members);
     }
 
     /**
@@ -1147,7 +1175,7 @@ final class Engine {
         Friends.Listening listening = !heard ? Friends.Listening.NONE : Friends.Listening.values()[p.state];
         return new Friends.Person(Books.hex(p.pk), p.alias.isEmpty() ? id.nick : p.alias, Feed.tag(p.pk),
                 Friends.Relation.values()[relation(p.relation())], heard && !p.left && now - p.at < Feed.ONLINE_S,
-                heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1);
+                heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1, p.code != 0);
     }
 
     /** Peer's relation as {@link Friends.Relation}'s ordinal. */

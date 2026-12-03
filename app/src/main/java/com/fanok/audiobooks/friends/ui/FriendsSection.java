@@ -69,7 +69,16 @@ public final class FriendsSection {
     private static final int[] AVATARS = {0xFF5E6D83, 0xFF8A6B60, 0xFF547874, 0xFF7E6783, 0xFF6A7C5A, 0xFF86626B,
             0xFF6E6A8A, 0xFF86785B};
 
+    /** The screens showing the open listeners now (main thread): two meet while one sub-section replaces another. */
+    private static int around;
+
     private FriendsSection() {
+    }
+
+    /** A screen that shows the open listeners is started or stopped: while any is, the open network is read. */
+    static void around(boolean shown) {
+        around += shown ? 1 : -1;
+        Friends.setAroundVisible(around > 0);
     }
 
     /**

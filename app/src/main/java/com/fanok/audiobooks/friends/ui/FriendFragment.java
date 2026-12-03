@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.fanok.audiobooks.R;
+import com.fanok.audiobooks.activity.MainActivity;
 import com.fanok.audiobooks.adapter.BookMarks;
 import com.fanok.audiobooks.adapter.BooksListAddapter;
 import com.fanok.audiobooks.databinding.FragmentFavoriteBinding;
@@ -169,6 +170,25 @@ public final class FriendFragment extends FriendsScreen {
                 ? waiting.get(position) : null);
         b.placeholder.placeholderText.setText(R.string.friends_list_empty);
         return b.getRoot();
+    }
+
+    /** Pushed over the section: the toolbar's icon is a back arrow while this screen is the one shown. */
+    @Override
+    public void onStart() {
+        super.onStart();
+        upArrow(true);
+    }
+
+    @Override
+    public void onStop() {
+        upArrow(false);
+        super.onStop();
+    }
+
+    private void upArrow(boolean up) {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).setUpArrow(up);
+        }
     }
 
     @Override

@@ -87,13 +87,13 @@ public final class AroundFragment extends FriendsScreen {
 
     @Override
     public void onStart() {
-        Friends.setAroundVisible(true);
+        FriendsSection.around(true);
         super.onStart();
     }
 
     @Override
     public void onStop() {
-        Friends.setAroundVisible(false);
+        FriendsSection.around(false);
         super.onStop();
     }
 

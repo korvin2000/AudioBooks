@@ -15,11 +15,14 @@ import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.databinding.FriendsItemBinding;
 import com.fanok.audiobooks.friends.Friends;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * The rows of Друзья: requests to answer with the icons «Принять» / «Отклонить», friends, my requests. Ids are stable, so a
- * redraw (every change, every minute) keeps a TV remote's focus on its row.
+ * The rows of Друзья: requests to answer with the icons «Принять» / «Отклонить», friends, my requests. A row is a name;
+ * the tag ("#K3F9") shows only where two rows bear the same one. Ids are stable, so a redraw (every change, every
+ * minute) keeps a TV remote's focus on its row.
  */
 final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
 
@@ -30,6 +33,8 @@ final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
     }
 
     private final List<Friends.Person> mPeople = new ArrayList<>();
+    /** The names more than one row bears. */
+    private final Set<String> mShared = new HashSet<>();
     private final Listener mListener;
     private long mNow;
 
@@ -42,6 +47,13 @@ final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
     void setItems(@NonNull List<Friends.Person> people, long now) {
         mPeople.clear();
         mPeople.addAll(people);
+        mShared.clear();
+        Set<String> names = new HashSet<>();
+        for (Friends.Person p : people) {
+            if (!names.add(p.name)) {
+                mShared.add(p.name);
+            }
+        }
         mNow = now;
         notifyDataSetChanged();
     }
@@ -64,15 +76,20 @@ final class FriendsAdapter extends RecyclerView.Adapter<FriendsAdapter.Holder> {
 
     @Override
     public void onBindViewHolder(@NonNull Holder holder, int position) {
-        bind(holder.binding, mPeople.get(position), mNow);
+        Friends.Person p = mPeople.get(position);
+        bind(holder.binding, p, mNow, mShared.contains(p.name));
     }
 
-    /** A person's row: also a search result's, whose buttons its owner sets. */
-    static void bind(@NonNull FriendsItemBinding row, @NonNull Friends.Person p, long now) {
+    /**
+     * A person's row: also a search result's, whose buttons its owner sets; {@code tagged}: with the tag after the
+     * name, which tells people of one name apart.
+     */
+    static void bind(@NonNull FriendsItemBinding row, @NonNull Friends.Person p, long now, boolean tagged) {
         Context context = row.getRoot().getContext();
         FriendsSection.avatar(row.avatar, p.id, p.name);
         row.name.setText(p.name);
         row.tag.setText(context.getString(R.string.friends_tag, p.tag));
+        row.tag.setVisibility(tagged ? View.VISIBLE : View.GONE);
         row.state.setText(FriendsTexts.state(context, p, FriendsSection.book(context, p), now));
         boolean incoming = p.relation == Friends.Relation.INCOMING;
         row.first.setVisibility(incoming ? View.VISIBLE : View.GONE);

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One's own name and add code, at the top of Добавить друга and Мой профиль (friends.ui): «Скопировать» puts
-     «Имя КОД» on the clipboard; the profile also changes the name and the code. -->
+<!-- One's own name and add code, at the top of Мой профиль (friends.ui.ProfileFragment): «Скопировать» puts «Имя КОД»
+     on the clipboard; the name and the code are changed here. The tag is the code's first half, so it is not said
+     twice. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -26,42 +27,17 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- a name may be 24 Cyrillic letters or 48 Latin ones: beside the tag and the icon it takes a second line,
-             and the tag stays whole (the pair wraps its content, the name alone has a weight) -->
-        <FrameLayout
+        <!-- a name may be 24 Cyrillic letters or 48 Latin ones: beside the icon it takes a second line -->
+        <TextView
+            android:id="@+id/meName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                tools:ignore="UselessParent">
-
-                <TextView
-                    android:id="@+id/meName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textColor="?attr/colorPrimaryText"
-                    android:textSize="20sp"
-                    tools:ignore="InefficientWeight"
-                    tools:text="Алиса" />
-
-                <TextView
-                    android:id="@+id/meTag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:maxLines="1"
-                    android:textColor="?attr/subTextColor"
-                    android:textSize="20sp"
-                    tools:text="#K3F9" />
-            </LinearLayout>
-        </FrameLayout>
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="?attr/colorPrimaryText"
+            android:textSize="20sp"
+            tools:text="Алиса" />
 
         <!-- an icon, so the name keeps the line: «Изменить имя» is its description, and the dialog's title -->
         <ImageButton

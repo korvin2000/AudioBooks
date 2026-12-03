@@ -257,8 +257,9 @@ final class FriendsTexts {
     }
 
     /**
-     * The row's second line: "слушает: Дюна — 37 %", "в сети", "был(а) 2 ч назад", "заявка отправлена"…; {@code book} is
-     * the card shown (null when there is none, or parental control keeps it back).
+     * The row's second line: "слушает: Дюна — 37 %", "в сети", "был(а) 2 ч назад", "заявка отправлена, ждём ответа" (a
+     * request with their code waits for their app only, and says so)…; {@code book} is the card shown (null when
+     * there is none, or parental control keeps it back).
      */
     @NonNull
     static String state(@NonNull Context context, @NonNull Friends.Person p, @Nullable Friends.Book book, long now) {
@@ -266,7 +267,7 @@ final class FriendsTexts {
             return context.getString(R.string.friends_incoming);
         }
         if (p.relation == Friends.Relation.OUTGOING) {
-            return context.getString(R.string.friends_outgoing);
+            return context.getString(p.coded ? R.string.friends_outgoing_code : R.string.friends_outgoing);
         }
         switch (line(p.listening, p.online, p.lastSeen, book != null, now)) {
             case PLAYING:
@@ -280,6 +281,20 @@ final class FriendsTexts {
             default:
                 return presence(context, p, now);
         }
+    }
+
+    /**
+     * A listener of «Сейчас в сети» as a person's row tells them: "слушает: Дюна — 37 %", "на паузе: …", "дослушал(а):
+     * …", without the card here "слушает книгу"; after "заявка отправлена, ждём ответа" for one I have asked.
+     */
+    @NonNull
+    static String listener(@NonNull Context context, @NonNull Friends.Around a, @Nullable Friends.Book book) {
+        String doing = book == null ? context.getString(R.string.friends_playing_unknown)
+                : a.state == Friends.Listening.FINISHED ? context.getString(R.string.friends_finished, book.title)
+                : context.getString(a.state == Friends.Listening.PAUSED ? R.string.friends_paused
+                        : R.string.friends_playing, titled(context, book, a.pct));
+        return a.relation == Friends.Relation.OUTGOING ? join(context.getString(R.string.friends_outgoing), doing)
+                : doing;
     }
 
     /** "в сети", "был(а) вчера", "ещё не был(а) в сети", "давно не был(а)". */

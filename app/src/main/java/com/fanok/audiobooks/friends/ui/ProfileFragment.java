@@ -19,7 +19,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Сеть друзей → Мой профиль: the name (changed in a dialog), the tag and the add code («Скопировать», «Сменить код»),
+ * Сеть друзей → Мой профиль: the name (changed in a dialog) and the add code («Скопировать», «Сменить код»),
  * whether the network is on, what friends see (what I listen to, my four lists), and the state of the connection with
  * «Проверить связь».
  */
@@ -97,7 +97,6 @@ public final class ProfileFragment extends FriendsScreen {
         Friends.Profile me = Friends.me();
         Friends.Net net = Friends.net();
         b.me.meName.setText(me.nick);
-        b.me.meTag.setText(me.tag.isEmpty() ? "" : getString(R.string.friends_tag, me.tag));
         b.me.meCode.setText(me.code);
         b.me.meCopy.setEnabled(!me.code.isEmpty());
         b.me.meShare.setEnabled(!me.invite.isEmpty());
