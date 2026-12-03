@@ -256,13 +256,17 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
     }
 
     /**
-     * The participants held here, the most recently heard first (those never heard last), {@code limit} at most. A
-     * status of someone who is no friend does not open, but its version is its minute all the same.
+     * The participants the store is known to hold, the most recently heard first (those never heard last),
+     * {@code limit} at most. A status of someone who is no friend does not open, but its version is its minute all
+     * the same. One the store has lost (removed there, or a store begun anew) stays in this phone's catalogue but
+     * is no participant any more: a full re-read marks again only what the store still gives.
      */
     List<Member> members(int limit) {
         List<Member> out = new ArrayList<>();
         try (Cursor c = w().rawQuery("SELECT i.body, (SELECT MAX(o.ver) FROM obj o WHERE o.pk = i.pk AND o.type IN ("
-                + Status.TYPE + ", " + Status.PUBLIC + ")) AS v FROM ident i ORDER BY v DESC LIMIT " + limit, null)) {
+                + Status.TYPE + ", " + Status.PUBLIC + ")) AS v FROM ident i WHERE EXISTS (SELECT 1 FROM obj k"
+                + " WHERE k.pk = i.pk AND k.type = " + Identity.TYPE + " AND k.known >= k.ver)"
+                + " ORDER BY v DESC LIMIT " + limit, null)) {
             while (c.moveToNext()) {
                 Identity id = identityOf(c.getBlob(0));
                 if (id != null) {

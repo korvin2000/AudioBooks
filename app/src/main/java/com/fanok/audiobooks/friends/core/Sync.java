@@ -109,8 +109,12 @@ public final class Sync {
     public static final String MASTER = "master", NICK = "nick", POW = "pow";
     /** Numbers: the version counter, the code number in use, and flags. */
     static final String VER = "ver", CODE = "code", PASSIVE = "passive", CATCHUP = "catchup", RENAMED = "renamed";
-    /** The store's id, its clock's offset (s), the last full re-read (Unix s), the status to publish and its event. */
-    static final String RELAY = "relay", OFFSET = "offset", REREAD = "reread", STATUS = "status", EVENT = "event";
+    /**
+     * The store's id, its clock's offset (s), the last full re-read (Unix s), the status to publish and its event.
+     * The re-read's key was "reread" up to 8.6.3: under a new one every install reads the store once more right
+     * after the update, so participants removed from the store leave its lists at once, not within a week.
+     */
+    static final String RELAY = "relay", OFFSET = "offset", REREAD = "reread2", STATUS = "status", EVENT = "event";
     /** The highest version of mine the store took; a full re-read due at the next unmetered round (an orphan lost),
      *  and when the last one ran (Unix s): at most one a day. */
     static final String ACKED = "acked", FULL = "full", FULL_AT = "full_at";
