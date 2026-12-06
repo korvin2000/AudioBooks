@@ -22,6 +22,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -63,7 +64,6 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -194,23 +194,33 @@ public final class FriendsSection {
 
     /** The chat with {@code id} over the screen {@code from}; Back returns to it. */
     static void showChat(@NonNull Fragment from, @NonNull String id) {
-        if (from.getActivity() instanceof MainActivity) {
-            openChat((MainActivity) from.getActivity(), id);
+        MainActivity activity = main(from);
+        if (activity != null) {
+            openChat(activity, id);
         }
     }
 
     /** «Добавить друга» over the screen {@code from}; Back returns to it. */
     static void showAdd(@NonNull Fragment from) {
-        if (from.getActivity() instanceof MainActivity) {
-            ((MainActivity) from.getActivity()).showFragment(new AddFragment(), ADD);
+        MainActivity activity = main(from);
+        if (activity != null) {
+            activity.showFragment(new AddFragment(), ADD);
         }
     }
 
     /** The connection's details («Подробнее» of the profile) over the screen {@code from}. */
     static void showNet(@NonNull Fragment from) {
-        if (from.getActivity() instanceof MainActivity) {
-            ((MainActivity) from.getActivity()).showFragment(new NetFragment(), NET);
+        MainActivity activity = main(from);
+        if (activity != null) {
+            activity.showFragment(new NetFragment(), NET);
         }
+    }
+
+    /** The app's main screen {@code fragment} is on; null for none (detached, another activity). */
+    @Nullable
+    private static MainActivity main(@NonNull Fragment fragment) {
+        Activity activity = fragment.getActivity();
+        return activity instanceof MainActivity ? (MainActivity) activity : null;
     }
 
     /** Whether {@code screen} belongs to the friends section (a sub-section, a friend's screen, the first entry). */
@@ -310,8 +320,7 @@ public final class FriendsSection {
 
     /** {@code section} in place of the screen on top, under the same tag; {@code remember}: the drawer opens it next. */
     static void show(@Nullable Fragment from, int section, boolean remember) {
-        MainActivity activity = from != null && from.getActivity() instanceof MainActivity
-                ? (MainActivity) from.getActivity() : null;
+        MainActivity activity = from == null ? null : main(from);
         if (activity == null) {
             return;
         }
@@ -333,7 +342,7 @@ public final class FriendsSection {
      * messages, Лента what is new in it ({@link #counters}).
      */
     static void install(@NonNull Fragment owner, int section) {
-        MainActivity activity = owner.getActivity() instanceof MainActivity ? (MainActivity) owner.getActivity() : null;
+        MainActivity activity = main(owner);
         AppBarLayout bar = activity == null ? null : activity.findViewById(R.id.app_bar);
         if (bar == null) {
             return;
@@ -427,7 +436,7 @@ public final class FriendsSection {
             String text = count.isEmpty() ? name : context.getString(R.string.friends_tab_counted, name, count);
             String spoken = count.isEmpty() ? name : ORDER[i] == FEED
                     ? context.getString(R.string.friends_tab_feed_news, name)
-                    : badge.description(context).replace(context.getString(R.string.menu_friends), name);
+                    : badge.description(context, name);
             if (tab != null && !text.contentEquals(String.valueOf(tab.getText()))) {
                 tab.setText(text);
             }
@@ -439,7 +448,7 @@ public final class FriendsSection {
 
     /** The drawer, or the side menu of a tablet or TV, marks the section as the one on screen. */
     static void highlight(@NonNull Fragment screen) {
-        MainActivity activity = screen.getActivity() instanceof MainActivity ? (MainActivity) screen.getActivity() : null;
+        MainActivity activity = main(screen);
         if (activity == null) {
             return;
         }
@@ -453,8 +462,9 @@ public final class FriendsSection {
 
     /** A friend's screen over the section; Back returns to it. */
     static void showFriend(@NonNull Fragment from, @NonNull String id) {
-        if (from.getActivity() instanceof MainActivity) {
-            ((MainActivity) from.getActivity()).showFragment(FriendFragment.newInstance(id), FRIEND + id);
+        MainActivity activity = main(from);
+        if (activity != null) {
+            activity.showFragment(FriendFragment.newInstance(id), FRIEND + id);
         }
     }
 
@@ -465,7 +475,7 @@ public final class FriendsSection {
      * nothing).
      */
     static void showFriendOfChat(@NonNull Fragment chat, @NonNull String id) {
-        MainActivity activity = chat.getActivity() instanceof MainActivity ? (MainActivity) chat.getActivity() : null;
+        MainActivity activity = main(chat);
         FragmentManager screens = activity == null ? null : activity.getSupportFragmentManager();
         if (screens == null || screens.isStateSaved()) {
             return;
@@ -550,8 +560,9 @@ public final class FriendsSection {
 
     /** Opens {@code book} as every list does (a site's collection as its listing; parental control asks its PIN). */
     static void openBook(@NonNull Fragment from, @NonNull BookPOJO book) {
-        if (from.getActivity() instanceof MainActivity) {
-            ((MainActivity) from.getActivity()).showBooksActivity(book);
+        MainActivity activity = main(from);
+        if (activity != null) {
+            activity.showBooksActivity(book);
         }
     }
 
@@ -564,12 +575,11 @@ public final class FriendsSection {
         return owner.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
             Intent data = result.getData();
             String url = data == null ? null : data.getStringExtra("url");
-            if (result.getResultCode() == Activity.RESULT_OK && url != null
-                    && owner.getActivity() instanceof MainActivity) {
+            MainActivity activity = main(owner);
+            if (result.getResultCode() == Activity.RESULT_OK && url != null && activity != null) {
                 String tag = data.getStringExtra("tag");
-                ((MainActivity) owner.getActivity()).showFragment(BooksFragment.newInstance(url,
-                        R.string.menu_audiobooks, data.getStringExtra("name"), Consts.MODEL_BOOKS),
-                        tag == null ? "searchebleBooks" : tag);
+                activity.showFragment(BooksFragment.newInstance(url, R.string.menu_audiobooks,
+                        data.getStringExtra("name"), Consts.MODEL_BOOKS), tag == null ? "searchebleBooks" : tag);
             }
         });
     }
@@ -664,7 +674,19 @@ public final class FriendsSection {
                 .setNegativeButton(R.string.cancel, null)
                 .show();
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        TextWatcher check = new TextWatcher() {
+        TextWatcher check = afterText(s -> {
+            boolean tooLong = FriendsTexts.nameTooLong(s.toString());
+            binding.nameLayout.setError(tooLong ? context.getString(R.string.friends_name_too_long) : null);
+            ok.setEnabled(!tooLong && (helper != 0 || FriendsTexts.nameFits(s.toString())));
+        });
+        binding.name.addTextChangedListener(check);
+        check.afterTextChanged(binding.name.getText());
+    }
+
+    /** A watcher of a field that only cares what it holds once changed. */
+    @NonNull
+    static TextWatcher afterText(@NonNull Consumer<Editable> changed) {
+        return new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
             }
@@ -675,13 +697,29 @@ public final class FriendsSection {
 
             @Override
             public void afterTextChanged(Editable s) {
-                boolean tooLong = FriendsTexts.nameTooLong(s.toString());
-                binding.nameLayout.setError(tooLong ? context.getString(R.string.friends_name_too_long) : null);
-                ok.setEnabled(!tooLong && (helper != 0 || FriendsTexts.nameFits(s.toString())));
+                changed.accept(s);
             }
         };
-        binding.name.addTextChangedListener(check);
-        check.afterTextChanged(binding.name.getText());
+    }
+
+    /** The switch {@code view} as the network says, without telling {@code listener} back. */
+    static void setQuietly(@NonNull CompoundButton view, boolean on,
+            @NonNull CompoundButton.OnCheckedChangeListener listener) {
+        view.setOnCheckedChangeListener(null);
+        view.setChecked(on);
+        view.setOnCheckedChangeListener(listener);
+    }
+
+    /**
+     * Sets {@code text} on {@code view} only when it differs: a live region reads a change aloud, not every redraw.
+     * Whether it was set.
+     */
+    static boolean setIfChanged(@NonNull TextView view, @NonNull CharSequence text) {
+        if (text.toString().contentEquals(view.getText())) {
+            return false;
+        }
+        view.setText(text);
+        return true;
     }
 
     /**
@@ -751,9 +789,7 @@ public final class FriendsSection {
         }
         Snackbar bar = snack(activity, said);
         if (bar == null) { // no screen to offer «Отменить» on: done at once
-            if (pending.commit(action, System.currentTimeMillis(), HIDDEN_MS)) {
-                Friends.end(action.id, action.was);
-            }
+            commit(action);
             return;
         }
         redraw(activity);
@@ -763,12 +799,19 @@ public final class FriendsSection {
             public void onDismissed(Snackbar transientBottomBar, int event) {
                 if (event == DISMISS_EVENT_ACTION) {
                     pending.undo(action);
-                } else if (pending.commit(action, System.currentTimeMillis(), HIDDEN_MS)) {
-                    Friends.end(action.id, action.was);
+                } else {
+                    commit(action);
                 }
                 redraw(activity);
             }
         }).show();
+    }
+
+    /** {@code action}'s line went without «Отменить»: sent to the network, unless it is too late for it. */
+    private static void commit(@NonNull Pending.Action action) {
+        if (pending.commit(action, System.currentTimeMillis(), HIDDEN_MS)) {
+            Friends.end(action.id, action.was);
+        }
     }
 
     /** The section's screen on top of {@code activity} draws again: who is out of sight changed. */

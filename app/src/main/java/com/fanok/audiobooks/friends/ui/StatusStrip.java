@@ -37,7 +37,7 @@ final class StatusStrip {
                 break;
             case OTHER_DEVICE: // in a chat: my messages wait (the writer fence), ⏱ until here or quiet there
                 set(strip, chat ? R.string.friends_chat_held : R.string.friends_passive, R.string.friends_take_over);
-                strip.stripAction.setOnClickListener(v -> Friends.useHere());
+                strip.stripAction.setOnClickListener(v -> Friends.takeOver());
                 break;
             case OFFLINE:
             case RECEIVE_ONLY:
@@ -53,13 +53,7 @@ final class StatusStrip {
 
     /** The texts, set only when they change: a live region reads a change aloud, not every redraw. */
     private static void set(@NonNull FriendsStatusStripBinding strip, int text, int action) {
-        CharSequence said = strip.getRoot().getContext().getText(text);
-        if (!said.toString().contentEquals(strip.stripText.getText())) {
-            strip.stripText.setText(said);
-        }
-        CharSequence does = strip.getRoot().getContext().getText(action);
-        if (!does.toString().contentEquals(strip.stripAction.getText())) {
-            strip.stripAction.setText(does);
-        }
+        FriendsSection.setIfChanged(strip.stripText, strip.getRoot().getContext().getText(text));
+        FriendsSection.setIfChanged(strip.stripAction, strip.getRoot().getContext().getText(action));
     }
 }

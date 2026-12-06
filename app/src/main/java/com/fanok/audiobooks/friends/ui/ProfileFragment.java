@@ -88,7 +88,6 @@ public final class ProfileFragment extends FriendsScreen {
 
     @Override
     public void onDestroyView() {
-        FriendsSection.uninstall(this);
         Arrays.fill(shares, null);
         binding = null;
         super.onDestroyView();
@@ -100,32 +99,24 @@ public final class ProfileFragment extends FriendsScreen {
         if (b == null) {
             return;
         }
-        FriendsSection.counters(this);
         Friends.Profile me = Friends.me();
         b.me.meName.setText(me.nick);
         b.me.meCode.setText(me.code);
         b.me.meCopy.setEnabled(!me.code.isEmpty());
         b.me.meShare.setEnabled(!me.invite.isEmpty());
-        set(b.listening, me.listening);
+        FriendsSection.setQuietly(b.listening, me.listening, switched);
         b.listening.setEnabled(me.enabled);
-        set(b.openAll, me.open);
+        FriendsSection.setQuietly(b.openAll, me.open, switched);
         b.openAll.setEnabled(me.enabled && me.listening);
         for (int list = 0; list < shares.length; list++) {
-            set(shares[list], me.shared(list));
+            FriendsSection.setQuietly(shares[list], me.shared(list), switched);
             shares[list].setEnabled(me.enabled);
         }
         Alerts.Permission notify = getActivity() instanceof MainActivity
                 ? ((MainActivity) getActivity()).notificationState() : Alerts.Permission.GRANTED;
         b.notifyState.setText(NOTIFY[notify.ordinal()]);
         b.notifyState.setClickable(notify != Alerts.Permission.GRANTED);
-        set(b.notifyListening, Friends.notifyListening());
+        FriendsSection.setQuietly(b.notifyListening, Friends.notifyListening(), switched);
         b.net.setText(FriendsTexts.net(requireContext(), me, Friends.net()));
-    }
-
-    /** The switch as the network says, without telling it back. */
-    private void set(@NonNull CompoundButton view, boolean on) {
-        view.setOnCheckedChangeListener(null);
-        view.setChecked(on);
-        view.setOnCheckedChangeListener(switched);
     }
 }

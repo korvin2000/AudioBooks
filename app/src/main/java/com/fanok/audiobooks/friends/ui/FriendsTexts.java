@@ -111,7 +111,7 @@ final class FriendsTexts {
      * other time as it is in {@code zone}.
      */
     static long dayOf(long at, @NonNull TimeZone zone) {
-        return at % DAY_MS == 0 ? at / DAY_MS : Math.floorDiv(at + zone.getOffset(at), DAY_MS);
+        return at % DAY_MS == 0 ? at / DAY_MS : ChatRows.day(at, zone);
     }
 
     /**
@@ -122,7 +122,7 @@ final class FriendsTexts {
     @NonNull
     static String day(long at, long now, @NonNull TimeZone zone, @NonNull String[] words, @NonNull String[] months,
             boolean relative) {
-        return dayName(dayOf(at, zone), Math.floorDiv(now + zone.getOffset(now), DAY_MS), words, months, relative);
+        return dayName(dayOf(at, zone), ChatRows.day(now, zone), words, months, relative);
     }
 
     /**
@@ -536,7 +536,7 @@ final class FriendsTexts {
                     : join(context.getString(R.string.friends_status_offline), updated);
         }
         text = net.unpublished ? join(text, context.getString(R.string.friends_status_unsent)) : text;
-        return text.substring(0, 1).toUpperCase(RUSSIAN) + text.substring(1);
+        return sentence(text);
     }
 
     /**
@@ -629,8 +629,13 @@ final class FriendsTexts {
     @NonNull
     static String chatDay(long at, long now, @NonNull TimeZone zone, @NonNull String[] words,
             @NonNull String[] months) {
-        String day = dayName(ChatRows.day(at, zone), ChatRows.day(now, zone), words, months, true);
-        return day.isEmpty() ? day : day.substring(0, 1).toUpperCase(RUSSIAN) + day.substring(1);
+        return sentence(dayName(ChatRows.day(at, zone), ChatRows.day(now, zone), words, months, true));
+    }
+
+    /** {@code s} with a capital. */
+    @NonNull
+    private static String sentence(@NonNull String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(RUSSIAN) + s.substring(1);
     }
 
     /** "12:04" today, "11 мар., 12:04" before. */

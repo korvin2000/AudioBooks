@@ -2,7 +2,6 @@ package com.fanok.audiobooks.friends.ui;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -65,40 +64,16 @@ public final class AddFragment extends FriendsScreen {
         TooltipCompat.setTooltipText(b.meShare, getText(R.string.friends_share));
         b.code.addTextChangedListener(new CodeField(b.friendName));
         CodeField.splitInto(b.friendName, b.code);
-        TextWatcher typed = new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                updateAdd();
-            }
-        };
+        TextWatcher typed = FriendsSection.afterText(s -> updateAdd());
         b.friendName.addTextChangedListener(typed);
         b.code.addTextChangedListener(typed);
         b.greetingLayout.setLengthCounter(text -> text == null ? 0 : FriendsTexts.bytes(text.toString()));
-        b.greeting.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        b.greeting.addTextChangedListener(FriendsSection.afterText(s -> { // no further than the request carries
+            int fits = FriendsTexts.fit(s.toString(), FriendsTexts.GREETING_BYTES).length();
+            if (fits < s.length()) {
+                s.delete(fits, s.length());
             }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) { // no further than the request carries
-                int fits = FriendsTexts.fit(s.toString(), FriendsTexts.GREETING_BYTES).length();
-                if (fits < s.length()) {
-                    s.delete(fits, s.length());
-                }
-            }
-        });
+        }));
         b.greeting.setOnEditorActionListener((v, action, event) -> action == EditorInfo.IME_ACTION_DONE && submit());
         b.add.setOnClickListener(v -> submit());
         updateAdd();

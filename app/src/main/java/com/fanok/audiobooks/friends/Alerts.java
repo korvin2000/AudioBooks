@@ -117,8 +117,7 @@ public final class Alerts {
      */
     @NonNull
     public static Permission permission(@NonNull Activity activity, boolean systemAsked) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ContextCompat.checkSelfPermission(activity,
-                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (!granted(activity)) {
             return !systemAsked || activity.shouldShowRequestPermissionRationale(
                     Manifest.permission.POST_NOTIFICATIONS) ? Permission.CAN_ASK : Permission.DENIED;
         }
@@ -190,10 +189,15 @@ public final class Alerts {
                 .setName(context.getString(name)).setDescription(context.getString(desc)).build());
     }
 
+    /** Whether the app may post notifications at all (Android 13 asks for it). */
+    private static boolean granted(@NonNull Context context) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context,
+                Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
     /** Whether something posted in {@code channel} reaches the user. */
     private static boolean allowed(@NonNull Context context, @NonNull String channel) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ContextCompat.checkSelfPermission(context,
-                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (!granted(context)) {
             return false;
         }
         NotificationManagerCompat nm = NotificationManagerCompat.from(context);

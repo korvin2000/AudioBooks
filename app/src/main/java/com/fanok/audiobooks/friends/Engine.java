@@ -1000,14 +1000,16 @@ final class Engine {
     /** Their messages up to row {@code upTo} (the newest shown) are read; one that came since stays unread. */
     void markRead(String id, long upTo) {
         if (db != null) {
-            db.read(Books.bytes(id), upTo);
+            boolean any = db.read(Books.bytes(id), upTo) > 0;
             List<Msg.Row> left = db.unreadRows(Books.bytes(id), 1);
             if (sync != null && Notices.redraw(upTo, left.isEmpty() ? 0 : left.get(left.size() - 1).id)) {
                 chatNotice(id, false); // newer ones came after what was read: drawn again, quietly
             } else {
                 Alerts.cancelChat(app, id);
             }
-            changed();
+            if (any) { // a scroll over what was read already changes nothing to show
+                changed();
+            }
         }
     }
 
@@ -1042,8 +1044,12 @@ final class Engine {
 
     void draft(String id, String text) {
         if (db != null && sync != null) {
-            db.draft(Books.bytes(id), text);
-            changed();
+            byte[] pk = Books.bytes(id);
+            String was = db.drafts().get(Books.hex(pk)); // in order with the drafts kept before: a chat left as it was
+            if (!text.equals(was == null ? "" : was)) {
+                db.draft(pk, text);
+                changed();
+            }
         }
     }
 
@@ -1434,7 +1440,7 @@ final class Engine {
         try {
             boolean first = db.value(NOTE_MSG) == null; // the first run of 8.7 (or a new member): only the marks
             long wall = System.currentTimeMillis();
-            long msgMark = num(NOTE_MSG, 0);
+            long msgMark = num(NOTE_MSG, 0), addMark = num(NOTE_ADD, 0);
             List<Notices.Seen> people = new ArrayList<>();
             Map<String, String> names = new HashMap<>();
             List<String> incoming = new ArrayList<>();
@@ -1454,13 +1460,17 @@ final class Engine {
             }
             Notices.Result r = notices.decide(first, people, db.notes(), first
                     ? Collections.<Notices.Incoming>emptyList() : db.incoming(msgMark, 500), msgMark,
-                    first ? db.lastRow() : 0, adds(), num(NOTE_ADD, 0), chatOn, requestsOn, notifyListening, wall);
+                    first ? db.lastRow() : 0, adds(), addMark, chatOn, requestsOn, notifyListening, wall);
             db.atomically(() -> {
                 for (Map.Entry<String, Notices.Mark> m : r.marks.entrySet()) {
                     db.note(Books.bytes(m.getKey()), m.getValue());
                 }
-                put(NOTE_MSG, r.msg);
-                put(NOTE_ADD, r.add);
+                if (first || r.msg != msgMark) { // written once they move: a round mostly leaves them
+                    put(NOTE_MSG, r.msg);
+                }
+                if (first || r.add != addMark) {
+                    put(NOTE_ADD, r.add);
+                }
             });
             Alerts.reconcile(app, incoming, db.unreadChats());
             if (requestsOn) {
@@ -1546,8 +1556,8 @@ final class Engine {
             int relation = p == null ? Peer.NONE : p.relation();
             if (Alerts.ACTION_ACCEPT.equals(action) && relation == Peer.INCOMING) {
                 act(s -> s.befriend(pk));
-            } else if (Alerts.ACTION_DECLINE.equals(action) && relation == Peer.INCOMING) {
-                act(s -> s.decline(pk));
+            } else if (Alerts.ACTION_DECLINE.equals(action)) {
+                end(id, Friends.Relation.INCOMING);
             } else if (Alerts.ACTION_READ.equals(action) && db != null) {
                 markRead(id, upTo);
             } else if (Alerts.ACTION_REPLY.equals(action) && relation == Peer.FRIEND && !text.isEmpty()

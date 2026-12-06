@@ -16,12 +16,14 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * The chats ({@link Msg}, friends-network.md 13): what I write is numbered at once and waits in my rows until a batch
- * seals it, my MSG to a friend always holding the oldest of mine they have not acknowledged (strictly in order: the
- * head never goes by age, as a cumulative acknowledgement would then cover what never came), and what a friend's MSG
- * to me brings is kept once, in the transaction of its answer. Whether a chat is to be sealed is one rule of what I
- * want said against what my object on hand says ({@link #due}). My own MSG from the store (another install of mine,
- * a backup restored) is merged message by message ({@link #adopt}). Part of {@link Sync}, on its thread.
+ * The chats ({@link Msg}, friends-network.md 13): what I write is numbered while the writer fence is open, else once it
+ * opens ({@link #number}; one that collides with another install's message is unnumbered again), and waits in my rows
+ * until a batch seals it, my MSG to a friend always holding the oldest of mine they have not acknowledged (strictly in
+ * order: the head never goes by age, as a cumulative acknowledgement would then cover what never came), and what a
+ * friend's MSG to me brings is kept once, in the transaction of its answer. Whether a chat is to be sealed is one
+ * rule of what I want said against what my object on hand says ({@link #due}). My own MSG from the store (another
+ * install of mine, a backup restored) is merged message by message ({@link #adopt}). Part of {@link Sync}, on its
+ * thread.
  */
 final class ChatSync {
 
@@ -294,10 +296,9 @@ final class ChatSync {
      * same message: it is the store's too (one I only queued becomes MIRRORED). A number I hold with another message:
      * two installs wrote at once and the store kept theirs, so mine goes again under a new number (queued, whatever
      * it said before) and theirs is kept beside it. A number I lack: theirs, kept MIRRORED (DELIVERED when the friend
-     * acknowledged it already). Then a MIRRORED message
-     * an earlier window of theirs held and this newer one leaves out (where it would still be) was acknowledged, or
-     * withdrawn there: DELIVERED, or RETIRED until an acknowledgement says which. What only this install wrote
-     * never goes so.
+     * acknowledged it already). Then a MIRRORED message an earlier window of theirs held and this newer one leaves out
+     * (where it would still be) was acknowledged, or withdrawn there: DELIVERED, or RETIRED until an acknowledgement
+     * says which. What only this install wrote never goes so.
      */
     private void merge(byte[] pk, long ver, Msg.Body b, boolean retire, boolean yield) {
         Msg.Counters c = counters(pk);
@@ -345,28 +346,16 @@ final class ChatSync {
         local.counters(pk, c);
     }
 
-    /** One step of reading a stored object. */
-    private interface Step {
-        void run() throws TrException;
-    }
-
-    /** Reads stored {@code o} by {@code s} unless quarantined; what it cannot understand makes it Sync.Poisoned. */
-    private void read(TrObject o, Step s) {
-        if (quarantined.test(o.raw)) {
-            return;
-        }
-        try {
-            s.run();
-        } catch (StorageException | Sync.Poisoned e) {
-            throw e;
-        } catch (TrException | RuntimeException e) {
-            throw new Sync.Poisoned(o.raw, e);
+    /** Reads stored {@code o} by {@code r} unless quarantined; what it cannot understand makes it Sync.Poisoned. */
+    private void read(TrObject o, Sync.Reading r) {
+        if (!quarantined.test(o.raw)) {
+            Sync.understood(o, r);
         }
     }
 
     /** My stored MSG to the owner of {@code id}, whose key has just come: adopted now. */
     void adoptStored(Identity id) {
-        TrObject o = local.object(TrObject.stream(keys.pk, Msg.TYPE, TrObject.shortId(id.pk)));
+        TrObject o = local.object(mine(id.pk));
         if (o != null && !o.expired(minute())) {
             read(o, () -> adopt(o));
         }
@@ -374,7 +363,7 @@ final class ChatSync {
 
     /** Their stored MSG to me, read again: they have just become a friend, or the app learned to read it. */
     void reread(byte[] pk) {
-        TrObject o = local.object(TrObject.stream(pk, Msg.TYPE, keys.shortId));
+        TrObject o = local.object(theirs(pk));
         if (o != null && !o.expired(minute())) {
             read(o, () -> receive(o, pk));
         }
@@ -413,7 +402,7 @@ final class ChatSync {
                 }
             }
             for (Peer p : local.peers()) {
-                String s = TrObject.stream(p.pk, Msg.TYPE, keys.shortId);
+                String s = theirs(p.pk);
                 TrObject o = p.relation() == Peer.FRIEND ? local.object(s) : null;
                 if (o != null && !seen(s, o)) {
                     reread(p.pk);
@@ -456,11 +445,26 @@ final class ChatSync {
     }
 
     private boolean seen(String stream, TrObject o) {
-        return Arrays.equals(local.value(SEEN + stream), Arrays.copyOf(Bytes.sha256(o.raw), 8));
+        return Arrays.equals(local.value(SEEN + stream), tag(o));
     }
 
     private void mark(String stream, TrObject o) {
-        local.value(SEEN + stream, Arrays.copyOf(Bytes.sha256(o.raw), 8));
+        local.value(SEEN + stream, tag(o));
+    }
+
+    /** What {@link #SEEN} keeps of {@code o}: the first 8 bytes of its SHA-256. */
+    private static byte[] tag(TrObject o) {
+        return Arrays.copyOf(Bytes.sha256(o.raw), 8);
+    }
+
+    /** My MSG stream to {@code pk}. */
+    private String mine(byte[] pk) {
+        return TrObject.stream(keys.pk, Msg.TYPE, TrObject.shortId(pk));
+    }
+
+    /** {@code pk}'s MSG stream to me. */
+    private String theirs(byte[] pk) {
+        return TrObject.stream(pk, Msg.TYPE, keys.shortId);
     }
 
     /** {@code pk}'s status says what their app reads: kept, never taken back (a message of theirs says it too). */
@@ -603,7 +607,7 @@ final class ChatSync {
         if (to == null) {
             return false;
         }
-        String stream = TrObject.stream(keys.pk, Msg.TYPE, TrObject.shortId(pk));
+        String stream = mine(pk);
         if (reseal.contains(stream)) {
             return true;
         }
@@ -624,7 +628,7 @@ final class ChatSync {
 
     /** Whether their object to me carries messages I have and have not acknowledged in what I said. */
     private boolean lags(byte[] pk, Identity from, long ackIn, long said, long minute) {
-        TrObject theirs = local.object(TrObject.stream(pk, Msg.TYPE, keys.shortId));
+        TrObject theirs = local.object(theirs(pk));
         Msg.Body b = theirs == null || theirs.expired(minute) ? null : open(theirs, pk, from, false);
         for (Msg.Item i : b == null ? Collections.<Msg.Item>emptyList() : b.items) {
             if (i.id > said && i.id <= ackIn) {
@@ -681,7 +685,7 @@ final class ChatSync {
         TreeMap<String, TrObject> ready = new TreeMap<>(); // a stable turn
         for (byte[] pk : local.chats()) {
             Identity to = local.identity(pk);
-            String s = TrObject.stream(keys.pk, Msg.TYPE, TrObject.shortId(pk));
+            String s = mine(pk);
             TrObject o = to == null || !friend(pk) ? null : local.object(s);
             if (o != null && !o.expired(minute) && o.raw.length <= DHT && open(o, keys.pk, to, true) != null) {
                 ready.put(s, o);

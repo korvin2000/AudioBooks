@@ -66,11 +66,16 @@ public final class FriendsBadge {
     /** What TalkBack says: «Сеть друзей: 2 заявки, 3 непрочитанных сообщения»; the name alone for nothing. */
     @NonNull
     public String description(@NonNull Context context) {
+        return description(context, context.getString(R.string.menu_friends));
+    }
+
+    /** The same, said of {@code name} (a tab's) in place of the section's. */
+    @NonNull
+    String description(@NonNull Context context, @NonNull String name) {
         android.content.res.Resources ru = RussianResources.of(context);
         String parts = describe(n -> ru.getQuantityString(R.plurals.friends_badge_requests, n, n),
                 n -> ru.getQuantityString(R.plurals.friends_badge_unread, n, n),
                 context.getString(R.string.friends_badge_news));
-        String name = context.getString(R.string.menu_friends);
         return parts.isEmpty() ? name : context.getString(R.string.friends_badge_desc, name, parts);
     }
 

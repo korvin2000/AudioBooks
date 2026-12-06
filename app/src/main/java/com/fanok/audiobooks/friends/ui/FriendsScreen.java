@@ -51,6 +51,7 @@ abstract class FriendsScreen extends Fragment {
     private void changed() {
         if (getView() != null) {
             render();
+            FriendsSection.counters(this); // the tabs' texts, when this screen has them
             FriendsSection.befriended(this);
         }
     }
@@ -74,6 +75,12 @@ abstract class FriendsScreen extends Fragment {
     public void onResume() {
         super.onResume();
         FriendsSection.highlight(this);
+    }
+
+    @Override
+    public void onDestroyView() {
+        FriendsSection.uninstall(this); // the tabs, when this screen still has them
+        super.onDestroyView();
     }
 
     @Override

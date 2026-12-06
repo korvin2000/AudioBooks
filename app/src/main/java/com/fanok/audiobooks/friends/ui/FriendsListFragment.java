@@ -71,7 +71,6 @@ public final class FriendsListFragment extends FriendsScreen {
         adapter = new FriendsAdapter(this::onRow);
         b.list.setAdapter(adapter);
         FriendsSection.columns(b.list);
-        b.passive.setVisibility(View.GONE); // В сети's offer; another device publishing is the strip's to tell
         return b.getRoot();
     }
 
@@ -97,7 +96,6 @@ public final class FriendsListFragment extends FriendsScreen {
             popup.dismiss();
             popup = null;
         }
-        FriendsSection.uninstall(this);
         adapter = null;
         binding = null;
         super.onDestroyView();
@@ -148,7 +146,6 @@ public final class FriendsListFragment extends FriendsScreen {
         }
         Context context = requireContext();
         long now = System.currentTimeMillis();
-        FriendsSection.counters(this);
         StatusStrip.bind(b.strip, false);
         b.status.setText(FriendsTexts.status(context, Friends.me(), Friends.net()));
         b.status.setVisibility(b.strip.getRoot().getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);

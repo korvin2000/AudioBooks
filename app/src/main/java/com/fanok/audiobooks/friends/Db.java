@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.database.sqlite.SQLiteStatement;
 import com.fanok.audiobooks.friends.core.Identity;
 import com.fanok.audiobooks.friends.core.Manifest;
 import com.fanok.audiobooks.friends.core.Msg;
@@ -75,16 +76,17 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
 
     /**
      * The chats' tables (8.7), made on every open if missing, the database's version left at 2: an 8.6 app the user
-     * goes back to opens it as ever and never sees them. {@code msg}: one row per message, n its number (given as it
-     * is written), state ⏱/✓/✓✓ (mirrored, withdrawn, retired) for mine, unread/read for theirs. {@code chat}: a
-     * chat's numbers
-     * (they outlive its rows), the draft, and the marks the notifications go by.
+     * goes back to opens it as ever and never sees them. {@code msg}: one row per message, n its number (null for one
+     * of mine not numbered yet: written behind the closed writer fence, or unnumbered again by a collision), state
+     * ⏱/✓/✓✓ (mirrored, withdrawn, retired) for mine, unread/read for theirs. {@code chat}: a chat's numbers (they
+     * outlive its rows), the draft, and the marks the notifications go by.
      */
     static final String[] CHATS = {
         "CREATE TABLE IF NOT EXISTS msg (id INTEGER PRIMARY KEY AUTOINCREMENT, pk BLOB NOT NULL, mine INTEGER NOT NULL,"
                 + " n INTEGER, kind INTEGER NOT NULL, body BLOB NOT NULL, at INTEGER NOT NULL, state INTEGER NOT NULL,"
                 + " ver INTEGER NOT NULL, UNIQUE (pk, mine, n))",
         "CREATE INDEX IF NOT EXISTS msg_pk ON msg (pk, id)",
+        "CREATE INDEX IF NOT EXISTS msg_state ON msg (mine, state)",
         "CREATE TABLE IF NOT EXISTS chat (pk BLOB PRIMARY KEY, ack_in INTEGER NOT NULL DEFAULT 0,"
                 + " ack_out INTEGER NOT NULL DEFAULT 0, last_n INTEGER NOT NULL DEFAULT 0,"
                 + " feat INTEGER NOT NULL DEFAULT 0, draft TEXT, note_req INTEGER NOT NULL DEFAULT 0,"
@@ -592,15 +594,7 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
 
     @Override
     public List<byte[]> unknownCards() {
-        return stored(() -> {
-            List<byte[]> out = new ArrayList<>();
-            try (Cursor c = w().rawQuery("SELECT data FROM card WHERE known = 0", null)) {
-                while (c.moveToNext()) {
-                    out.add(c.getBlob(0));
-                }
-            }
-            return out;
-        });
+        return stored(() -> blobs("SELECT data FROM card WHERE known = 0"));
     }
 
     @Override
@@ -692,24 +686,32 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
             v.put("ack_out", k.ackOut);
             v.put("last_n", k.lastN);
             v.put("feat", k.feat);
-            if (w().update("chat", v, "pk = x'" + hex(pk) + "'", null) == 0) { // the draft and marks stay
-                v.put("pk", pk);
-                w().insertOrThrow("chat", null, v); // a failure undoes the answer's transaction, never half of it
-            }
+            chatRow(pk, v); // the draft and marks stay; a failure undoes the answer's transaction, never half of it
         });
     }
 
     @Override
     public List<byte[]> chats() {
-        return stored(() -> {
-            List<byte[]> out = new ArrayList<>();
-            try (Cursor c = w().rawQuery("SELECT pk FROM chat", null)) {
-                while (c.moveToNext()) {
-                    out.add(c.getBlob(0));
-                }
+        return stored(() -> blobs("SELECT pk FROM chat"));
+    }
+
+    /** The chat row of {@code pk} gets {@code v}, made when there is none; its other columns stay. */
+    private void chatRow(byte[] pk, ContentValues v) {
+        if (w().update("chat", v, "pk = x'" + hex(pk) + "'", null) == 0) {
+            v.put("pk", pk);
+            w().insertOrThrow("chat", null, v);
+        }
+    }
+
+    /** Column 0 of the rows of {@code sql}, a blob each. */
+    private List<byte[]> blobs(String sql) {
+        List<byte[]> out = new ArrayList<>();
+        try (Cursor c = w().rawQuery(sql, null)) {
+            while (c.moveToNext()) {
+                out.add(c.getBlob(0));
             }
-            return out;
-        });
+        }
+        return out;
     }
 
     @Override
@@ -827,11 +829,13 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
 
     /**
      * Their messages to me in the chat with {@code pk} are read, up to row {@code upTo} (the newest shown): one that
-     * came after stays unread.
+     * came after stays unread. How many were unread.
      */
-    void read(byte[] pk, long upTo) {
-        w().execSQL("UPDATE msg SET state = " + Msg.READ + " WHERE pk = x'" + hex(pk) + "' AND mine = 0 AND state = "
-                + Msg.UNREAD + " AND id <= " + upTo);
+    int read(byte[] pk, long upTo) {
+        try (SQLiteStatement update = w().compileStatement("UPDATE msg SET state = " + Msg.READ + " WHERE pk = x'"
+                + hex(pk) + "' AND mine = 0 AND state = " + Msg.UNREAD + " AND id <= " + upTo)) {
+            return update.executeUpdateDelete();
+        }
     }
 
     /**
@@ -852,14 +856,7 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
 
     /** The friends I wrote to and who have not acknowledged it all: their chats are open. */
     List<byte[]> waiting() {
-        List<byte[]> out = new ArrayList<>();
-        try (Cursor c = w().rawQuery("SELECT DISTINCT pk FROM msg WHERE mine = 1 AND state < " + Msg.DELIVERED,
-                null)) {
-            while (c.moveToNext()) {
-                out.add(c.getBlob(0));
-            }
-        }
-        return out;
+        return blobs("SELECT DISTINCT pk FROM msg WHERE mine = 1 AND state < " + Msg.DELIVERED);
     }
 
     /** The drafts by key in hex (none for an empty one). */
@@ -877,10 +874,7 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
     void draft(byte[] pk, String draft) {
         ContentValues v = new ContentValues();
         v.put("draft", draft);
-        if (w().update("chat", v, "pk = x'" + hex(pk) + "'", null) == 0) {
-            v.put("pk", pk);
-            w().insertOrThrow("chat", null, v);
-        }
+        chatRow(pk, v);
     }
 
     // ---- the notifications' marks (Notices) ----
@@ -949,10 +943,7 @@ final class Db extends SQLiteOpenHelper implements Sync.Local {
             v.put("note_book", Books.bytes(m.book));
         }
         v.put("note_at", m.at);
-        if (w().update("chat", v, "pk = x'" + hex(pk) + "'", null) == 0) {
-            v.put("pk", pk);
-            w().insertOrThrow("chat", null, v);
-        }
+        chatRow(pk, v);
     }
 
     // ---- routes ----

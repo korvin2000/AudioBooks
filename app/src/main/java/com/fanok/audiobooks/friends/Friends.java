@@ -373,7 +373,7 @@ public final class Friends {
         public final boolean partial;
         public final String myReaction;
         public final String theirReaction;
-        /** Its number in the chat, given as it was written: what a reaction names. */
+        /** Its number in the chat (0 for one of mine not numbered yet): what a reaction names. */
         final long n;
 
         Message(long id, long last, long n, boolean mine, Kind kind, String text, long at, @Nullable String ref,
@@ -714,14 +714,10 @@ public final class Friends {
         run(e -> e.join(nick, open));
     }
 
-    /** Adds the person named {@code nick} whose add code is {@code code}. */
-    public static void add(@NonNull String nick, @NonNull String code, @NonNull Consumer<Added> callback) {
-        add(nick, code, "", callback);
-    }
-
     /**
-     * The same, my request carrying {@code greeting} («пара слов о себе», 64 bytes of UTF-8 at most, cut there). A
-     * QUEUED add is tried again by itself: how it ended comes in {@link #addOutcomes}.
+     * Adds the person named {@code nick} whose add code is {@code code}, my request carrying {@code greeting} («пара
+     * слов о себе», 64 bytes of UTF-8 at most, cut there). A QUEUED add is tried again by itself: how it ended comes
+     * in {@link #addOutcomes}.
      */
     public static void add(@NonNull String nick, @NonNull String code, @NonNull String greeting,
             @NonNull Consumer<Added> callback) {
@@ -841,13 +837,6 @@ public final class Friends {
         run(e -> e.deleteLocal(id, messageId));
     }
 
-    /** The draft of the chat with {@code id}; "" for none. */
-    @NonNull
-    public static String draft(@NonNull String id) {
-        Dialog d = state().dialogs.get(id);
-        return d == null ? "" : d.draft;
-    }
-
     /** Keeps the chat's draft: call it when the chat is left, not for every key. */
     public static void setDraft(@NonNull String id, @NonNull String text) {
         Engine e = engine;
@@ -910,19 +899,11 @@ public final class Friends {
         run(e -> e.act(s -> s.befriend(Books.bytes(id))));
     }
 
-    public static void decline(@NonNull String id) {
-        run(e -> e.act(s -> s.decline(Books.bytes(id))));
-    }
-
-    public static void remove(@NonNull String id) {
-        run(e -> e.act(s -> s.remove(Books.bytes(id))));
-    }
-
     /**
-     * {@link #decline} (for {@code expected} INCOMING) or {@link #remove} (OUTGOING: my request taken back; FRIEND),
-     * only while {@code id} still relates to me as {@code expected}: checked on the module's thread together with the
-     * change, so what was decided on an older snapshot does nothing once the relation is another (my request
-     * accepted meanwhile is not a friendship ended).
+     * Declines (for {@code expected} INCOMING) or removes (OUTGOING: my request taken back; FRIEND) {@code id}, only
+     * while {@code id} still relates to me as {@code expected}: checked on the module's thread together with the
+     * change, so what was decided on an older snapshot does nothing once the relation is another (my request accepted
+     * meanwhile is not a friendship ended).
      */
     public static void end(@NonNull String id, @NonNull Relation expected) {
         run(e -> e.end(id, expected));
@@ -955,15 +936,10 @@ public final class Friends {
         run(Engine::takeOver);
     }
 
-    /** {@link #takeOver}, by the name the chat's strip gives it. */
-    public static void useHere() {
-        takeOver();
-    }
-
     /**
      * Whether my messages wait (the chat fence, the owner's «Ждать подтверждения»): this install is passive (another
      * of mine publishes; {@link Profile#passive}), or another install of mine was there within the last 30 minutes
-     * (a restore, say). What is written here stays ⏱ until {@link #useHere}, or, when not passive, until that one has
+     * (a restore, say). What is written here stays ⏱ until {@link #takeOver}, or, when not passive, until that one has
      * been quiet for 30 minutes and this one has read its own messages anew. Receiving goes on. «Сообщения ждут: сеть
      * была активна на другом устройстве · Использовать здесь».
      */

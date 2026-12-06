@@ -42,17 +42,19 @@ public final class Text8 {
             if (Character.isSurrogate((char) c) && c < 0x10000) {
                 c = 0xFFFD; // a lone surrogate: no code point of its own
             }
-            int t = indexOf(c);
             if (c < 0x80) {
                 w.u8(c);
             } else if (c >= 0x410 && c <= 0x44F) {
                 w.u8(0x80 + c - 0x410);
             } else if (c == 0x401 || c == 0x451) {
                 w.u8(c == 0x401 ? 0xC0 : 0xC1);
-            } else if (t >= 0) {
-                w.u8(FIRST + t);
             } else {
-                w.u8(ESCAPE).put(Bytes.utf8(new String(Character.toChars(c))));
+                int t = indexOf(c); // the table holds none of the above
+                if (t >= 0) {
+                    w.u8(FIRST + t);
+                } else {
+                    w.u8(ESCAPE).put(Bytes.utf8(new String(Character.toChars(c))));
+                }
             }
         }
         return w.toByteArray();

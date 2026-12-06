@@ -107,7 +107,6 @@ public final class AroundFragment extends FriendsScreen {
         if (books != null) {
             books.close();
         }
-        FriendsSection.uninstall(this);
         books = null;
         rows = null;
         window = null;
@@ -123,7 +122,6 @@ public final class AroundFragment extends FriendsScreen {
         }
         Context context = requireContext();
         Friends.Profile me = Friends.me();
-        FriendsSection.counters(this);
         StatusStrip.bind(b.strip, false);
         b.status.setText(getString(R.string.friends_around_open, Friends.net().open));
         // the offer to show myself, or what has to be on first

@@ -57,7 +57,6 @@ public final class FeedFragment extends FriendsScreen {
         binding = b;
         FriendsSection.install(this, FriendsSection.FEED);
         b.status.setVisibility(View.GONE);
-        b.passive.setVisibility(View.GONE);
         BooksListAddapter bookRows = new BooksListAddapter();
         bookRows.showMarks(BookMarks.enabled(requireContext())); // a book of mine already is marked
         CreditsAdapter people = new CreditsAdapter((row, longClick) -> {
@@ -103,7 +102,6 @@ public final class FeedFragment extends FriendsScreen {
         books = null;
         rows = null;
         window = null;
-        FriendsSection.uninstall(this);
         binding = null;
         super.onDestroyView();
     }
@@ -117,7 +115,6 @@ public final class FeedFragment extends FriendsScreen {
         if (Friends.fresh() > 0) {
             Friends.seenFeed(); // what came while it shows is seen
         }
-        FriendsSection.counters(this);
         StatusStrip.bind(b.strip, false);
         Context context = requireContext();
         long now = System.currentTimeMillis();

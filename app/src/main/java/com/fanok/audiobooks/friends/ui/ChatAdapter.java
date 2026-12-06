@@ -222,16 +222,6 @@ final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return messages;
     }
 
-    /** The id of the oldest message here; 0 for none. */
-    long oldest() {
-        for (Row row : rows) {
-            if (row.message != null) {
-                return row.message.id;
-            }
-        }
-        return 0;
-    }
-
     /** The newest message of the friend's; null for none. */
     @Nullable
     Friends.Message newestTheirs() {

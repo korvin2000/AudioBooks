@@ -3,8 +3,6 @@ package com.fanok.audiobooks.friends.ui;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -99,7 +97,9 @@ public final class ChatFragment extends FriendsScreen {
             @Nullable Bundle savedInstanceState) {
         FriendsChatBinding b = FriendsChatBinding.inflate(inflater, container, false);
         binding = b;
-        pages = savedInstanceState == null ? Math.max(1, pages) : savedInstanceState.getInt(STATE_PAGES, 1);
+        if (savedInstanceState != null) {
+            pages = savedInstanceState.getInt(STATE_PAGES, 1);
+        }
         draftLoaded = savedInstanceState != null; // the field restores what was typed
         toEnd = true;
         readUpTo = 0;
@@ -166,20 +166,7 @@ public final class ChatFragment extends FriendsScreen {
             }
         });
         window = new CardWindow(b.list, rows::waiting);
-        b.input.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                composer();
-            }
-        });
+        b.input.addTextChangedListener(FriendsSection.afterText(s -> composer()));
         b.send.setOnClickListener(v -> send());
         b.attach.setOnClickListener(v -> pickBook());
         b.emptyAction.setOnClickListener(v -> pickBook());
@@ -262,9 +249,7 @@ public final class ChatFragment extends FriendsScreen {
         StatusStrip.bind(b.strip, true);
         Friends.Dialog dialog = Friends.dialog(p.id);
         String old = dialog.oldApp ? getString(R.string.friends_chat_old_app, p.name) : "";
-        if (!old.contentEquals(b.oldApp.getText())) {
-            b.oldApp.setText(old);
-        }
+        FriendsSection.setIfChanged(b.oldApp, old);
         b.oldApp.setVisibility(dialog.oldApp ? View.VISIBLE : View.GONE);
         if (!draftLoaded) {
             draftLoaded = true;
@@ -377,8 +362,7 @@ public final class ChatFragment extends FriendsScreen {
         if (parts > 1) {
             String shown = tooLong ? getString(R.string.friends_chat_too_long)
                     : getString(R.string.friends_chat_parts, parts, Friends.MAX_PARTS);
-            if (!shown.contentEquals(b.counter.getText())) { // a live region: said when it changes
-                b.counter.setText(shown);
+            if (FriendsSection.setIfChanged(b.counter, shown)) { // a live region: said when it changes
                 b.counter.setContentDescription(tooLong ? getString(R.string.friends_chat_too_long_desc)
                         : getString(R.string.friends_chat_parts_desc, parts, Friends.MAX_PARTS));
                 b.counter.setTextColor(FriendsSection.color(requireContext(), tooLong ? R.attr.deleteColor

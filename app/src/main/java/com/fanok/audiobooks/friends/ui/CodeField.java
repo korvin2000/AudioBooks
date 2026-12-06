@@ -60,24 +60,13 @@ final class CodeField implements TextWatcher {
 
     /** The name field: a name and code pasted there go to both fields. */
     static void splitInto(@NonNull EditText name, @NonNull EditText code) {
-        name.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        name.addTextChangedListener(FriendsSection.afterText(s -> {
+            String[] both = split(s);
+            if (both != null) {
+                s.replace(0, s.length(), both[0]);
+                code.setText(both[1]);
             }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                String[] both = split(s);
-                if (both != null) {
-                    s.replace(0, s.length(), both[0]);
-                    code.setText(both[1]);
-                }
-            }
-        });
+        }));
     }
 
     @Override

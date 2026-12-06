@@ -169,10 +169,8 @@ public final class Sync {
     static final String PUBLIC = "public", PUBLIC_LEFT = "public_left";
     /**
      * By "greet:" and a key in hex: the greeting my next LINK to them carries. By "refused:" and a stream of mine:
-     * the version the store refused for a day (it no longer counts as waiting; a newer one does). The friends'
-     * stored messages were read once by an app that reads them (0/1, up to the first 8.7 builds: replaced by
-     * {@link ChatSync#SEEN}). Armed (1): nothing of the chats goes out until my own stream has been read again
-     * (a takeover, a restore, a store that went back).
+     * the version the store refused for a day (it no longer counts as waiting; a newer one does). Armed (1): nothing
+     * of the chats goes out until my own stream has been read again (a takeover, a restore, a store that went back).
      */
     static final String GREET = "greet:", REFUSED = "refused:", MSG_GATE = "msg_gate";
     /**
@@ -237,15 +235,15 @@ public final class Sync {
      * repeats). A restored install keeps its new number there.
      */
     public Sync(Local local, Keys keys, byte[] install, LongSupplier clock, Runnable caughtUp) {
-        this.local = local; // its failures come typed (StorageException), told from an object's own
+        this.local = local;
         this.keys = keys;
         this.install = install.clone();
         this.clock = clock;
         this.caughtUp = caughtUp;
-        cards = new CardSync(this.local, clock);
-        shelves = new ShelfSync(this.local, keys, clock);
-        chats = new ChatSync(this.local, keys, clock, this::now, this::chatOpen, this::quarantined);
-        friends = new Friendships(this.local, keys, shelves, chats);
+        cards = new CardSync(local, clock);
+        shelves = new ShelfSync(local, keys, clock);
+        chats = new ChatSync(local, keys, clock, this::now, this::chatOpen, this::quarantined);
+        friends = new Friendships(local, keys, shelves, chats);
     }
 
     // ---- the quarantine ----
@@ -301,15 +299,28 @@ public final class Sync {
     private static final Runnable NOTHING = () -> {
     };
 
+    /** {@link #applying(Runnable, Runnable)} with no memory of its own to put back. */
+    private void applying(Runnable body) {
+        applying(body, NOTHING);
+    }
+
     private Set<String> quarantine() {
         if (quarantine == null) {
             quarantine = new LinkedHashSet<>();
-            byte[] q = value(QUARANTINE);
-            for (int i = 0; i + 32 <= q.length; i += 32) {
-                quarantine.add(Bytes.hex(Arrays.copyOfRange(q, i, i + 32)));
+            for (byte[] h : hashes(value(QUARANTINE))) {
+                quarantine.add(Bytes.hex(h));
             }
         }
         return quarantine;
+    }
+
+    /** The SHA-256 hashes {@code b} holds one after another (a shorter tail is none). */
+    private static List<byte[]> hashes(byte[] b) {
+        List<byte[]> out = new ArrayList<>();
+        for (int i = 0; i + 32 <= b.length; i += 32) {
+            out.add(Arrays.copyOfRange(b, i, i + 32));
+        }
+        return out;
     }
 
     /** Whether {@code raw} is quarantined: kept and passed on, never read. */
@@ -335,8 +346,8 @@ public final class Sync {
             return false;
         }
         byte[] h = Bytes.sha256(raw);
-        for (int i = 0; i + 32 <= r.length; i += 32) {
-            if (Arrays.equals(h, Arrays.copyOfRange(r, i, i + 32))) {
+        for (byte[] q : hashes(r)) {
+            if (Arrays.equals(h, q)) {
                 return true;
             }
         }
@@ -350,8 +361,7 @@ public final class Sync {
             return;
         }
         Bytes.Writer rest = new Bytes.Writer();
-        for (int i = 0; i + 32 <= r.length; i += 32) {
-            byte[] h = Arrays.copyOfRange(r, i, i + 32);
+        for (byte[] h : hashes(r)) {
             if (!Bytes.hex(h).equals(hash)) {
                 rest.put(h);
             }
@@ -454,7 +464,7 @@ public final class Sync {
     private void reread(byte[] pk) {
         Peer p = local.peer(pk);
         if (p != null && p.relation() == Peer.FRIEND) {
-            applying(() -> chats.reread(pk), NOTHING);
+            applying(() -> chats.reread(pk));
         }
     }
 
@@ -563,11 +573,10 @@ public final class Sync {
 
     /**
      * The chat fence (the owner's choice, «Ждать подтверждения»), apart from {@link #passive}: my messages are
-     * numbered,
-     * sealed and put in my DHT record only by an install that is not passive, is not held ({@link #HELD}: no status
-     * of another install of mine with an event within 30 minutes, after the last «Использовать здесь»), has caught
-     * up, and has read its own stream anew since the gate was armed. When the 30 minutes are over, the fence opens
-     * only through that read (persisted, done by a round). Two installs can both write only in a genuine overlap
+     * numbered, sealed and put in my DHT record only by an install that is not passive, is not held ({@link #HELD}: no
+     * status of another install of mine with an event within 30 minutes, after the last «Использовать здесь»), has
+     * caught up, and has read its own stream anew since the gate was armed. When the 30 minutes are over, the fence
+     * opens only through that read (persisted, done by a round). Two installs can both write only in a genuine overlap
      * within those 30 minutes; then a message may be lost or sent twice (the friend keeps one per number).
      */
     boolean chatOpen() {
@@ -832,7 +841,7 @@ public final class Sync {
             }
             confirmed = false; // no answer of this round yet: nothing of the chats in the first request
             if (!reconciled) { // what was kept while this one did not read, before anything is sealed
-                applying(chats::reconcile, NOTHING);
+                applying(chats::reconcile);
                 reconciled = true;
             }
             Exchange x = new Exchange();
@@ -1025,7 +1034,6 @@ public final class Sync {
                 friends.greet(pk, greeting);
             }
             chats.reread(pk);
-        }, () -> {
         });
         return out[0];
     }
@@ -1047,7 +1055,6 @@ public final class Sync {
                     out.add(id);
                 }
             }
-        }, () -> {
         });
         return out;
     }
@@ -1083,7 +1090,6 @@ public final class Sync {
                 }
             }
             local.value(WINDOW + name, Bytes.utf8(md5.toLowerCase(java.util.Locale.ROOT)));
-        }, () -> {
         });
         return true;
     }
@@ -1100,7 +1106,7 @@ public final class Sync {
         } catch (TrException e) {
             return false;
         }
-        applying(() -> copies(objects, false), NOTHING);
+        applying(() -> copies(objects, false));
         return true;
     }
 
@@ -1233,7 +1239,6 @@ public final class Sync {
         return (e.getKey().startsWith(me) ? 0 : 2) + (e.getValue().type == Identity.TYPE ? 0 : 1);
     }
 
-    /** Whether {@code stream} at {@code ver}, or its owner, rests after a refusal; a newer version never does. */
     /** The refusals' rests as they are, copied. */
     private Map<String, long[]> holds() {
         Map<String, long[]> out = new HashMap<>();
@@ -1243,6 +1248,7 @@ public final class Sync {
         return out;
     }
 
+    /** Whether {@code stream} at {@code ver}, or its owner, rests after a refusal; a newer version never does. */
     private boolean held(String stream, long ver, long now) {
         long[] h = holds.get(stream);
         long[] owner = holds.get(stream.substring(0, 64));
@@ -1426,7 +1432,7 @@ public final class Sync {
     }
 
     /** One step of reading what may be someone's {@code o}. */
-    private interface Reading {
+    interface Reading {
         void read() throws TrException;
     }
 
@@ -1434,7 +1440,7 @@ public final class Sync {
      * Reads {@code o} by {@code r}: what it cannot understand (a TrException, or anything else not of the storage)
      * makes it {@link Poisoned}, so its answer is undone, it is quarantined and the answer read again without it.
      */
-    private void understood(TrObject o, Reading r) {
+    static void understood(TrObject o, Reading r) {
         try {
             r.read();
         } catch (StorageException | Poisoned e) {

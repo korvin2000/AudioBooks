@@ -63,10 +63,10 @@ public final class NetFragment extends FriendsScreen {
         }
         Friends.Profile me = Friends.me();
         Friends.Net net = Friends.net();
-        set(b.enabled, me.enabled);
-        set(b.mirror, me.mirrored);
+        FriendsSection.setQuietly(b.enabled, me.enabled, switched);
+        FriendsSection.setQuietly(b.mirror, me.mirrored, switched);
         b.mirror.setEnabled(me.enabled);
-        set(b.dht, me.dht);
+        FriendsSection.setQuietly(b.dht, me.dht, switched);
         b.dht.setEnabled(me.enabled);
         b.checkNow.setEnabled(me.enabled && !net.checking);
         b.checkNow.setText(net.checking ? R.string.friends_checking : R.string.friends_check_now);
@@ -93,15 +93,6 @@ public final class NetFragment extends FriendsScreen {
             }
         }
         String text = TextUtils.join("\n", lines);
-        if (!text.contentEquals(b.net.getText())) { // a live region: read when it changes, not every minute
-            b.net.setText(text);
-        }
-    }
-
-    /** The switch as the network says, without telling it back. */
-    private void set(@NonNull CompoundButton view, boolean on) {
-        view.setOnCheckedChangeListener(null);
-        view.setChecked(on);
-        view.setOnCheckedChangeListener(switched);
+        FriendsSection.setIfChanged(b.net, text); // a live region: read when it changes, not every minute
     }
 }

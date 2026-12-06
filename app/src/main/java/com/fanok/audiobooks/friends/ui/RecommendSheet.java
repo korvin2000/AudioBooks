@@ -1,8 +1,6 @@
 package com.fanok.audiobooks.friends.ui;
 
 import android.content.Context;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -106,21 +104,8 @@ public final class RecommendSheet {
         long now = System.currentTimeMillis();
         b.pickList.setLayoutManager(new LinearLayoutManager(context));
         b.pickList.setItemAnimator(null); // a tick turns in its row: a remote's focus stays on it
-        b.pickList.setAdapter(new Rows(new ArrayList<>(people), ticked, now, item -> check.run()));
-        b.pickNote.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                check.run();
-            }
-        });
+        b.pickList.setAdapter(new Rows(people, ticked, now, item -> check.run()));
+        b.pickNote.addTextChangedListener(FriendsSection.afterText(s -> check.run()));
         check.run();
         b.pickSend.setOnClickListener(v -> {
             String note = String.valueOf(b.pickNote.getText()).trim();
@@ -134,10 +119,9 @@ public final class RecommendSheet {
             dialog.dismiss();
             int n = ticked.size();
             if (anchor.isAttachedToWindow()) {
-                Snackbar bar = Snackbar.make(anchor, n == 1 ? context.getString(R.string.friends_recommended_one, first)
+                Snackbar.make(anchor, n == 1 ? context.getString(R.string.friends_recommended_one, first)
                         : RussianResources.of(context).getQuantityString(R.plurals.friends_recommended, n, n),
-                        Snackbar.LENGTH_LONG);
-                bar.show();
+                        Snackbar.LENGTH_LONG).show();
             }
         });
         dialog.show();

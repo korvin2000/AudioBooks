@@ -38,7 +38,7 @@ final class Pending {
     @Nullable
     Action begin(@NonNull String id, @NonNull Friends.Relation was, long now) {
         Action old = actions.get(id);
-        if (old != null && (old.until == 0 || now <= old.until)) {
+        if (live(old, now)) {
             return null;
         }
         Action action = new Action(id, was);
@@ -70,12 +70,17 @@ final class Pending {
     /** Whether {@code id}, who is {@code relation} to me in the snapshot, is out of sight now. */
     boolean hides(@NonNull String id, @NonNull Friends.Relation relation, long now) {
         Action action = actions.get(id);
-        return action != null && action.was == relation && (action.until == 0 || now <= action.until);
+        return live(action, now) && action.was == relation;
     }
 
     /** Whether an action on {@code id} is under way: offered to take back, or being done. */
     boolean has(@NonNull String id, long now) {
         Action action = actions.get(id);
+        return live(action, now);
+    }
+
+    /** Whether {@code action} is under way at {@code now}: offered to take back, or being done. */
+    private static boolean live(@Nullable Action action, long now) {
         return action != null && (action.until == 0 || now <= action.until);
     }
 

@@ -37,10 +37,10 @@ public final class Msg {
     public static final int YOURS = 0, MINE = 1, YOUR_BOOK = 2;
     /**
      * My rows: not in a version the store took yet (⏱); taken (✓); MIRRORED, taken as another install of mine sealed it
-     * (✓, and withdrawn here once a newer window of that install leaves it out); acknowledged (✓✓); WITHDRAWN, taken
-     * back before it was acknowledged (kept, unseen, so an older window never brings it back); RETIRED, MIRRORED and
-     * left out by a newer window of that install (acknowledged there, or taken back: unseen, and DELIVERED once an
-     * acknowledgement covers it). Every state below DELIVERED is still to be acknowledged. Theirs: unread, read.
+     * (✓); acknowledged (✓✓); WITHDRAWN, taken back before it was acknowledged (kept, unseen, so an older window never
+     * brings it back); RETIRED, MIRRORED and left out by a newer window of that install (acknowledged there, or taken
+     * back: unseen, and DELIVERED once an acknowledgement covers it). Every state below DELIVERED is still to be
+     * acknowledged. Theirs: unread, read.
      */
     public static final int QUEUED = 0, SENT = 1, MIRRORED = 2, DELIVERED = 3, WITHDRAWN = 4, RETIRED = 5,
             UNREAD = 0, READ = 1;
@@ -83,7 +83,10 @@ public final class Msg {
         }
     }
 
-    /** A message as kept here: {@code n} 0 for one of mine before its first sealing; {@code at} epoch ms. */
+    /**
+     * A message as kept here: {@code n} 0 for one of mine not numbered yet (written behind the closed writer fence, or
+     * unnumbered again by a collision); {@code at} epoch ms.
+     */
     public static final class Row {
         public long id;
         public final byte[] pk;
@@ -313,8 +316,10 @@ public final class Msg {
         return found;
     }
 
+    /** {@link #text} never takes more than its enc byte and Text8: only above that is it worked out. */
     private static boolean fits(String part, int room) {
-        return Text8.encode(part).length <= TEXT_MAX && text(part).length <= room;
+        int t8 = Text8.encode(part).length;
+        return t8 <= TEXT_MAX && (1 + t8 <= room || text(part).length <= room);
     }
 
     /** A book's data: its ref and a note. */
