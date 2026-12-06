@@ -56,3 +56,4 @@ tools/region/*.csv.gz
 tools/people/raw/
 tools/people/lists/
 example/src/names/IndexBuilder.java
+tmp/
