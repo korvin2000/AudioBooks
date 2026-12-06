@@ -388,6 +388,11 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private boolean restoring;
     /** Where the chapter being loaded starts. */
     private long startPositionMs;
+    /**
+     * A rewind into the previous chapter, its length not known: how far before its end it goes once the chapter is
+     * loaded and its length known (READY); 0 for none.
+     */
+    private long rewindFromEndMs;
     /** Where the chapter's audio ended early and the chapter was loaded again, {@link C#TIME_UNSET} for nowhere. */
     private long recoveredAtMs = C.TIME_UNSET;
     /** The chapter was ended where its audio ended early, short of an end Media3 never reached: Play replays. */
@@ -530,10 +535,15 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 return;
             }
             if (playbackState == Player.STATE_READY) {
-                //READY never changes the intent and never seeks: the start position went with the source
+                //READY never changes the intent and never seeks: the start position went with the source; but for
+                //a rewind into a chapter of a length not known before
                 errorPolicy.reset();
                 failedKind = null;
                 recordChapterLength();
+                if (rewindFromEndMs > 0 && player.getDuration() != C.TIME_UNSET) {
+                    seekTo(Math.max(0, player.getDuration() - rewindFromEndMs));
+                }
+                sendProgress(); //a chapter loaded paused (a rewind into the previous one) shows its own place
                 publishMetadata();
             }
             publishState();
@@ -1047,6 +1057,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
             return;
         }
         untouched = false;
+        rewindFromEndMs = 0; //an explicit place wins over a rewind waiting for the chapter's length
         long target = Math.max(0, positionMs);
         if (resolving || player.getMediaItemCount() == 0) {
             startPositionMs = target;
@@ -1084,9 +1095,42 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     }
 
     private void seekBy(long deltaMs) {
-        if (player != null && hasBook()) {
+        if (player != null && hasBook() && !rewindIntoPrevious(currentPositionMs() + deltaMs)) {
             seekTo(currentPositionMs() + deltaMs);
         }
+    }
+
+    /**
+     * A rewind past the chapter's start goes on back from the end of the previous chapter, as {@link #previous()}
+     * moves there: loaded at that place when its length is known, else at its start and moved there once its length
+     * is ({@link #rewindFromEndMs}). In the first chapter it stops at the start.
+     */
+    private boolean rewindIntoPrevious(long positionMs) {
+        if (positionMs >= 0) {
+            return false;
+        }
+        if (rewindFromEndMs > 0) {
+            rewindFromEndMs -= positionMs; //again while that chapter loads: further back from its end
+            return true;
+        }
+        if (chapterIndex <= 0) {
+            return false;
+        }
+        long length = lengthMs(chapters.get(chapterIndex - 1));
+        long target = length > 0 ? Math.max(0, length + positionMs) : 0;
+        untouched = false;
+        pausedAt = -1; //an explicit position, as seekTo's, is not rewound after the pause
+        offerSeekUndo(chapterIndex - 1, target);
+        loadChapter(chapterIndex - 1, target, true);
+        rewindFromEndMs = length > 0 ? 0 : -positionMs;
+        return true;
+    }
+
+    /** The chapter's length as the list has it (a part of a file by its bounds); 0 when unknown. */
+    private static long lengthMs(@NonNull AudioPOJO chapter) {
+        return chapter.getTimeStart() >= 0 && chapter.getTimeFinish() > chapter.getTimeStart()
+                ? (chapter.getTimeFinish() - chapter.getTimeStart()) * 1000L
+                : SessionExtras.chapterDurationMs(chapter.getTime());
     }
 
     /** Changes the speed only; a paused player stays paused. */
@@ -1231,6 +1275,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         //a chapter chosen on the book's screen is a jump; another book, or another list of its chapters (the
         //downloaded ones only), ends the offer: its place is an index in the list that goes
         if (hasBook() && Objects.equals(bookUrl, request.bookUrl) && sameChapters(chapters, request.chapters)) {
+            keepLengths(chapters, request.chapters);
             offerSeekUndo(Math.max(0, Math.min(request.index, chapters.size() - 1)), request.positionMs);
         } else if (seekUndo.take() != null) {
             sendInternal(new Intent(Broadcast_SEEK_UNDO_OFFER));
@@ -1298,11 +1343,24 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     }
 
     /**
+     * A new list of the same chapters (the page read again) keeps the lengths known of the old one, learned as they
+     * played: a rewind past a chapter's start goes back into the previous one by its length.
+     */
+    private static void keepLengths(@NonNull List<AudioPOJO> known, @NonNull List<AudioPOJO> fresh) {
+        for (int i = 0; i < fresh.size(); i++) {
+            if (fresh.get(i).getTime() <= 0) {
+                fresh.get(i).setTime(known.get(i).getTime());
+            }
+        }
+    }
+
+    /**
      * Replaces the chapter. The source is resolved (downloads, cache) on the executor and built on this thread;
      * the player and the foreground state stay as they are.
      */
     private void loadChapter(int index, long positionMs, boolean freshChapter) {
         final int generation = ++gen;
+        rewindFromEndMs = 0;
         cancelRetry();
         //the newest command wins over a book still being read from the database
         setRestoring(null);
@@ -1736,6 +1794,9 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                         giveUp("refresh: " + fresh.size() + " chapters, not " + count, -1, hostOf(url));
                         return;
                     }
+                    if (sameChapters(chapters, fresh)) {
+                        keepLengths(chapters, fresh);
+                    }
                     chapters = new ArrayList<>(fresh);
                     publishQueue();
                     //where the chapter is now: a seek during the fetch moved the idle player
@@ -2026,6 +2087,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         final int ordinal = ordinalOf(chapterIndex);
         final String name = chapter.getName();
         final int seconds = (int) (durationMs / 1000);
+        chapter.setTime(seconds); //known from now on here too: a rewind from the next chapter goes back into it
         final Context app = getApplicationContext();
         execDb(() -> {
             try {
@@ -2117,8 +2179,10 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     @NonNull
     private PlaybackStateCompat buildPlaybackState() {
         PlaybackStateCompat.Builder builder = new PlaybackStateCompat.Builder().setActions(SESSION_ACTIONS)
-                .addCustomAction(ACTION_REWIND, SeekStep.rewindLabel(this), SeekStep.notificationRewindIcon(this))
-                .addCustomAction(ACTION_FORWARD, SeekStep.forwardLabel(this), SeekStep.notificationForwardIcon(this))
+                .addCustomAction(ACTION_REWIND, SeekStep.SINGLE.label(this, false),
+                        SeekStep.notificationIcon(this, false))
+                .addCustomAction(ACTION_FORWARD, SeekStep.SINGLE.label(this, true),
+                        SeekStep.notificationIcon(this, true))
                 //Android 13+ shows two more custom actions: the five buttons are timer, rewind, play, forward, exit
                 .addCustomAction(ACTION_TIMER, timerLabel(), timerIcon())
                 .addCustomAction(ACTION_EXIT, getString(R.string.exit), R.drawable.ic_notification_close);
@@ -2394,12 +2458,12 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 //keeps the middle three. Chapters stay on the headset and car keys. A paused notification is
                 //dismissed by swiping (the delete intent).
                 .addAction(timerIcon(), timerLabel(), playbackAction(ACTION_TIMER, 7))
-                .addAction(SeekStep.notificationRewindIcon(this), SeekStep.rewindLabel(this),
+                .addAction(SeekStep.notificationIcon(this, false), SeekStep.SINGLE.label(this, false),
                         playbackAction(ACTION_REWIND, 4))
                 .addAction(showPause ? R.drawable.ic_notification_pause : R.drawable.ic_notification_play,
                         getString(showPause ? R.string.pause : R.string.play),
                         showPause ? playbackAction(ACTION_PAUSE, 1) : playbackAction(ACTION_PLAY, 0))
-                .addAction(SeekStep.notificationForwardIcon(this), SeekStep.forwardLabel(this),
+                .addAction(SeekStep.notificationIcon(this, true), SeekStep.SINGLE.label(this, true),
                         playbackAction(ACTION_FORWARD, 5))
                 .addAction(R.drawable.ic_notification_close, getString(R.string.exit), exitAction());
         if (book != null && book.getAutor() != null) {
@@ -2576,12 +2640,12 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
             @Override
             public void onRewind() {
-                seekBy(-SeekStep.millis(MediaPlayerService.this));
+                seekBy(-SeekStep.SINGLE.millis(MediaPlayerService.this));
             }
 
             @Override
             public void onFastForward() {
-                seekBy(SeekStep.millis(MediaPlayerService.this));
+                seekBy(SeekStep.SINGLE.millis(MediaPlayerService.this));
             }
 
             /** A controller's speed (a launcher widget) is kept as the book screen keeps its own: for later chapters. */
@@ -2662,10 +2726,10 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 stop();
                 break;
             case KeyEvent.KEYCODE_MEDIA_REWIND:
-                seekBy(-SeekStep.millis(MediaPlayerService.this));
+                seekBy(-SeekStep.SINGLE.millis(MediaPlayerService.this));
                 break;
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-                seekBy(SeekStep.millis(MediaPlayerService.this));
+                seekBy(SeekStep.SINGLE.millis(MediaPlayerService.this));
                 break;
             default:
                 toggle();
@@ -2699,10 +2763,10 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 toggleSleepTimer();
                 break;
             case ACTION_REWIND:
-                seekBy(-SeekStep.millis(MediaPlayerService.this));
+                seekBy(-SeekStep.SINGLE.millis(MediaPlayerService.this));
                 break;
             case ACTION_FORWARD:
-                seekBy(SeekStep.millis(MediaPlayerService.this));
+                seekBy(SeekStep.SINGLE.millis(MediaPlayerService.this));
                 break;
             default:
         }
@@ -2756,12 +2820,12 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 break;
             case Broadcast_SEEK_NEXT_30:
                 if (player != null && hasBook()) {
-                    seekFromApp(currentPositionMs() + intent.getLongExtra("ms", SeekStep.millis(this)));
+                    seekFromApp(currentPositionMs() + intent.getLongExtra("ms", SeekStep.SINGLE.millis(this)));
                 }
                 break;
             case Broadcast_SEEK_PREVIOUS_10:
                 if (player != null && hasBook()) {
-                    seekFromApp(currentPositionMs() - intent.getLongExtra("ms", SeekStep.millis(this)));
+                    seekFromApp(currentPositionMs() - intent.getLongExtra("ms", SeekStep.SINGLE.millis(this)));
                 }
                 break;
             case Broadcast_SET_SPEED:
@@ -2806,10 +2870,17 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
     /** The app's seek adapters: {@link #seekAndPlay(long)} while "resume after seeking" is on, else a plain seek. */
     private void seekFromApp(long positionMs) {
+        boolean resume = mPreferences.getBoolean("seekToPausePref", true);
+        if (rewindIntoPrevious(positionMs)) {
+            if (resume && !wantPlaying) {
+                play();
+            }
+            return;
+        }
         long duration = player == null ? C.TIME_UNSET : player.getDuration();
         long target = Math.max(0, positionMs);
         offerSeekUndo(chapterIndex, duration == C.TIME_UNSET ? target : Math.min(target, duration)); //as seekTo clamps
-        if (mPreferences.getBoolean("seekToPausePref", true)) {
+        if (resume) {
             seekAndPlay(positionMs);
         } else {
             seekTo(positionMs);

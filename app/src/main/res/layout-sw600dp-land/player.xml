@@ -184,26 +184,34 @@
         android:padding="@dimen/text_margin">
 
         <ImageButton
-            android:id="@+id/rewind"
-            android:layout_width="wrap_content"
+            android:id="@+id/rewindLong"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/rewind_10"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_rewind_60" />
+
+        <ImageButton
+            android:id="@+id/rewind"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/rewind_10"
             android:scaleType="centerInside"
             android:src="@drawable/ic_rewind_30" />
 
 
         <ImageButton
             android:id="@+id/previousBottom"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/previous"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
-            android:scaleType="centerCrop"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_skip_previous" />
 
         <!-- as wide as before, on a round plate of the accent colour, the icon in the panel's own and as large as its
@@ -222,25 +230,33 @@
 
         <ImageButton
             android:id="@+id/nextBottom"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/next"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
-            android:scaleType="centerCrop"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_skip_next" />
 
         <ImageButton
             android:id="@+id/forward"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/forward_30"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
             android:scaleType="centerInside"
             android:src="@drawable/ic_fast_forward_30" />
+
+        <ImageButton
+            android:id="@+id/forwardLong"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/forward_30"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_fast_forward_60" />
 
 
     </LinearLayout>

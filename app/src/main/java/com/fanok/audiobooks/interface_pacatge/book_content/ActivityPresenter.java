@@ -31,9 +31,8 @@ public interface ActivityPresenter {
 
     void buttomNextClick(View view);
 
-    void buttomRewindClick(View view);
-
-    void buttomForwardClick(View view);
+    /** Rewinds ({@code deltaMs} below 0) or forwards by a step. */
+    void seekBy(long deltaMs);
 
     void seekChange(int progress);
 

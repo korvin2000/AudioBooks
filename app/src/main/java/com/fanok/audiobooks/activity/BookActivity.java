@@ -221,7 +221,18 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     private static final String ARG_BOOK = "arg_book";
     /** Far beyond the system long press (~500 ms), so a slow tap never switches books by accident. */
     private static final long SWITCH_BOOK_HOLD_MS = 2500;
+    /** "Кнопки плеера": the collapsed player's rewind/forward and chapter buttons, one of them always on. */
     private static final String PREF_SEEK_BUTTONS = "seekButtonsPref";
+    private static final String PREF_CHAPTER_BUTTONS = "chapterButtonsPref";
+    /** Its rewind/forward: "smooth" (an icon without the step), "single" or "double" (a short and a long pair). */
+    private static final String PREF_SEEK_MODE = "seek_mode";
+    /**
+     * The collapsed row's paddings, expand button and the chapter name's margin, and a button at its full width
+     * (dp); with less room than {@code TOP_TITLE_MIN_DP} left beside the buttons the name gives way to them.
+     */
+    private static final int TOP_ROW_FIXED_DP = 72;
+    private static final int TOP_BUTTON_DP = 56;
+    private static final int TOP_TITLE_MIN_DP = 96;
     private static final String PREF_SAFE_NAVIGATION = "safeNavigationPref";
     /** The book's block above the chapters is shown (its toggle in the open player's top row); off by default. */
     private static final String PREF_PLAYER_COVER = "playerCoverPref";
@@ -283,8 +294,16 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     private ImageButton mPreviousTop;
     private ImageButton mPlayTop;
     private ImageButton mNextTop;
-    /** The collapsed player's buttons beside play rewind/forward instead of changing chapters ("Кнопки плеера"). */
-    private boolean mTopSeek;
+    /** The collapsed player's rewind/forward and, outside them, the long pair. */
+    private ImageButton mRewindTop;
+    private ImageButton mForwardTop;
+    private ImageButton mRewindLongTop;
+    private ImageButton mForwardLongTop;
+    /** The step of the collapsed player's rewind/forward: the single one, or the short one inside the long pair. */
+    private SeekStep mTopStep = SeekStep.SINGLE;
+    /** The chapter's name in the collapsed row, and whether it gives way to the buttons there (too many of them). */
+    private View mPlayerTitle;
+    private boolean mTopCompact;
     /** The rewind/forward button being held: it shows its own position meanwhile. */
     @Nullable
     private SeekHold mActiveSeekHold;
@@ -294,11 +313,13 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     private TextView mTimeStart;
     private AppCompatSeekBar mSeekBar;
     private TextView mTimeEnd;
+    private ImageButton mRewindLong;
     private ImageButton mRewind;
     private ImageButton mPreviousBottom;
     private ImageButton mPlayBottom;
     private ImageButton mNextBottom;
     private ImageButton mForward;
+    private ImageButton mForwardLong;
     private TabLayout tabs;
     private SectionsPagerAdapter sectionsPagerAdapter;
     /** The comments fetch that decides whether their tab shows. */
@@ -592,14 +613,21 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         mPreviousTop = findViewById(R.id.previousTop);
         mPlayTop = findViewById(R.id.playTop);
         mNextTop = findViewById(R.id.nextTop);
+        mRewindTop = findViewById(R.id.rewindTop);
+        mForwardTop = findViewById(R.id.forwardTop);
+        mRewindLongTop = findViewById(R.id.rewindLongTop);
+        mForwardLongTop = findViewById(R.id.forwardLongTop);
+        mPlayerTitle = findViewById(R.id.playerTitle);
         mTimeStart = findViewById(R.id.timeStart);
         mSeekBar = findViewById(R.id.seekBar);
         mTimeEnd = findViewById(R.id.timeEnd);
+        mRewindLong = findViewById(R.id.rewindLong);
         mRewind = findViewById(R.id.rewind);
         mPreviousBottom = findViewById(R.id.previousBottom);
         mPlayBottom = findViewById(R.id.playBottom);
         mNextBottom = findViewById(R.id.nextBottom);
         mForward = findViewById(R.id.forward);
+        mForwardLong = findViewById(R.id.forwardLong);
         mDigitColor = MaterialColors.getColor(mNameCurent, R.attr.chapterDigitColor);
         mSymbolColor = MaterialColors.getColor(mNameCurent, R.attr.chapterSymbolColor);
         setUpPlayerBook();
@@ -711,13 +739,8 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
                             if (mNameSub != null) {
                                 mNameSub.animate().alpha(alpha).setDuration(0);
                             }
-                            if (alpha <= 0.0) {
-                                mTopButtonsControls.setVisibility(View.GONE);
-                                mProgressBar.setVisibility(View.INVISIBLE);
-                            } else {
-                                mTopButtonsControls.setVisibility(View.VISIBLE);
-                                mProgressBar.setVisibility(View.VISIBLE);
-                            }
+                            showTopButtons(alpha > 0.0);
+                            mProgressBar.setVisibility(alpha <= 0.0 ? View.INVISIBLE : View.VISIBLE);
 
                             if (slideOffset > Consts.COLLAPS_BUTTON_VISIBLE) {
                                 bindSelectionBar(true);
@@ -841,28 +864,18 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
             mPlayTop.setOnClickListener(view -> mPresenter.buttomPlayClick(view));
             new SwitchBookHold().attach(mPlayTop);
         }
-        //icons and descriptions of these two follow the setting in onResume
+        //which of these show, and the step and icons of rewind/forward, follow the settings in onResume
         if (mPreviousTop != null) {
-            mPreviousTop.setOnClickListener(view -> {
-                if (mTopSeek) {
-                    mPresenter.buttomRewindClick(view);
-                } else {
-                    jumpChapter(view, false);
-                }
-            });
-            new SeekHold(mPreviousTop, false, true);
+            mPreviousTop.setOnClickListener(view -> jumpChapter(view, false));
+            mNextTop.setOnClickListener(view -> jumpChapter(view, true));
+            bindSeek(mRewindTop, false, null);
+            bindSeek(mForwardTop, true, null);
+            bindSeek(mRewindLongTop, false, SeekStep.LONG);
+            bindSeek(mForwardLongTop, true, SeekStep.LONG);
         }
-        if (mNextTop != null) {
-            mNextTop.setOnClickListener(view -> {
-                if (mTopSeek) {
-                    mPresenter.buttomForwardClick(view);
-                } else {
-                    jumpChapter(view, true);
-                }
-            });
-            new SeekHold(mNextTop, true, true);
-        }
-        bindControls(mRewind, mPreviousBottom, mPlayBottom, mNextBottom, mForward);
+        bindControls(mRewind, mPreviousBottom, mPlayBottom, mNextBottom, mForward, SeekStep.SHORT);
+        bindSeek(mRewindLong, false, SeekStep.LONG);
+        bindSeek(mForwardLong, true, SeekStep.LONG);
         mSpeed.setOnClickListener(v -> mPresenter.buttonSpeedClick(v));
         getSystemService(AUDIO_SERVICE);
 
@@ -901,17 +914,30 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         }
     }
 
-    /** The open player's five buttons: the sheet's bottom row, or the cover's ({@link #showCoverPlayer}). */
+    /**
+     * The open player's five buttons, rewind/forward by {@code step}: the sheet's bottom row (by the short step, the
+     * long pair beside it), or the cover's ({@link #showCoverPlayer}; by the single step).
+     */
     private void bindControls(@NonNull View rewind, @NonNull View previous, @NonNull View play, @NonNull View next,
-            @NonNull View forward) {
+            @NonNull View forward, @NonNull SeekStep step) {
         play.setOnClickListener(view -> mPresenter.buttomPlayClick(view));
         new SwitchBookHold().attach(play);
         previous.setOnClickListener(view -> jumpChapter(view, false));
         next.setOnClickListener(view -> jumpChapter(view, true));
-        rewind.setOnClickListener(view -> mPresenter.buttomRewindClick(view));
-        forward.setOnClickListener(view -> mPresenter.buttomForwardClick(view));
-        new SeekHold(rewind, false, false);
-        new SeekHold(forward, true, false);
+        bindSeek(rewind, false, step);
+        bindSeek(forward, true, step);
+    }
+
+    /** A tap seeks by {@code step} (null: the collapsed player's own, as set), a hold scrubs ({@link SeekHold}). */
+    private void bindSeek(@Nullable View button, boolean forward, @Nullable SeekStep step) {
+        if (button == null) {
+            return;
+        }
+        button.setOnClickListener(view -> {
+            long ms = (step != null ? step : mTopStep).millis(this);
+            mPresenter.seekBy(forward ? ms : -ms);
+        });
+        new SeekHold(button, forward);
     }
 
     /**
@@ -928,7 +954,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         String photo = local != null && !local.isEmpty() ? local
                 : poster != null && !poster.trim().isEmpty() ? poster : mBookPOJO.getPhoto();
         CoverPlayer cover = new CoverPlayer(this, mBookPOJO, photo);
-        bindControls(cover.rewind, cover.previous, cover.play, cover.next, cover.forward);
+        bindControls(cover.rewind, cover.previous, cover.play, cover.next, cover.forward, SeekStep.SINGLE);
         cover.setOnKeyListener((dialog, keyCode, event) -> handleUserInput(this, event)); // a remote's media keys
         cover.setOnDismissListener(dialog -> {
             if (mActiveSeekHold != null) {
@@ -958,9 +984,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
 
     @Override
     public void stateCollapsed() {
-        if (mTopButtonsControls != null && mTopButtonsControls.getVisibility() != View.GONE) {
-            mTopButtonsControls.setVisibility(View.GONE);
-        }
+        showTopButtons(true); // stateElse follows, and shows them too
         if (mProgressBar != null && mProgressBar.getVisibility() != View.VISIBLE) {
             mProgressBar.setVisibility(
                     View.VISIBLE);
@@ -984,9 +1008,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
             mButtonCollapse.setRotation(0);
             mButtonCollapse.setContentDescription(getString(R.string.collapse));
         }
-        if (mTopButtonsControls != null && mTopButtonsControls.getVisibility() != View.GONE) {
-            mTopButtonsControls.setVisibility(View.GONE);
-        }
+        showTopButtons(false);
         if (mProgressBar != null && mProgressBar.getVisibility() != View.INVISIBLE) {
             mProgressBar.setVisibility(
                     View.INVISIBLE);
@@ -1008,9 +1030,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
 
     @Override
     public void stateElse() {
-        if (mTopButtonsControls != null) {
-            mTopButtonsControls.setVisibility(View.VISIBLE);
-        }
+        show(mTopButtonsControls, true); // the chapter's name follows the slide (onSlide), not the drag's start
         if (mProgressBar != null) {
             mProgressBar.setVisibility(View.VISIBLE);
         }
@@ -1686,22 +1706,69 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
                 .show();
     }
 
-    /** The collapsed player's buttons beside play: chapters, or rewind/forward as "Кнопки плеера" asks. */
+    /**
+     * The buttons as "Кнопки плеера" sets them; a tap seeks by the step its icon shows. The open player's bottom row
+     * has a short and a long pair. The collapsed player has chapters beside play, rewind/forward or both:
+     * rewind/forward smooth (no step on the icon, a tap seeks by the single step), by the single step, or by the
+     * short one with the long pair outside. Holding any of them scrubs. Too many of them to leave the chapter's name
+     * a readable room, they share the row without it.
+     */
     private void bindTopSideButtons() {
-        mTopSeek = pref.getBoolean(PREF_SEEK_BUTTONS, true);
-        if (mPreviousTop != null) {
-            mPreviousTop.setImageResource(mTopSeek ? R.drawable.ic_fast_rewind : R.drawable.ic_skip_previous);
-            mPreviousTop.setContentDescription(getString(mTopSeek ? R.string.rewind_back : R.string.previous));
+        SeekStep.SHORT.show(mRewind, false);
+        SeekStep.SHORT.show(mForward, true);
+        if (mRewindLong != null) {
+            SeekStep.LONG.show(mRewindLong, false);
+            SeekStep.LONG.show(mForwardLong, true);
         }
-        if (mNextTop != null) {
-            mNextTop.setImageResource(mTopSeek ? R.drawable.ic_fast_forward : R.drawable.ic_skip_next);
-            mNextTop.setContentDescription(getString(mTopSeek ? R.string.fast_forward : R.string.next));
+        if (mPreviousTop == null) {
+            return; // a tablet's or a TV's player is never collapsed
         }
-        //a tap seeks by the step set in the settings, and the icons show it
-        mRewind.setImageResource(SeekStep.rewindIcon(this));
-        mRewind.setContentDescription(SeekStep.rewindLabel(this));
-        mForward.setImageResource(SeekStep.forwardIcon(this));
-        mForward.setContentDescription(SeekStep.forwardLabel(this));
+        boolean seek = pref.getBoolean(PREF_SEEK_BUTTONS, true);
+        boolean chapters = !seek || pref.getBoolean(PREF_CHAPTER_BUTTONS, false);
+        String mode = pref.getString(PREF_SEEK_MODE, "smooth");
+        boolean pair = seek && "double".equals(mode);
+        mTopStep = pair ? SeekStep.SHORT : SeekStep.SINGLE;
+        mTopStep.show(mRewindTop, false);
+        mTopStep.show(mForwardTop, true);
+        if (!pair && !"single".equals(mode)) {
+            mRewindTop.setImageResource(R.drawable.ic_fast_rewind);
+            mForwardTop.setImageResource(R.drawable.ic_fast_forward);
+        }
+        SeekStep.LONG.show(mRewindLongTop, false);
+        SeekStep.LONG.show(mForwardLongTop, true);
+        show(mPreviousTop, chapters);
+        show(mNextTop, chapters);
+        show(mRewindTop, seek);
+        show(mForwardTop, seek);
+        show(mRewindLongTop, pair);
+        show(mForwardLongTop, pair);
+        int buttons = 1 + (chapters ? 2 : 0) + (seek ? 2 : 0) + (pair ? 2 : 0);
+        mTopCompact = getResources().getConfiguration().screenWidthDp - TOP_ROW_FIXED_DP
+                - buttons * TOP_BUTTON_DP < TOP_TITLE_MIN_DP;
+        for (int i = 0; i < mTopButtonsControls.getChildCount(); i++) {
+            if (mTopButtonsControls.getChildAt(i) != mPlayTop) {
+                share(mTopButtonsControls.getChildAt(i), mTopCompact);
+            }
+        }
+        share(mTopButtonsControls, mTopCompact);
+        showTopButtons(mTopButtonsControls.getVisibility() == View.VISIBLE);
+    }
+
+    /** A view of a row that takes its share of the row's width, or only its own. */
+    private static void share(@NonNull View view, boolean share) {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) view.getLayoutParams();
+        params.width = share ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+        params.weight = share ? 1 : 0;
+        view.setLayoutParams(params);
+    }
+
+    /** The collapsed row's buttons shown or not; in a compact row the chapter's name is shown only without them. */
+    private void showTopButtons(boolean shown) {
+        if (mTopButtonsControls == null) {
+            return;
+        }
+        show(mTopButtonsControls, shown);
+        show(mPlayerTitle, !shown || !mTopCompact);
     }
 
     @Override
@@ -2310,7 +2377,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     /**
      * Holding a rewind/forward button (touch, or the D-pad centre) scrubs the shown position, faster and faster
      * the longer it is held, as hardware players do; the player seeks once, on release, so a stream does not
-     * rebuffer on the way. A tap stays the ordinary click. The collapsed player's buttons do it only in seek mode.
+     * rebuffer on the way. A tap stays the ordinary click.
      */
     private final class SeekHold implements View.OnLongClickListener, View.OnTouchListener, View.OnKeyListener,
             Runnable {
@@ -2318,8 +2385,6 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         private final View mButton;
 
         private final boolean mForward;
-
-        private final boolean mTop;
 
         /** The position shown (ms) and the top speed of this hold. */
         private double mPosition;
@@ -2333,10 +2398,9 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
 
         private boolean mAtEdge;
 
-        SeekHold(@NonNull View button, boolean forward, boolean top) {
+        SeekHold(@NonNull View button, boolean forward) {
             mButton = button;
             mForward = forward;
-            mTop = top;
             button.setOnLongClickListener(this);
             button.setOnTouchListener(this);
             button.setOnKeyListener(this);
@@ -2365,7 +2429,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         public boolean onLongClick(View v) {
             int duration = mSeekBar.getMax();
             //no chapter length known yet: nothing to scrub, a tap still seeks
-            if ((mTop && !mTopSeek) || duration <= SEEK_HOLD_END_MARGIN_MS) {
+            if (duration <= SEEK_HOLD_END_MARGIN_MS) {
                 return false;
             }
             if (mActiveSeekHold != null) {

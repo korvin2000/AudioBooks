@@ -640,14 +640,9 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
     }
 
     @Override
-    public void buttomRewindClick(View view) {
-        Intent broadcastIntent = new Intent(Broadcast_SEEK_PREVIOUS_10);
-        getViewState().broadcastSend(broadcastIntent);
-    }
-
-    @Override
-    public void buttomForwardClick(View view) {
-        Intent broadcastIntent = new Intent(Broadcast_SEEK_NEXT_30);
+    public void seekBy(long deltaMs) {
+        Intent broadcastIntent = new Intent(deltaMs < 0 ? Broadcast_SEEK_PREVIOUS_10 : Broadcast_SEEK_NEXT_30);
+        broadcastIntent.putExtra("ms", Math.abs(deltaMs));
         getViewState().broadcastSend(broadcastIntent);
     }
 

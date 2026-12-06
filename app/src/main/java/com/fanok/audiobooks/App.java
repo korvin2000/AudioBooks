@@ -401,6 +401,12 @@ public class App extends Application {
         if (!pref.getBoolean(PREF_SEEK_BUTTONS_ON, false)) {
             pref.edit().putBoolean(PREF_SEEK_BUTTONS_ON, true).putBoolean("seekButtonsPref", true).apply();
         }
+        // the side buttons were rewind/forward or chapters; now each is a checkbox: chapters stay for who chose them,
+        // and come back when both are off (settings synced from elsewhere)
+        if (!pref.contains("chapterButtonsPref")
+                || !pref.getBoolean("seekButtonsPref", true) && !pref.getBoolean("chapterButtonsPref", false)) {
+            pref.edit().putBoolean("chapterButtonsPref", !pref.getBoolean("seekButtonsPref", true)).apply();
+        }
 
         AppThemes.applyNightMode(this);
 

@@ -82,11 +82,9 @@ final class CoverPlayer extends Dialog {
         next = findViewById(R.id.coverNext);
         forward = findViewById(R.id.coverForward);
         controls = findViewById(R.id.coverControls);
-        // a tap seeks by the step set in the settings, and the icons show it, as in the sheet
-        ((ImageView) rewind).setImageResource(SeekStep.rewindIcon(activity));
-        rewind.setContentDescription(SeekStep.rewindLabel(activity));
-        ((ImageView) forward).setImageResource(SeekStep.forwardIcon(activity));
-        forward.setContentDescription(SeekStep.forwardLabel(activity));
+        // one button each way: a tap seeks by the single step, and the icons show it, as in the notification
+        SeekStep.SINGLE.show((ImageView) rewind, false);
+        SeekStep.SINGLE.show((ImageView) forward, true);
         setOnShowListener(d -> play.requestFocus()); // a TV remote starts on play
     }
 
