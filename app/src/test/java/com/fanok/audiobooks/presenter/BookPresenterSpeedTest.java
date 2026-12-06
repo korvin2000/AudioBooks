@@ -31,17 +31,30 @@ public class BookPresenterSpeedTest {
     public void theSliderReachesBothEndsOfThePlayersRange() {
         assertEquals(PlaybackSettings.MIN_SPEED, BookPresenter.speedAt(0), 0f);
         int last = BookPresenter.speedStep(PlaybackSettings.MAX_SPEED);
-        assertEquals(45, last);
+        assertEquals(225, last);
         assertEquals(PlaybackSettings.MAX_SPEED, BookPresenter.speedAt(last), 0f);
     }
 
     @Test
-    public void everyStepIsAFiftiethAndOneIsOnTheWay() {
+    public void everySliderStepIsAHundredthAndOneIsOnTheWay() {
         assertEquals(1f, BookPresenter.speedAt(BookPresenter.speedStep(1f)), 0f);
-        assertEquals(0.3f, BookPresenter.speedAt(1), 0f);
+        assertEquals(0.26f, BookPresenter.speedAt(1), 0f);
         assertEquals(1.5f, BookPresenter.speedAt(BookPresenter.speedStep(1.5f)), 0f);
-        // a speed kept by the old dialog (tenths) is still a position of the slider
+        assertEquals(1.37f, BookPresenter.speedAt(BookPresenter.speedStep(1.37f)), 0f);
+        // a speed kept by the older dialogs (tenths, twentieths) is still a position of the slider
         assertEquals(1.1f, BookPresenter.speedAt(BookPresenter.speedStep(1.1f)), 0f);
+        assertEquals(1.05f, BookPresenter.speedAt(BookPresenter.speedStep(1.05f)), 0f);
+    }
+
+    @Test
+    public void aTouchScreensMinusAndPlusMoveByAHundredth() {
+        assertEquals(1.01f, BookPresenter.speedStepped(1f, 1, 100), 0f);
+        assertEquals(0.99f, BookPresenter.speedStepped(1f, -1, 100), 0f);
+        assertEquals(1.38f, BookPresenter.speedStepped(1.37f, 1, 100), 0f);
+        assertEquals(1.36f, BookPresenter.speedStepped(1.37f, -1, 100), 0f);
+        assertEquals("1,01×", BookPresenter.speedText(BookPresenter.speedStepped(1f, 1, 100)));
+        assertEquals(PlaybackSettings.MIN_SPEED, BookPresenter.speedStepped(PlaybackSettings.MIN_SPEED, -1, 100), 0f);
+        assertEquals(PlaybackSettings.MAX_SPEED, BookPresenter.speedStepped(PlaybackSettings.MAX_SPEED, 1, 100), 0f);
     }
 
     @Test

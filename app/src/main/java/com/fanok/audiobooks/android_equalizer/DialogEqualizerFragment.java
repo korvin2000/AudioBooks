@@ -5,6 +5,7 @@ import static com.fanok.audiobooks.android_equalizer.EqualizerFragment.Broadcast
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -35,6 +36,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.fragment.app.DialogFragment;
+import androidx.preference.PreferenceManager;
 import com.db.chart.model.LineSet;
 import com.db.chart.view.AxisController;
 import com.db.chart.view.ChartView;
@@ -43,6 +45,7 @@ import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.adapter.ListFocus;
 import com.fanok.audiobooks.pojo.StorageUtil;
 import com.fanok.audiobooks.service.BalanceAudioProcessor;
+import com.fanok.audiobooks.service.SkipSilenceProcessor;
 import java.util.ArrayList;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNull;
@@ -240,6 +243,13 @@ public class DialogEqualizerFragment extends DialogFragment {
         nightSwitch.setChecked(Settings.nightSound);
         nightSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 BalanceAudioProcessor.setNightSound(Settings.nightSound = isChecked));
+        // the setting of Настройки → Воспроизведение: the player follows the preference at once
+        SwitchCompat skipSilence = view.findViewById(R.id.equalizer_skip_silence);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        skipSilence.setTextColor(textColor);
+        skipSilence.setChecked(prefs.getBoolean(SkipSilenceProcessor.PREF, false));
+        skipSilence.setOnCheckedChangeListener((buttonView, isChecked) ->
+                prefs.edit().putBoolean(SkipSilenceProcessor.PREF, isChecked).apply());
 
         chart = view.findViewById(R.id.lineChart);
         Paint paint = new Paint();

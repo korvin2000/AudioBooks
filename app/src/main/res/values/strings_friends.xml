@@ -465,9 +465,8 @@
     </string-array>
     <string name="friends_outcome_dismiss">Скрыть</string>
 
-    <!-- Профиль in four groups; the connection in one plain line (FriendsTexts.net: off, never, fine, lost, lost
-         before a first exchange), its details on «Подробнее» (NetFragment) -->
-    <string name="friends_group_me">Я</string>
+    <!-- Профиль: the name and code, then its groups; the connection in one plain line (FriendsTexts.net: off, never,
+         fine, lost, lost before a first exchange), its details on «Подробнее» (NetFragment) -->
     <string name="friends_group_net">Сеть</string>
     <string name="friends_share_history_summary">Друзья видят, какие книги вы открывали и сколько прослушали</string>
     <string name="friends_share_favorites_summary">Друзья видят книги из вашего избранного</string>

@@ -19,6 +19,9 @@ public interface FavoritePresenter {
 
     void onRemove(@NonNull BookPOJO book);
 
+    /** «Отметить прослушанной»: the book counts as listened to until it is played again. */
+    void onMarkListened(@NonNull BookPOJO book);
+
     void undoRemove();
 
     void commitRemove();

@@ -26,4 +26,9 @@
     <string name="sleep_timer_extend">+10 мин</string>
     <string name="sleep_timer_cancel">Отменить таймер</string>
     <string name="sleep_timer_started_clock">Таймер сработает в %s, даже если книга на паузе</string>
+
+    <!-- the timer on a TV (SleepTimerDialog): [−] 30 мин [+], 5 minutes a press; «Сброс» turns it off -->
+    <string name="sleep_timer_reset">Сброс</string>
+    <string name="sleep_timer_shorter">Короче на 5 минут</string>
+    <string name="sleep_timer_longer">Дольше на 5 минут</string>
 </resources>

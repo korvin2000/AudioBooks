@@ -28,10 +28,15 @@ public class AudioDBModel extends BooksDBAbstract implements AudioDBHelperInterf
 
     @Override
     public void add(@NonNull String urlBook, @NonNull String name) {
+        add(urlBook, name, 0);
+    }
+
+    /** The book's place in one write: chapter {@code name}, {@code time} seconds into it. */
+    public void add(@NonNull String urlBook, @NonNull String name, int time) {
         AudioEntity entity = new AudioEntity();
         entity.urlBook = urlBook;
         entity.name = name;
-        entity.time = 0;
+        entity.time = time;
         getDatabase().audioDao().insert(entity);
     }
 
@@ -71,6 +76,15 @@ public class AudioDBModel extends BooksDBAbstract implements AudioDBHelperInterf
     public int setTime(@NonNull String urlBook, int time) {
         if (time < 0 || urlBook.isEmpty()) throw new IllegalArgumentException();
         return getDatabase().audioDao().setTime(urlBook, time);
+    }
+
+    /**
+     * The seconds into chapter {@code name}, kept only while the book's stored chapter is that one: a place written
+     * elsewhere since (the book marked listened: its last chapter) is not given another chapter's seconds.
+     */
+    public int setTime(@NonNull String urlBook, @NonNull String name, int time) {
+        if (time < 0 || urlBook.isEmpty()) throw new IllegalArgumentException();
+        return getDatabase().audioDao().setTimeIn(urlBook, name, time);
     }
 
     @Override

@@ -29,14 +29,31 @@ public class ListeningProgressTest {
     }
 
     @Test
-    public void noLastChapterIsNothingListened() {
-        assertEquals(0, ListeningProgress.percent(book(), null, 0));
+    public void noPlaceIsNeverPlayed() {
+        // only opened, never played: no "0%" ring, «Просмотренные» in the history
+        assertEquals(ListeningProgress.NOT_STARTED, ListeningProgress.percent(book(), null, 0));
+        assertEquals(ListeningProgress.NOT_STARTED, ListeningProgress.percent(new ArrayList<>(), null, 0));
+        // the very start of the first chapter: the player once recorded that for a book it only loaded
+        assertEquals(ListeningProgress.NOT_STARTED, ListeningProgress.percent(book(), "Глава 1", 0));
+        assertEquals(0, ListeningProgress.percent(book(), "Глава 1", 1));
+    }
+
+    @Test
+    public void aPlayedChapterWithoutTitleIsZero() {
         assertEquals(0, ListeningProgress.percent(book(), "", 50));
     }
 
     @Test
+    public void endOfTheLastChapterIsListened() {
+        // «Отметить прослушанной» writes this place: the last chapter at its length
+        assertEquals(100, ListeningProgress.percent(book(), "Глава 3", 300));
+        List<AudioListPOJO> lastUnknown = Arrays.asList(chapter("Глава 1", 100), chapter("Глава 2", 0));
+        assertEquals(100, ListeningProgress.percent(lastUnknown, "Глава 2", 100));
+    }
+
+    @Test
     public void countsTheChaptersBeforeAndTheSecondsInTheLast() {
-        assertEquals(0, ListeningProgress.percent(book(), "Глава 1", 0));
+        assertEquals(1, ListeningProgress.percent(book(), "Глава 1", 6));
         assertEquals(25, ListeningProgress.percent(book(), "Глава 2", 50));
         assertEquals(50, ListeningProgress.percent(book(), "Глава 3", 0));
         assertEquals(100, ListeningProgress.percent(book(), "Глава 3", 300));

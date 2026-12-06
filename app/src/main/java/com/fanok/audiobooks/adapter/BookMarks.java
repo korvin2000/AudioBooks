@@ -18,8 +18,8 @@ import com.google.android.material.color.MaterialColors;
 
 /**
  * Marks of a book the catalog or the search shows that the user met before: in the favourites, the downloads, the
- * history. A stripe down the card's leading edge (its foreground), a segment per mark, and the title of a book opened
- * before dimmed, as a chapter listened to is in the player's list: the card keeps its size and its texts.
+ * history. A stripe down the card's leading edge (its foreground), a segment per mark, and the title in the colour of
+ * its top segment, so a marked book stands out at a glance: the card keeps its size and its texts.
  */
 public final class BookMarks {
 
@@ -35,8 +35,12 @@ public final class BookMarks {
     /** On a light card, where the two above are too pale for a stripe. */
     private static final int DOWNLOADED_COLOR_LIGHT = 0xFF388E3C;
     private static final int HISTORY_COLOR_LIGHT = 0xFF673AB7;
-    /** The title of a book opened before; still at least 4.5:1 on each theme's card. */
-    private static final int OPENED_ALPHA = 0x99;
+    /**
+     * The title of a marked book, in the order of {@link Stripe#ORDER} (the favourite's is the theme's favoriteColor):
+     * text shades of the stripe's colours, at least 4.5:1 on each theme's card (#414141, #202022; #eff2ed).
+     */
+    private static final int[] TITLE_DARK = {0, 0xFF81C784, 0xFFBCA4EE};
+    private static final int[] TITLE_LIGHT = {0, 0xFF2E7D32, 0xFF673AB7};
 
     private BookMarks() {
     }
@@ -58,7 +62,13 @@ public final class BookMarks {
         Drawable stripe = card.getForeground() instanceof Stripe ? card.getForeground() : new Stripe(card, text);
         ((Stripe) stripe).set(marks);
         card.setForeground(stripe);
-        title.setTextColor((marks & HISTORY) != 0 ? ColorUtils.setAlphaComponent(text, OPENED_ALPHA) : text);
+        int top = 0;
+        while ((marks & Stripe.ORDER[top]) == 0) {
+            top++;
+        }
+        boolean light = ColorUtils.calculateLuminance(text) < 0.5;
+        title.setTextColor(top == 0 ? MaterialColors.getColor(card, R.attr.favoriteColor)
+                : (light ? TITLE_LIGHT : TITLE_DARK)[top]);
     }
 
     /**

@@ -91,6 +91,9 @@
     <string name="title_set_speed_popup">Выберите скорость</string>
     <string name="speed_down">Медленнее на 0,05</string>
     <string name="speed_up">Быстрее на 0,05</string>
+    <!-- the speed dialog's minus and plus on a touch screen, beside the slider -->
+    <string name="speed_down_fine">Медленнее на 0,01</string>
+    <string name="speed_up_fine">Быстрее на 0,01</string>
 
     <!--Settings -->
     <string name="setting_theme">Тема</string>
@@ -114,6 +117,8 @@
     <string name="sort_title_artist">По исполнителю</string>
     <string name="sort_title_series">По серии</string>
     <string name="sort_title_saved">По загруженному</string>
+    <!-- Загруженные only: the book listened to last on top (FavoritePresenter) -->
+    <string name="sort_title_listened">По дате прослушивания</string>
     <string name="genre_sort_none">Без сортировки</string>
     <string name="genre_sort_name">От А до Я</string>
     <string name="genre_sort_name_desc">От Я до А</string>
@@ -162,6 +167,7 @@
     <string name="sort_value_artist" translatable="false">artist</string>
     <string name="sort_value_series" translatable="false">series</string>
     <string name="sort_value_saved" translatable="false">saved</string>
+    <string name="sort_value_listened" translatable="false">listened</string>
     <string name="filter">Фильтр</string>
     <string name="filter_series">Серии</string>
     <string name="pref_dowland_path">Папка для загрузок</string>

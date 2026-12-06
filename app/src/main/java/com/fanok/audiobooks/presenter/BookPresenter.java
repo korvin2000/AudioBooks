@@ -1,6 +1,5 @@
 package com.fanok.audiobooks.presenter;
 
-import static com.fanok.audiobooks.Consts.getAttributeColor;
 import static com.fanok.audiobooks.util.DownloadUtil.getDownloadManager;
 
 import android.annotation.SuppressLint;
@@ -12,12 +11,10 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.IBinder;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -139,13 +136,15 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
 
     private static float speed = 1;
 
-    /**
-     * The speed dialog's step, 0.05x, one grid for both its controls: the slider (touch screens) and minus / plus (TV),
-     * from PlaybackSettings.MIN_SPEED to MAX_SPEED.
-     */
+    /** The speed dialog's minus / plus on a TV: 0.05x a press, from PlaybackSettings.MIN_SPEED to MAX_SPEED. */
     private static final int SPEED_STEPS_PER_UNIT = 20;
+    /**
+     * A touch screen's finer grid, 0.01x, one for both its controls: the slider and the minus / plus beside the speed,
+     * which reach any hundredth a finger cannot hit on the slider.
+     */
+    private static final int FINE_STEPS_PER_UNIT = 100;
     /** A D-pad press on the slider: 0.25x. */
-    private static final int SPEED_KEY_STEPS = 5;
+    private static final int SPEED_KEY_STEPS = 25;
 
     /** The open speed dialog, or null; it belongs to the current screen and goes with it. */
     private AlertDialog mSpeedDialog;
@@ -272,26 +271,32 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         return text + "×";
     }
 
-    /** The speed dialog's slider position of {@code value}. */
+    /** The speed dialog's slider position of {@code value} (0.01x a position). */
     static int speedStep(float value) {
-        return Math.round((PlaybackSettings.clampSpeed(value) - PlaybackSettings.MIN_SPEED) * SPEED_STEPS_PER_UNIT);
+        return Math.round((PlaybackSettings.clampSpeed(value) - PlaybackSettings.MIN_SPEED) * FINE_STEPS_PER_UNIT);
     }
 
     /** The speed at a slider position, rounded to hundredths. */
     static float speedAt(int step) {
-        float value = PlaybackSettings.MIN_SPEED + (float) step / SPEED_STEPS_PER_UNIT;
+        float value = PlaybackSettings.MIN_SPEED + (float) step / FINE_STEPS_PER_UNIT;
         return PlaybackSettings.clampSpeed(Math.round(value * 100) / 100f);
     }
 
-    /**
-     * The speed one press of the dialog's minus ({@code direction} -1) or plus (+1) away: the next 0.05x step strictly
-     * below or above (1,25× goes to 1,2× or 1,3×; 1,23× from a media controller to 1,2× or 1,25×), within the player's
-     * range. A speed off a step only by float rounding counts as on it; the result is always a whole step, no drift.
-     */
+    /** {@link #speedStepped(float, int, int)} on a TV's 0.05x grid. */
     static float speedStepped(float value, int direction) {
-        double steps = PlaybackSettings.clampSpeed(value) * (double) SPEED_STEPS_PER_UNIT;
+        return speedStepped(value, direction, SPEED_STEPS_PER_UNIT);
+    }
+
+    /**
+     * The speed one press of the dialog's minus ({@code direction} -1) or plus (+1) away: the next step of the grid of
+     * {@code perUnit} steps a unit strictly below or above (at 0.05x 1,25× goes to 1,2× or 1,3×; 1,23× from a media
+     * controller to 1,2× or 1,25×), within the player's range. A speed off a step only by float rounding counts as on
+     * it; the result is always a whole step, no drift.
+     */
+    static float speedStepped(float value, int direction, int perUnit) {
+        double steps = PlaybackSettings.clampSpeed(value) * (double) perUnit;
         int next = direction > 0 ? (int) Math.floor(steps + 1e-3) + 1 : (int) Math.ceil(steps - 1e-3) - 1;
-        return PlaybackSettings.clampSpeed(next / (float) SPEED_STEPS_PER_UNIT);
+        return PlaybackSettings.clampSpeed(next / (float) perUnit);
     }
 
     /** Plays at this speed without keeping it: the speed dialog's slider lets it be heard before OK. */
@@ -478,8 +483,9 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
 
     /**
      * A TV gets minus and plus buttons (a remote moves a slider in big jumps), and each press keeps the speed at once:
-     * «Закрыть», back or a tap outside only close. A touch screen gets the slider: the speed is heard while it changes,
-     * only OK keeps it, and Cancel, back or a tap outside return to the speed the dialog opened with.
+     * «Закрыть», back or a tap outside only close. A touch screen gets them too, finer, over the slider: the speed is
+     * heard while it changes, only OK keeps it, and Cancel, back or a tap outside return to the speed the dialog
+     * opened with.
      */
     @Override
     public void buttonSpeedClick(View view) {
@@ -493,7 +499,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         final AlertDialog.Builder popDialog = new AlertDialog.Builder(view.getContext());
         popDialog.setIcon(R.drawable.ic_speedometer);
         popDialog.setTitle(view.getContext().getString(R.string.title_set_speed_popup));
-        popDialog.setView(tv ? speedButtons(view.getContext()) : speedSlider(view.getContext(), chosen));
+        popDialog.setView(speedStepper(view.getContext(), tv, chosen));
 
         if (tv) {
             popDialog.setPositiveButton(R.string.close, null);
@@ -523,16 +529,31 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         mSpeedDialog = popDialog.show();
     }
 
-    /** The speed dialog's slider with the speed above it; {@code chosen[0]} follows it. */
-    private View speedSlider(Context context, final float[] chosen) {
-        final LinearLayout linearLayout = new LinearLayout(context);
-        linearLayout.setOrientation(LinearLayout.VERTICAL);
-        final TextView textView = new TextView(context);
-        textView.setGravity(Gravity.CENTER_HORIZONTAL);
-        textView.setText(speedText(chosen[0]));
-        textView.setTextColor(getAttributeColor(textView.getContext(), R.attr.colorPrimaryText));
-        linearLayout.addView(textView);
-        final SeekBar seek = new SeekBar(context);
+    /**
+     * The speed dialog's minus, speed and plus. On a TV a press moves the speed by 0.05x and keeps it, from the speed
+     * kept now (a media controller may have changed it while the dialog is open). On a touch screen a press moves it by
+     * 0.01x and the slider under it by any hundredth: both play {@code chosen[0]} without keeping it.
+     */
+    private View speedStepper(Context context, boolean tv, final float[] chosen) {
+        final View content = LayoutInflater.from(context).inflate(R.layout.dialog_stepper, null);
+        final TextView value = content.findViewById(R.id.stepValue);
+        final View down = content.findViewById(R.id.stepDown);
+        final View up = content.findViewById(R.id.stepUp);
+        down.setContentDescription(context.getString(tv ? R.string.speed_down : R.string.speed_down_fine));
+        up.setContentDescription(context.getString(tv ? R.string.speed_up : R.string.speed_up_fine));
+        value.setText(speedText(chosen[0]));
+        // never disabled at an end: a focused button that turns disabled sends a TV remote's focus elsewhere
+        if (tv) {
+            View.OnClickListener step = button -> {
+                setSpeed(speedStepped(speed, button == up ? 1 : -1));
+                value.setText(speedText(speed));
+            };
+            down.setOnClickListener(step);
+            up.setOnClickListener(step);
+            return content;
+        }
+        final SeekBar seek = content.findViewById(R.id.stepSlider);
+        seek.setVisibility(View.VISIBLE);
         //no SeekBar.setMin below API 26: position 0 is PlaybackSettings.MIN_SPEED, the end MAX_SPEED
         seek.setMax(speedStep(PlaybackSettings.MAX_SPEED));
         seek.setKeyProgressIncrement(SPEED_KEY_STEPS);
@@ -540,9 +561,9 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                chosen[0] = speedAt(progress);
-                textView.setText(speedText(chosen[0]));
-                if (fromUser) {
+                if (fromUser) { // the buttons move it too, after setting chosen[0] themselves
+                    chosen[0] = speedAt(progress);
+                    value.setText(speedText(chosen[0]));
                     playAtSpeed(chosen[0]);
                 }
             }
@@ -557,25 +578,14 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
 
             }
         });
-        linearLayout.addView(seek);
-        return linearLayout;
-    }
-
-    /**
-     * The speed dialog's minus, speed and plus (TV): a press moves the speed by 0.05x and keeps it, from the speed kept
-     * now (a media controller may have changed it while the dialog is open).
-     */
-    private View speedButtons(Context context) {
-        final View content = LayoutInflater.from(context).inflate(R.layout.dialog_speed, null);
-        final TextView value = content.findViewById(R.id.speedValue);
-        value.setText(speedText(speed));
         View.OnClickListener step = button -> {
-            setSpeed(speedStepped(speed, button.getId() == R.id.speedUp ? 1 : -1));
-            value.setText(speedText(speed));
+            chosen[0] = speedStepped(chosen[0], button == up ? 1 : -1, FINE_STEPS_PER_UNIT);
+            value.setText(speedText(chosen[0]));
+            seek.setProgress(speedStep(chosen[0]));
+            playAtSpeed(chosen[0]);
         };
-        // never disabled at an end: a focused button that turns disabled sends a TV remote's focus elsewhere
-        content.findViewById(R.id.speedDown).setOnClickListener(step);
-        content.findViewById(R.id.speedUp).setOnClickListener(step);
+        down.setOnClickListener(step);
+        up.setOnClickListener(step);
         return content;
     }
 

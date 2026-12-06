@@ -38,6 +38,10 @@ public interface AudioDao {
     @Query("UPDATE audio SET time = :time WHERE url_book = :urlBook")
     int setTime(String urlBook, int time);
 
+    /** The seconds, only while the row's chapter is {@code name}. */
+    @Query("UPDATE audio SET time = :time WHERE url_book = :urlBook AND name = :name")
+    int setTimeIn(String urlBook, String name, int time);
+
     @Query("SELECT * FROM audio")
     List<AudioEntity> getAll();
 }

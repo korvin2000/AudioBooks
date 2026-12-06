@@ -78,6 +78,12 @@
                 <item
                     android:id="@+id/saved"
                     android:title="@string/sort_title_saved" />
+
+                <!-- Загруженные only (FavoriteFragment), their default order there -->
+                <item
+                    android:id="@+id/listened"
+                    android:title="@string/sort_title_listened"
+                    android:visible="false" />
             </group>
         </menu>
     </item>

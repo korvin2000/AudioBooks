@@ -150,16 +150,38 @@
                 tools:text="150%" />
         </LinearLayout>
 
-        <!-- night sound is the app's own, like the balance: independent of the switch above -->
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/equalizer_night"
+        <!-- night sound and skip silence are the app's own, like the balance: independent of the switch above; side
+             by side, so the dialog is no taller than with one -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
             android:paddingLeft="16dp"
-            android:paddingRight="16dp"
-            android:text="@string/equalizer_night"
-            android:textSize="16sp" />
+            android:paddingRight="16dp">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/equalizer_night"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/equalizer_night"
+                android:textSize="15sp" />
+
+            <Space
+                android:layout_width="16dp"
+                android:layout_height="0dp" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/equalizer_skip_silence"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/skip_silence"
+                android:textSize="15sp" />
+        </LinearLayout>
 
         <Spinner
             android:id="@+id/equalizer_preset_spinner"

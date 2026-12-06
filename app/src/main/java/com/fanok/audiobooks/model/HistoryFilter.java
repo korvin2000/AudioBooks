@@ -8,7 +8,8 @@ import com.fanok.audiobooks.R;
 
 /**
  * The history's two filters, both remembered: the listening status (the switcher on the left of the toolbar) and
- * the period of the last opening of the book's page (the calendar on the right).
+ * the period of the last opening of the book's page (the calendar on the right). Every status narrows the history:
+ * «Вся история» is the books played (listening and listened), «Просмотренные» the ones only opened.
  */
 public final class HistoryFilter {
     public static final int STATUS_ALL = 0;
@@ -22,6 +23,8 @@ public final class HistoryFilter {
     public static final int PERIOD_WEEK = 3;
     public static final int PERIOD_DAY = 4;
 
+    /** The statuses as the switcher lists them (their values are stored, so they keep their numbers). */
+    public static final int[] STATUS_ORDER = {STATUS_LISTENING, STATUS_FINISHED, STATUS_NOT_STARTED, STATUS_ALL};
     /** The names of the statuses and of the periods, by value. */
     public static final int[] STATUS_TITLES = {R.string.history_all, R.string.history_not_started,
             R.string.history_listening, R.string.history_finished};
@@ -56,17 +59,20 @@ public final class HistoryFilter {
         prefs(context).edit().putInt(PREF_PERIOD, period).apply();
     }
 
-    /** A status or a period narrows the history. */
-    public static boolean active(@NonNull Context context) {
-        return status(context) != STATUS_ALL || period(context) != PERIOD_ALL;
-    }
-
-    /** The status of a book listened to {@code percent} (ListeningProgress; -1 is no progress at all). */
+    /**
+     * The status of a book listened to {@code percent} (ListeningProgress): never played is only viewed; any other,
+     * its share unknown (-1) or 0 too, is being listened to until it reaches 100.
+     */
     public static int statusOf(int percent) {
-        if (percent <= 0) {
+        if (percent == ListeningProgress.NOT_STARTED) {
             return STATUS_NOT_STARTED;
         }
         return percent >= 100 ? STATUS_FINISHED : STATUS_LISTENING;
+    }
+
+    /** Whether a book of {@code bookStatus} is in the list of {@code status}: «Вся история» is the books played. */
+    public static boolean shows(int status, int bookStatus) {
+        return status == STATUS_ALL ? bookStatus != STATUS_NOT_STARTED : bookStatus == status;
     }
 
     /**

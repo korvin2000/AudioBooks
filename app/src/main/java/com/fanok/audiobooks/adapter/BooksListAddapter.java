@@ -345,7 +345,7 @@ public class BooksListAddapter extends RecyclerView.Adapter<BooksListAddapter.My
 
             if (procent) {
                 Integer pct = best(progressCache, book.getUrl());
-                if (pct == null || pct == -1) {
+                if (pct == null || pct < 0) { // unknown, or never played (only opened): no "0%"
                     setVisible(false);
                 } else {
                     mDonutProgress.setProgress(pct);
