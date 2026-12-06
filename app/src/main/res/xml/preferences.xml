@@ -143,21 +143,57 @@
             android:summary="@string/reproduction_desc"
             android:title="@string/reproduction_keep" />
 
-        <CheckBoxPreference
-            android:defaultValue="true"
+        <!-- the folded player's buttons beside play (BookActivity.bindTopSideButtons), one of the two checkboxes
+             always on (SettingsFragment), and the steps of rewind/forward (SeekStep) -->
+        <PreferenceScreen
             android:icon="@drawable/ic_skip_pref"
-            android:key="seekButtonsPref"
+            android:key="player_buttons"
             android:summary="@string/seek_buttons_desc"
-            android:title="@string/seek_buttons" />
-
-        <ListPreference
-            android:defaultValue="30"
-            android:dialogTitle="@string/seek_step"
-            android:entries="@array/seek_step_titles"
-            android:entryValues="@array/seek_step_values"
-            android:icon="@drawable/ic_seek_step_pref"
-            android:key="seek_step"
-            android:title="@string/seek_step" />
+            android:title="@string/seek_buttons">
+            <PreferenceCategory android:title="@string/folded_player">
+                <CheckBoxPreference
+                    android:defaultValue="false"
+                    android:key="chapterButtonsPref"
+                    android:summary="@string/chapter_buttons_desc"
+                    android:title="@string/chapter_buttons" />
+                <CheckBoxPreference
+                    android:defaultValue="true"
+                    android:key="seekButtonsPref"
+                    android:summary="@string/seek_buttons_seek_desc"
+                    android:title="@string/seek_buttons_seek" />
+                <ListPreference
+                    android:defaultValue="smooth"
+                    android:dependency="seekButtonsPref"
+                    android:dialogTitle="@string/seek_mode"
+                    android:entries="@array/seek_mode_titles"
+                    android:entryValues="@array/seek_mode_values"
+                    android:key="seek_mode"
+                    android:title="@string/seek_mode" />
+            </PreferenceCategory>
+            <PreferenceCategory android:title="@string/seek_step">
+                <ListPreference
+                    android:defaultValue="30"
+                    android:dialogTitle="@string/seek_step_single"
+                    android:entries="@array/seek_step_titles"
+                    android:entryValues="@array/seek_step_values"
+                    android:key="seek_step"
+                    android:title="@string/seek_step_single" />
+                <ListPreference
+                    android:defaultValue="10"
+                    android:dialogTitle="@string/seek_step_short"
+                    android:entries="@array/seek_step_short_titles"
+                    android:entryValues="@array/seek_step_short_values"
+                    android:key="seek_step_short"
+                    android:title="@string/seek_step_short" />
+                <ListPreference
+                    android:defaultValue="60"
+                    android:dialogTitle="@string/seek_step_long"
+                    android:entries="@array/seek_step_long_titles"
+                    android:entryValues="@array/seek_step_long_values"
+                    android:key="seek_step_long"
+                    android:title="@string/seek_step_long" />
+            </PreferenceCategory>
+        </PreferenceScreen>
 
         <CheckBoxPreference
             android:defaultValue="true"

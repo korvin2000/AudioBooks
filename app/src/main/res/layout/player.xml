@@ -76,8 +76,10 @@
                 android:textColor="?attr/colorPrimaryText"
                 android:visibility="gone" />
 
-            <!-- the playing chapter and, under it, where the book stands (BookActivity.bindProgress) -->
+            <!-- the playing chapter and, under it, where the book stands (BookActivity.bindProgress); gives way to the
+                 folded player's buttons when they leave it too little room (BookActivity.bindTopSideButtons) -->
             <LinearLayout
+                android:id="@+id/playerTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/text_margin"
@@ -141,7 +143,8 @@
                 android:visibility="gone" />
 
             <!-- the buttons take the row's full height: a tap above or below an icon plays, it does not open the
-                 sheet (mPlayer's click) -->
+                 sheet (mPlayer's click). Which show is set in "Кнопки плеера" (BookActivity.bindTopSideButtons):
+                 rewind/forward, a long pair outside them, chapters beside play -->
             <LinearLayout
                 android:id="@+id/topButtonsControls"
                 android:layout_width="wrap_content"
@@ -151,6 +154,29 @@
                 android:orientation="horizontal">
 
                 <ImageButton
+                    android:id="@+id/rewindLongTop"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/rewind_back"
+                    android:paddingStart="@dimen/text_margin"
+                    android:paddingEnd="@dimen/text_margin"
+                    android:scaleType="center"
+                    android:src="@drawable/ic_rewind_60"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/rewindTop"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/rewind_back"
+                    android:paddingStart="@dimen/text_margin"
+                    android:paddingEnd="@dimen/text_margin"
+                    android:scaleType="center"
+                    android:src="@drawable/ic_fast_rewind" />
+
+                <ImageButton
                     android:id="@+id/previousTop"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
@@ -158,7 +184,9 @@
                     android:contentDescription="@string/previous"
                     android:paddingStart="@dimen/text_margin"
                     android:paddingEnd="@dimen/text_margin"
-                    android:src="@drawable/ic_skip_previous" />
+                    android:scaleType="center"
+                    android:src="@drawable/ic_skip_previous"
+                    android:visibility="gone" />
 
                 <!-- on a round plate of the accent colour, the icon in the sheet's own: the plate is the background
                      and the colour a tint, so both outlast the icons BookActivity.setImageDrawable swaps -->
@@ -181,7 +209,32 @@
                     android:contentDescription="@string/next"
                     android:paddingStart="@dimen/text_margin"
                     android:paddingEnd="@dimen/text_margin"
-                    android:src="@drawable/ic_skip_next" />
+                    android:scaleType="center"
+                    android:src="@drawable/ic_skip_next"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/forwardTop"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/fast_forward"
+                    android:paddingStart="@dimen/text_margin"
+                    android:paddingEnd="@dimen/text_margin"
+                    android:scaleType="center"
+                    android:src="@drawable/ic_fast_forward" />
+
+                <ImageButton
+                    android:id="@+id/forwardLongTop"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/fast_forward"
+                    android:paddingStart="@dimen/text_margin"
+                    android:paddingEnd="@dimen/text_margin"
+                    android:scaleType="center"
+                    android:src="@drawable/ic_fast_forward_60"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
@@ -385,26 +438,34 @@
         android:padding="@dimen/text_margin">
 
         <ImageButton
-            android:id="@+id/rewind"
-            android:layout_width="wrap_content"
+            android:id="@+id/rewindLong"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/rewind_10"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_rewind_60" />
+
+        <ImageButton
+            android:id="@+id/rewind"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/rewind_10"
             android:scaleType="centerInside"
             android:src="@drawable/ic_rewind_30" />
 
 
         <ImageButton
             android:id="@+id/previousBottom"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/previous"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
-            android:scaleType="centerCrop"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_skip_previous" />
 
         <!-- as wide as before, on its plate (see playTop); the icon as large as its neighbours' glyphs -->
@@ -421,25 +482,33 @@
 
         <ImageButton
             android:id="@+id/nextBottom"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/next"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
-            android:scaleType="centerCrop"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_skip_next" />
 
         <ImageButton
             android:id="@+id/forward"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/forward_30"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
             android:scaleType="centerInside"
             android:src="@drawable/ic_fast_forward_30" />
+
+        <ImageButton
+            android:id="@+id/forwardLong"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/forward_30"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_fast_forward_60" />
 
 
     </LinearLayout>

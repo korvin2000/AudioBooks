@@ -57,7 +57,6 @@ import com.fanok.audiobooks.model.FavoritePeople;
 import com.fanok.audiobooks.net.AppProxy;
 import com.fanok.audiobooks.net.ProxyFinder;
 import com.fanok.audiobooks.pojo.BackupPOJO;
-import com.fanok.audiobooks.service.SeekStep;
 import com.fanok.audiobooks.service.SkipSilenceProcessor;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.StorageUtil;
@@ -433,6 +432,19 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
             });
             return true;
         });
+
+        // the folded player keeps chapters or rewind/forward beside play: the last of the two stays on
+        Preference.OnPreferenceChangeListener oneOn = (preference, newValue) -> {
+            CheckBoxPreference other = findPreference(
+                    "seekButtonsPref".equals(preference.getKey()) ? "chapterButtonsPref" : "seekButtonsPref");
+            if (Boolean.TRUE.equals(newValue) || other != null && other.isChecked()) {
+                return true;
+            }
+            Toast.makeText(requireContext(), R.string.player_buttons_none, Toast.LENGTH_SHORT).show();
+            return false;
+        };
+        preferenceChangeListner("chapterButtonsPref", oneOn);
+        preferenceChangeListner("seekButtonsPref", oneOn);
 
         SliderPreference fontScale = findPreference(FontScale.PREF);
         if (fontScale != null) {
@@ -1116,11 +1128,9 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
     private void updatePrefSummary(Preference p) {
         if (p instanceof ListPreference) {
             ListPreference listPref = (ListPreference) p;
-            p.setSummary(SeekStep.PREF.equals(p.getKey())
-                    ? getString(R.string.seek_step_summary, listPref.getEntry())
-                    : DownloadStorageHelper.PREF_FOLDER_LAYOUT.equals(p.getKey())
-                            ? getString(R.string.folder_layout_summary, listPref.getEntry())
-                            : listPref.getEntry());
+            p.setSummary(DownloadStorageHelper.PREF_FOLDER_LAYOUT.equals(p.getKey())
+                    ? getString(R.string.folder_layout_summary, listPref.getEntry())
+                    : listPref.getEntry());
         } else if (p instanceof EditTextPreference) {
             EditTextPreference editTextPref = (EditTextPreference) p;
             if (p.getTitle().toString().toLowerCase().contains("password")) {

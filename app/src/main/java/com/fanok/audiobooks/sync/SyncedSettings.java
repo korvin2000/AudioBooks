@@ -35,6 +35,7 @@ final class SyncedSettings {
 
     /** Default preferences holding text. */
     private static final List<String> TEXTS = Arrays.asList("pref_theme", "books_adapter_layout_pref", "seek_step",
+            "seek_step_short", "seek_step_long", "seek_mode",
             "pref_sort_favorite", "pref_start_screen", Sources.PREF, Sources.SELECTED,
             GenrePicks.PREF_FAVORITES);
     /** The list settings among them, with the array of their values. */
@@ -45,7 +46,8 @@ final class SyncedSettings {
             "toolbar_speed", "toolbar_download", "toolbar_sleep_timer", "toolbar_car_mode", "toolbar_equalizer",
             "toolbar_bookmarks", "toolbar_settings",
             "toolbar_open_site", "toolbar_main_screen", "toolbar_refresh", "autoPlayPref", "reproductionPref",
-            "seekButtonsPref", "seekToPausePref", "rewind_back", "safeNavigationPref", "scrollToSelectedPref",
+            "seekButtonsPref", "chapterButtonsPref", "seekToPausePref", "rewind_back", "safeNavigationPref",
+            "scrollToSelectedPref",
             "search_pref", "pref_play_last_book", "flip_pause", SkipSilenceProcessor.PREF));
     /** Settings of the {@link StorageUtil#STORAGE} file: a float and a JSON text. */
     private static final String SPEED = "speed", EQUALIZER = "equalizer";
@@ -57,6 +59,9 @@ final class SyncedSettings {
         LISTS.put("pref_theme", R.array.settings_them_values);
         LISTS.put("books_adapter_layout_pref", R.array.books_adapter_layout_values);
         LISTS.put("seek_step", R.array.seek_step_values);
+        LISTS.put("seek_step_short", R.array.seek_step_short_values);
+        LISTS.put("seek_step_long", R.array.seek_step_long_values);
+        LISTS.put("seek_mode", R.array.seek_mode_values);
         LISTS.put("pref_sort_favorite", R.array.settings_sort_values);
         LISTS.put("pref_start_screen", R.array.settings_start_screen_values);
     }

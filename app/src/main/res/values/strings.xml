@@ -468,7 +468,18 @@
     <string name="seekTo">Перемотка</string>
     <string name="seekToPauseDesc">Снимать плеер с паузы во время перемотки</string>
     <string name="seek_buttons">Кнопки плеера</string>
-    <string name="seek_buttons_desc">Перемотка вместо навигации по главам</string>
+    <string name="seek_buttons_desc">Кнопки плеера внизу экрана книги и шаг перемотки</string>
+    <!-- the folded player at the bottom of the book's screen: which buttons are beside play -->
+    <string name="folded_player">Плеер внизу экрана книги</string>
+    <string name="chapter_buttons">Навигация по главам</string>
+    <string name="chapter_buttons_desc">Кнопки предыдущей и следующей главы</string>
+    <string name="seek_buttons_seek">Перемотка</string>
+    <string name="seek_buttons_seek_desc">Кнопки перемотки назад и вперёд</string>
+    <string name="player_buttons_none">Нужна хотя бы навигация по главам или перемотка</string>
+    <string name="seek_mode">Вид перемотки</string>
+    <string name="seek_step_single">Одна кнопка</string>
+    <string name="seek_step_short">Короткая</string>
+    <string name="seek_step_long">Длинная</string>
     <string name="safe_navigation">Безопасная навигация</string>
     <string name="safe_navigation_desc">Подтверждение перехода по главам/трекам</string>
     <string name="confirm_previous_chapter">Перейти к предыдущей главе?</string>
@@ -852,7 +863,6 @@
     <string name="got_it">Понял</string>
     <!-- seek step of a tap on rewind/forward (player screen, notification, headset, car) -->
     <string name="seek_step">Шаг перемотки</string>
-    <string name="seek_step_summary">Изменение шага перемотки: %s</string>
     <string name="seek_back_n">Назад на %d секунд</string>
     <string name="seek_forward_n">Вперёд на %d секунд</string>
     <!-- the timer button of the player notification -->

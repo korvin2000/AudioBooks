@@ -119,6 +119,42 @@
         <item>30</item>
         <item>45</item>
     </string-array>
+    <string-array name="seek_step_short_titles">
+        <item>5 сек</item>
+        <item>10 сек</item>
+        <item>15 сек</item>
+        <item>20 сек</item>
+    </string-array>
+    <string-array name="seek_step_short_values" translatable="false">
+        <item>5</item>
+        <item>10</item>
+        <item>15</item>
+        <item>20</item>
+    </string-array>
+    <string-array name="seek_step_long_titles">
+        <item>30 сек</item>
+        <item>45 сек</item>
+        <item>60 сек</item>
+        <item>90 сек</item>
+    </string-array>
+    <string-array name="seek_step_long_values" translatable="false">
+        <item>30</item>
+        <item>45</item>
+        <item>60</item>
+        <item>90</item>
+    </string-array>
+
+    <!-- the folded player's rewind/forward (BookActivity.bindTopSideButtons) -->
+    <string-array name="seek_mode_titles">
+        <item>Плавная с автоускорением</item>
+        <item>Фиксированная (одна кнопка)</item>
+        <item>Фиксированная (длинная + короткая)</item>
+    </string-array>
+    <string-array name="seek_mode_values" translatable="false">
+        <item>smooth</item>
+        <item>single</item>
+        <item>double</item>
+    </string-array>
 
     <string-array name="folder_layout_titles">
         <item>Вложенные папки (источник/название/чтец)</item>
