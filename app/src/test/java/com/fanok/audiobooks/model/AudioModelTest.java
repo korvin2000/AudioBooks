@@ -14,6 +14,8 @@ import com.fanok.audiobooks.source.Audioboo;
 import com.fanok.audiobooks.source.Izibuk;
 import com.fanok.audiobooks.source.Knigavuhe;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.BookUnavailableException;
+import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.net.RateLimitedException;
 import com.fanok.audiobooks.net.SiteHttp;
@@ -285,7 +287,27 @@ public class AudioModelTest {
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> AudioModel.load("https://akniga.org/collection/letnie-priklyucheniya/",
                         url -> Jsoup.parse(text("akniga/collection.html"), url)));
-        assertTrue(e.getMessage(), e.getMessage().contains("no playable chapters in akniga book (0 skipped)"));
+        // the report says why: the page (with the site's key, as every akniga page) had no book id
+        assertTrue(e.getMessage(), e.getMessage().contains("no playable chapters in akniga book, no player on the page,"
+                + " no bid at /collection/letnie-priklyucheniya/ (0 skipped)"));
+    }
+
+    @Test
+    public void aknigaBookTheSiteRefusesIsUnavailableNotAChangedSite() throws IOException {
+        // live answer of /ajax/b to a book the site does not play (its player: «Аудиокнига временно недоступна»)
+        String refused = "{\"error\":true,\"sMsgTitle\":\"\",\"sMsg\":\"\",\"bStateError\":false}";
+        assertThrows(BookUnavailableException.class, () -> Akniga.parseTracks(page("akniga", AKNIGA), refused, AKNIGA));
+        // the site's own word: not repeated (siteAnswersAreNotRetried), not re-read from the page's text by load
+        assertTrue(AudioModel.declared(new BookUnavailableException(AKNIGA)));
+        assertTrue(AudioModel.declared(new VideoOnlyException(AKNIGA, "https://youtu.be/x")));
+        assertFalse(AudioModel.declared(new IllegalStateException("no playable chapters")));
+        // an "error":false flag is no refusal; an answer without a stream names its fields and the site's message
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> Akniga.parseTracks(Jsoup.parse(""),
+                "{\"error\":false,\"sMsgTitle\":\"Ошибка\",\"sMsg\":\"Книга недоступна\",\"bStateError\":true}",
+                AKNIGA));
+        assertFalse(e instanceof BookUnavailableException);
+        assertTrue(e.getMessage(), e.getMessage().contains("in akniga book, no stream in the answer "
+                + "[error, sMsgTitle, sMsg, bStateError] «Книга недоступна» (0 skipped)"));
     }
 
     @Test
@@ -315,8 +337,9 @@ public class AudioModelTest {
     @Test
     public void siteAnswersAreNotRetried() {
         for (Exception answer : new Exception[]{new HttpStatusException("x", 404, KNIGAVUHE),
-                new RateLimitedException(KNIGAVUHE, 0), new CookesExeption(KNIGAVUHE),
-                new UnknownHostException("knigavuhe.org")}) {
+                new HttpStatusException("x", 500, KNIGAVUHE), new RateLimitedException(KNIGAVUHE, 0),
+                new CookesExeption(KNIGAVUHE), new UnknownHostException("knigavuhe.org"),
+                new BookUnavailableException(KNIGAVUHE), new VideoOnlyException(KNIGAVUHE, "https://youtu.be/x")}) {
             int[] calls = {0};
             AudioModel.audio(KNIGAVUHE, failing(calls, answer)).test().assertError(answer.getClass());
             assertEquals(answer.toString(), 1, calls[0]);
@@ -347,13 +370,35 @@ public class AudioModelTest {
     }
 
     @Test
-    public void transientIsANetworkFailureOnly() {
+    public void transientIsANetworkFailureOrASiteDownForAWhile() {
         assertTrue(AudioModel.isTransient(new SocketTimeoutException("timeout")));
         assertTrue(AudioModel.isTransient(new UncheckedIOException(new SocketException("reset"))));
         assertTrue(AudioModel.isTransient(new ProtocolException("unexpected end of stream")));
         assertFalse(AudioModel.isTransient(new IOException("not JSON")));
         assertFalse(AudioModel.isTransient(new UnknownHostException("knigavuhe.org")));
-        assertFalse(AudioModel.isTransient(new HttpStatusException("x", 503, KNIGAVUHE)));
+        // trace 01 (audioknigivse.ru): an overloaded host's 503, and its gateway's 502/504, say "not now"
+        for (int status : new int[]{502, 503, 504}) {
+            assertTrue(AudioModel.isTransient(new HttpStatusException("x", status, KNIGAVUHE)));
+        }
+        for (int status : new int[]{400, 403, 404, 410, 500}) {
+            assertFalse(AudioModel.isTransient(new HttpStatusException("x", status, KNIGAVUHE)));
+        }
+        assertFalse(AudioModel.isTransient(new RateLimitedException(KNIGAVUHE, 0)));
+    }
+
+    @Test
+    public void aSiteDownForAWhileIsAskedOnceMore() {
+        int[] calls = {0};
+        AudioModel.audio(KNIGAVUHE, failing(calls, new HttpStatusException("x", 503, KNIGAVUHE))).test()
+                .assertValueCount(1)
+                .assertComplete();
+        assertEquals(2, calls[0]);
+        calls[0] = 0;
+        AudioModel.audio(KNIGAVUHE, failing(calls, new HttpStatusException("x", 503, KNIGAVUHE),
+                new HttpStatusException("x", 502, KNIGAVUHE))).test()
+                .assertNoValues()
+                .assertError(e -> e instanceof HttpStatusException && ((HttpStatusException) e).getStatusCode() == 502);
+        assertEquals(2, calls[0]);
     }
 
     @Test

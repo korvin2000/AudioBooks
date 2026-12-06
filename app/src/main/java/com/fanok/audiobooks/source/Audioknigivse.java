@@ -9,6 +9,7 @@ import static com.fanok.audiobooks.source.Html.text;
 import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -60,7 +61,7 @@ import org.jsoup.select.Elements;
  * {@code <li data-title data-url>} and no {@code <audio>}. MP3s on archive.org or chitalkin2.ru (shared with
  * slushkinvsem.ru), no headers needed; some old books point at unsigned {@code rN.audioknigi.xyz/<hash>/audio/NNN.mp3}
  * links that answer 403 with or without a Referer, so those parse but do not play. A taken-down book shows "Аудиокнига удалена по требованию правообладателя"
- * instead of the player. "Похожие аудиокниги" below. No comments.</li>
+ * instead of the player; a few (2021) have only a YouTube video there (the DLE media BBCode), no audio at all. "Похожие аудиокниги" below. No comments.</li>
  * </ul>
  */
 public final class Audioknigivse implements SourceParser {
@@ -101,6 +102,8 @@ public final class Audioknigivse implements SourceParser {
     /** "Name / Author (N)" (a few "Name/ Author"): the name, then the author with the number in the series. */
     private static final Pattern TITLE = Pattern.compile("^(.+?)\\s*/\\s+(.+?)(?:\\s*\\([^()]*\\))?$");
     private static final String ROWS = ".short-info-item";
+    /** A template tag the site leaves unprocessed in a text: {@code [banner_pleer]{banner_pleer}[/banner_pleer]}. */
+    private static final Pattern TEMPLATE_TAG = Pattern.compile("\\[(banner_\\w+)][^\\[]*\\[/\\1]");
 
     // ---------------------------------------------------------------- SourceParser
 
@@ -346,14 +349,15 @@ public final class Audioknigivse implements SourceParser {
         if (text != null) {
             Element own = text.clone();
             own.select("center, script, [id^=yandex_rtb], div:has(audio), .dleaudioplayer, .quote").remove();
-            description.setDescription(Html.paragraphs(own));
+            description.setDescription(TEMPLATE_TAG.matcher(Html.paragraphs(own)).replaceAll("").trim());
         }
         return description;
     }
 
     /**
      * One chapter per item of either DLE audio player: {@code <audio title><source src>} of the newer one,
-     * {@code <li data-title data-url>} of the older; a taken-down book is a {@link BookRemovedException}.
+     * {@code <li data-title data-url>} of the older; a taken-down book is a {@link BookRemovedException}, one the site
+     * tells only as a YouTube video (no audio BBCode, a media one; e.g. 2021's 4007) a {@link VideoOnlyException}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
         String title = parseDescription(doc).getTitle();
@@ -366,6 +370,10 @@ public final class Audioknigivse implements SourceParser {
         }
         if (chapters.isEmpty() && text(doc, ".mov-desc .quote").contains("удалена по требованию")) {
             throw new BookRemovedException(bookUrl);
+        }
+        String video = chapters.isEmpty() ? Dle.videoOnly(doc) : null;
+        if (video != null) {
+            throw new VideoOnlyException(bookUrl, video);
         }
         return chapters.done(bookUrl);
     }

@@ -2,6 +2,9 @@ package com.fanok.audiobooks.model;
 
 import androidx.annotation.NonNull;
 
+import com.fanok.audiobooks.CookesExeption;
+
+import org.jsoup.HttpStatusException;
 import org.jsoup.nodes.Document;
 
 import java.io.IOException;
@@ -14,8 +17,9 @@ import java.util.concurrent.FutureTask;
 /**
  * The book page shared by one opening of a book: the description (with its other books) and the chapter list are
  * loaded side by side and need the same page, which is fetched once. A fetch in flight is joined; a page that arrived is
- * reused for {@link #TTL_MS}; a failed fetch is never kept. Every caller gets its own copy, as parsers may change it. A
- * chapter refresh after a refused media address {@link #forget}s the page first, so it always reads a fresh one.
+ * reused for {@link #TTL_MS}; a failed fetch is never kept, and a joiner tries itself only when it broke, not when the
+ * site answered it. Every caller gets its own copy, as parsers may change it. A chapter refresh after a refused media
+ * address {@link #forget}s the page first, so it always reads a fresh one.
  */
 public final class BookPages {
 
@@ -86,10 +90,10 @@ public final class BookPages {
             return task.get().clone();
         } catch (ExecutionException e) {
             drop(url, task);
-            if (!mine && again) {
-                return fetch.get(url); // another caller's fetch failed (or was cancelled): this one tries itself
-            }
             Throwable cause = e.getCause();
+            if (!mine && again && !answered(cause)) {
+                return fetch.get(url); // another caller's fetch broke (or was cancelled): this one tries itself
+            }
             if (cause instanceof IOException) {
                 throw (IOException) cause;
             }
@@ -120,6 +124,15 @@ public final class BookPages {
         synchronized (PAGES) {
             PAGES.remove(url);
         }
+    }
+
+    /**
+     * The site answered the shared fetch (an HTTP status, a rate limit, a challenge): a joiner asking again at once gets
+     * the same and only adds to a burst an overloaded host refuses (nginx's own limit answers 503); its caller decides
+     * whether to ask later ({@code AudioModel.loadRetrying}).
+     */
+    private static boolean answered(Throwable cause) {
+        return cause instanceof HttpStatusException || cause instanceof CookesExeption;
     }
 
     private static void drop(String url, FutureTask<Document> task) {

@@ -361,6 +361,16 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     @Nullable
     private int[] ordinals;
     private int chapterIndex;
+    /**
+     * The book lists' legacy place (title and seconds) follows audio heard only: each start of playback records the
+     * place heard ({@link #recordChapter}), a chapter that follows one heard is recorded as it loads, and seconds are
+     * written while the book plays and once as it stops. A book only loaded (opened, restored) writes nothing: it
+     * stays «Просмотренные», and one marked listened keeps its mark until it plays.
+     */
+    private boolean chapterUnrecorded;
+    /** The book whose audio was heard since its legacy seconds were last written, or null. */
+    @Nullable
+    private String heardBook;
     @Nullable
     private PendingIntent contentIntent;
     private String imageUrl = "";
@@ -532,6 +542,12 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             if (isPlaying) {
+                //the place heard, whatever was written since (a mark, a place kept while it was only loaded)
+                if (hasBook() && chapterIndex >= 0 && chapterIndex < chapters.size()) {
+                    recordChapter(chapters.get(chapterIndex), chapterUnrecorded);
+                }
+                chapterUnrecorded = false;
+                heardBook = bookUrl;
                 checkpointNow(false); //the book now really plays: it is the last played, however short the session
                 startProgress();
                 onSleepTimerPlaying(true);
@@ -1307,10 +1323,18 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         //Play would prepare it under this chapter's identity (stopped first, so the empty player stays IDLE)
         player.stop();
         player.clearMediaItems();
+        //a chapter after one heard of this book (the next one, a jump) is its place now, even loaded paused; one only
+        //loaded (a book opened, restored) is recorded as it first plays
+        boolean heard = bookUrl != null && bookUrl.equals(heardBook);
+        heardBook = null;
         checkpointNow(false);
         Checkpoint here = snapshot();
-        if (freshChapter && (here == null || !keepsStoredPlace(here))) {
-            recordChapter(audio);
+        if (freshChapter) {
+            boolean record = here == null || !keepsStoredPlace(here);
+            chapterUnrecorded = record && !heard;
+            if (record && heard) {
+                recordChapter(audio, true);
+            }
         }
         publishMetadata();
         publishState();
@@ -1945,22 +1969,31 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 Log.w(TAG, "checkpoint listener failed", e); // a follower's failure is never the player's
             }
         }
-        //legacy book-level seconds, written for the book lists only
+        //legacy book-level seconds, written for the book lists only: while it plays and once as it stops, into the
+        //chapter they belong to; a book marked listened meanwhile (ListeningProgress.markListened) keeps its mark
         final String url = checkpoint.bookUrl;
+        if (!url.equals(heardBook)) {
+            return;
+        }
+        if (!player.isPlaying()) {
+            heardBook = null; // written once as it stops: a passive checkpoint later leaves the place be
+        }
         final int seconds = (int) (checkpoint.positionMs / 1000);
-        queueLegacyWrite("time:" + url, () -> mAudioDBModel.setTime(url, seconds));
+        AudioPOJO audio = chapterIndex >= 0 && chapterIndex < chapters.size() ? chapters.get(chapterIndex) : null;
+        final String name = audio != null && audio.getName() != null ? audio.getName() : "";
+        queueLegacyWrite("time:" + url, () -> mAudioDBModel.setTime(url, name, seconds));
     }
 
-    /** Legacy last-chapter title of the book, and the rating prompt counter, once per chapter played. */
-    private void recordChapter(@NonNull AudioPOJO audio) {
+    /**
+     * Legacy place of the book: the chapter's title and the seconds into it, in one write; {@code counted}: a chapter
+     * played, once each, for the rating prompt's counter.
+     */
+    private void recordChapter(@NonNull AudioPOJO audio, boolean counted) {
         final String url = bookUrl;
         final String name = audio.getName() != null ? audio.getName() : "";
-        final int seconds = (int) (startPositionMs / 1000);
-        queueLegacyWrite("chapter:" + url, () -> {
-            mAudioDBModel.add(url, name);
-            mAudioDBModel.setTime(url, seconds);
-        });
-        if (storage.loadShowRating()) {
+        final int seconds = (int) (currentPositionMs() / 1000);
+        queueLegacyWrite("chapter:" + url, () -> mAudioDBModel.add(url, name, seconds));
+        if (counted && storage.loadShowRating()) {
             int count = storage.loadCountAudioListneredForRating() + 1;
             if (count >= countAudioWereShowingRatingPopUp) {
                 storage.storeCountAudioListneredForRating(0);

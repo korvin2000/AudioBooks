@@ -3,6 +3,7 @@ package com.fanok.audiobooks.model;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.BookUnavailableException;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.interface_pacatge.book_content.AudioModelInterfece;
 import com.fanok.audiobooks.net.SiteHttp;
@@ -20,6 +21,7 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.util.ArrayList;
 import org.jetbrains.annotations.NotNull;
+import org.jsoup.HttpStatusException;
 import org.jsoup.nodes.Document;
 
 /**
@@ -82,15 +84,17 @@ public class AudioModel implements AudioModelInterfece {
 
     /**
      * {@link #load}, once more: after {@link #retryPauseMs} when the network broke it (no answer in time, a reset, a cut
-     * body); at once, from a fresh page ({@link BookPages#forget}), when what came was not usable — a copy of the page
-     * with the key of a session the site no longer holds, a player token the site refused (akniga), an answer that is
-     * no JSON. An HTTP status, a challenge or a book taken down is the site's answer: a repeat gets the same.
+     * body) or the site could not answer for now (a 503, {@link SiteHttp#isUnavailable}); at once, from a fresh page
+     * ({@link BookPages#forget}), when what came was not usable — a copy of the page with the key of a session the site
+     * no longer holds, a player token the site refused (akniga), an answer that is no JSON. Any other HTTP status, a rate
+     * limit, a challenge, a book taken down or one the site says it will not play now ({@link #declared}) is the site's
+     * answer: a repeat gets the same.
      */
     static ArrayList<AudioPOJO> loadRetrying(String url, PageSource pages) throws IOException, InterruptedException {
         try {
             return load(url, pages);
         } catch (IllegalStateException | JsonParseException e) {
-            if (e instanceof BookRemovedException) {
+            if (declared(e)) {
                 throw e;
             }
             BookPages.forget(Url.canonical(url));
@@ -103,10 +107,22 @@ public class AudioModel implements AudioModelInterfece {
         return load(url, pages);
     }
 
-    /** Pure: the network failed, not the site's answer (an HTTP status, a rate limit, an unknown host never is). */
+    /**
+     * Pure: the network failed, or the site could not answer for now ({@link SiteHttp#isUnavailable}); not the site's
+     * answer (any other HTTP status, a rate limit, an unknown host never is).
+     */
     static boolean isTransient(Throwable e) {
         Throwable t = e instanceof UncheckedIOException ? e.getCause() : e; // jsoup wraps body-read failures
-        return t instanceof SocketTimeoutException || t instanceof SocketException || t instanceof ProtocolException;
+        return t instanceof SocketTimeoutException || t instanceof SocketException || t instanceof ProtocolException
+                || t instanceof HttpStatusException && SiteHttp.isUnavailable(((HttpStatusException) t).getStatusCode());
+    }
+
+    /**
+     * Pure: {@code e} is what the site itself says of the book — taken down ({@link BookRemovedException}, a video in
+     * its place included) or not played now ({@link BookUnavailableException}) — not a page the parser could not read.
+     */
+    static boolean declared(Throwable e) {
+        return e instanceof BookRemovedException || e instanceof BookUnavailableException;
     }
 
     /** A provider's parser: {@code base} is the page's final URL, which relative media URLs resolve against. */
@@ -125,7 +141,7 @@ public class AudioModel implements AudioModelInterfece {
         try {
             return parser.parse(doc, location(doc, url));
         } catch (IllegalStateException e) {
-            if (BookRemovedException.isNotice(doc.text())) {
+            if (!declared(e) && BookRemovedException.isNotice(doc.text())) {
                 throw new BookRemovedException(url);
             }
             throw e;

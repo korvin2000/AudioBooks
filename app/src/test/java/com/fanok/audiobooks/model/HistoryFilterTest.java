@@ -1,6 +1,7 @@
 package com.fanok.audiobooks.model;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.fanok.audiobooks.R;
@@ -13,12 +14,31 @@ public class HistoryFilterTest {
 
     @Test
     public void statusFollowsThePercent() {
-        assertEquals(HistoryFilter.STATUS_NOT_STARTED, HistoryFilter.statusOf(-1));
-        assertEquals(HistoryFilter.STATUS_NOT_STARTED, HistoryFilter.statusOf(0));
+        // only a book never played is «Просмотренные»: one played, its share unknown or 0 so far, is «Слушаю»
+        assertEquals(HistoryFilter.STATUS_NOT_STARTED, HistoryFilter.statusOf(ListeningProgress.NOT_STARTED));
+        assertEquals(HistoryFilter.STATUS_LISTENING, HistoryFilter.statusOf(-1));
+        assertEquals(HistoryFilter.STATUS_LISTENING, HistoryFilter.statusOf(0));
         assertEquals(HistoryFilter.STATUS_LISTENING, HistoryFilter.statusOf(1));
         assertEquals(HistoryFilter.STATUS_LISTENING, HistoryFilter.statusOf(99));
         assertEquals(HistoryFilter.STATUS_FINISHED, HistoryFilter.statusOf(100));
         assertEquals(HistoryFilter.STATUS_FINISHED, HistoryFilter.statusOf(101));
+    }
+
+    @Test
+    public void allHistoryIsTheBooksPlayed() {
+        assertTrue(HistoryFilter.shows(HistoryFilter.STATUS_ALL, HistoryFilter.STATUS_LISTENING));
+        assertTrue(HistoryFilter.shows(HistoryFilter.STATUS_ALL, HistoryFilter.STATUS_FINISHED));
+        assertFalse(HistoryFilter.shows(HistoryFilter.STATUS_ALL, HistoryFilter.STATUS_NOT_STARTED));
+        assertTrue(HistoryFilter.shows(HistoryFilter.STATUS_NOT_STARTED, HistoryFilter.STATUS_NOT_STARTED));
+        assertFalse(HistoryFilter.shows(HistoryFilter.STATUS_LISTENING, HistoryFilter.STATUS_FINISHED));
+    }
+
+    @Test
+    public void switcherListsListeningFirstAndEveryStatusOnce() {
+        assertEquals(HistoryFilter.STATUS_LISTENING, HistoryFilter.STATUS_ORDER[0]);
+        assertEquals(HistoryFilter.STATUS_TITLES.length, HistoryFilter.STATUS_ORDER.length);
+        assertEquals(0 + 1 + 2 + 3, HistoryFilter.STATUS_ORDER[0] + HistoryFilter.STATUS_ORDER[1]
+                + HistoryFilter.STATUS_ORDER[2] + HistoryFilter.STATUS_ORDER[3]);
     }
 
     @Test

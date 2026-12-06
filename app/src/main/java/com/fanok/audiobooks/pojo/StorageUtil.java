@@ -18,6 +18,8 @@ public class StorageUtil {
     private static final String[] LEGACY_PLAYBACK_KEYS = {"audioArrayList", "audioIndex", "urlBook", "imageUrl", "timeStart"};
     /** The URL of the book whose checkpoint was last written while it played. */
     private static final String KEY_LAST_PLAYED = "checkpoint_last_played";
+    /** Prefix of when a book's checkpoint was last written while it played (Загруженные «По дате прослушивания»). */
+    private static final String KEY_PLAYED_AT = "played_at:";
 
     private SharedPreferences preferences;
 
@@ -40,7 +42,8 @@ public class StorageUtil {
                 .putString(Checkpoint.key(checkpoint.bookUrl), value)
                 .putString(Checkpoint.KEY_LAST, value);
         if (playing) {
-            editor.putString(KEY_LAST_PLAYED, checkpoint.bookUrl);
+            editor.putString(KEY_LAST_PLAYED, checkpoint.bookUrl)
+                    .putLong(KEY_PLAYED_AT + checkpoint.bookUrl, System.currentTimeMillis());
         }
         for (String legacy : LEGACY_PLAYBACK_KEYS) {
             editor.remove(legacy);
@@ -57,6 +60,11 @@ public class StorageUtil {
     public Checkpoint loadCheckpoint(@NonNull String bookUrl) {
         Checkpoint checkpoint = Checkpoint.parse(preferences.getString(Checkpoint.key(bookUrl), null));
         return checkpoint != null && checkpoint.bookUrl.equals(bookUrl) ? checkpoint : null;
+    }
+
+    /** @return when the book was last heard (epoch ms), or -1 when not since this was kept */
+    public long loadPlayedAt(@NonNull String bookUrl) {
+        return preferences.getLong(KEY_PLAYED_AT + bookUrl, -1);
     }
 
     /** @return the most recently written checkpoint, or null */

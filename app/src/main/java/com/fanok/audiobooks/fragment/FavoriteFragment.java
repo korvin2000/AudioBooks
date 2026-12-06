@@ -203,6 +203,7 @@ public class FavoriteFragment extends MvpAppCompatFragment implements FavoriteVi
                 if(table==TABLE_SAVED){
                     menu.findItem(R.id.saved).setVisible(false);
                     menu.findItem(R.id.saved_filter).setVisible(false);
+                    menu.findItem(R.id.listened).setVisible(true); // the presenter's order, always set here
                 }
 
                 if (table == TABLE_FAVORITE || table == TABLE_SAVED) {
@@ -507,18 +508,24 @@ public class FavoriteFragment extends MvpAppCompatFragment implements FavoriteVi
         return text.isEmpty() ? name : context.getString(R.string.history_subtitle, name, text);
     }
 
-    /** The history's title: its listening status ("Слушаю ⌄"), a menu of the four. */
+    /** The history's title: its listening status ("Слушаю ⌄"), a menu of the four (HistoryFilter.STATUS_ORDER). */
     private void installHistorySwitcher() {
         Context context = requireContext();
         int status = HistoryFilter.status(context);
-        String[] names = new String[HistoryFilter.STATUS_TITLES.length];
-        for (int i = 0; i < names.length; i++) {
-            names[i] = context.getString(HistoryFilter.STATUS_TITLES[i]);
+        int[] order = HistoryFilter.STATUS_ORDER;
+        String[] names = new String[order.length];
+        int at = 0;
+        for (int i = 0; i < order.length; i++) {
+            names[i] = context.getString(HistoryFilter.STATUS_TITLES[order[i]]);
+            at = order[i] == status ? i : at;
         }
-        FavoritesSwitcher.install(this, R.drawable.ic_menu_history, names[status],
-                context.getString(R.string.history_switcher_desc, names[status]),
-                (activity, anchor, arrow) -> FavoritesSwitcher.choose(activity, anchor, arrow, names, status,
-                        chosen -> {
+        final int shown = at;
+        String name = names[shown];
+        FavoritesSwitcher.install(this, R.drawable.ic_menu_history, name,
+                context.getString(R.string.history_switcher_desc, name),
+                (activity, anchor, arrow) -> FavoritesSwitcher.choose(activity, anchor, arrow, names, shown,
+                        index -> {
+                            int chosen = order[index];
                             if (binding == null || chosen == status) {
                                 return;
                             }
@@ -552,9 +559,8 @@ public class FavoriteFragment extends MvpAppCompatFragment implements FavoriteVi
     }
 
     private void confirmClear() {
-        int message = table != TABLE_HISTORY ? R.string.confirm_clear_favorite
-                : HistoryFilter.active(requireContext()) ? R.string.history_confirm_clear_shown
-                : R.string.confirm_clear_history;
+        // every status of the history shows a part of it: what is shown goes
+        int message = table != TABLE_HISTORY ? R.string.confirm_clear_favorite : R.string.history_confirm_clear_shown;
         confirmClear(requireContext(), titleId != 0 ? titleId : R.string.app_name, message,
                 () -> mPresenter.clearAll());
     }
@@ -694,6 +700,13 @@ public class FavoriteFragment extends MvpAppCompatFragment implements FavoriteVi
         remove.setOnClickListener(view1 -> {
             dialog.dismiss();
             mPresenter.onRemove(book);
+        });
+
+        TextView markListened = layout.findViewById(R.id.markListened);
+        markListened.setVisibility(View.VISIBLE);
+        markListened.setOnClickListener(view1 -> {
+            dialog.dismiss();
+            mPresenter.onMarkListened(book);
         });
 
         genre.setVisibility(book.getUrlGenre() != null ? View.VISIBLE : View.GONE);

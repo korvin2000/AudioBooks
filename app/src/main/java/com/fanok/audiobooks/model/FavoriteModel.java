@@ -77,20 +77,20 @@ public class FavoriteModel implements
         });
     }
 
-    /** The status is the same percent the card's ring shows (ListeningProgress), whatever the ring's setting. */
+    /**
+     * The status is the same percent the card's ring shows (ListeningProgress), whatever the ring's setting; «Вся
+     * история» leaves out the books only viewed.
+     */
     @Override
     public Observable<ArrayList<BookPOJO>> getHistory(int status, long since) {
         return Observable.fromCallable(() -> {
             ArrayList<BookPOJO> books = mBooksDBModel.getHistorySince(since);
-            if (status == HistoryFilter.STATUS_ALL) {
-                return books;
-            }
             AudioDBModel position = new AudioDBModel(mContext);
             ArrayList<BookPOJO> matching = new ArrayList<>();
             try {
                 for (BookPOJO book : books) {
                     int percent = ListeningProgress.of(mAudioListDBModel, position, book.getUrl());
-                    if (HistoryFilter.statusOf(percent) == status) {
+                    if (HistoryFilter.shows(status, HistoryFilter.statusOf(percent))) {
                         matching.add(book);
                     }
                 }

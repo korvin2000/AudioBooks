@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.DescriptionPOJO;
@@ -315,6 +316,29 @@ public class AudioknigivseTest {
         } catch (BookRemovedException expected) {
             // the notice instead of the player
         }
+    }
+
+    /**
+     * A book the site tells only as a YouTube video (no audio BBCode, a media one; page saved 06.12.2026): not a
+     * changed site, a book with nothing to play here.
+     */
+    @Test
+    public void aBookToldOnlyAsAVideoIsNoChangedSite() throws IOException {
+        String url = S + "/audioknigi_vsem_horror/4007-chernyj-predel-djen-kuper.html";
+        Document doc = fixture("book-video.html", url);
+        DescriptionPOJO d = parser.description(doc, url);
+        assertEquals("Черный предел", d.getTitle());
+        assertEquals("Компания молодых людей решает посетить заброшенный город. Никто из них даже не подозревал, чем"
+                + " закончится это приключение...", d.getDescription()); // without the site's [banner_pleer] tag
+        try {
+            parser.tracks(doc, url);
+            fail();
+        } catch (VideoOnlyException expected) {
+            assertEquals(url + " (only a video: https://www.youtube.com/watch?v=Bgn2Lq57qGo)", expected.getMessage());
+        }
+        assertNull("a page with audio is no video-only one", Dle.videoOnly(fixture("book.html", BOOK)));
+        assertNull(Dle.videoOnly(fixture("book-old.html", BOOK)));
+        assertNull("a takedown is told as such", Dle.videoOnly(fixture("book-blocked.html", BOOK)));
     }
 
     @Test(expected = IllegalStateException.class)

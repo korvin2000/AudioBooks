@@ -39,6 +39,12 @@
     <dimen name="margin_small">8dp</dimen>
     <!-- the book screen's toolbar without title and author: its 24dp icons and a little room -->
     <dimen name="book_toolbar_compact">40dp</dimen>
+    <!-- The toolbars' action buttons (styles.xml Widget.App.ActionButton) and the book toolbar's speed text: tight
+         on a narrow screen, a phone upright; spaced out where the width allows (values-w600dp: a phone on its side,
+         a tablet, a TV). BookActivity.layoutToolbar budgets the same widths. -->
+    <dimen name="action_button_width">32dp</dimen>
+    <dimen name="action_button_padding">4dp</dimen>
+    <dimen name="action_speed_width">44dp</dimen>
     <!-- the sleep timer's hour and minute wheels: three rows of 48dp, as the selection lines are apart -->
     <dimen name="sleep_timer_picker_height">144dp</dimen>
 

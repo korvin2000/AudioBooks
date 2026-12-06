@@ -5,6 +5,14 @@
     <string name="error_site_changed">Страница сайта не такая, как ожидалось: возможно, сайт её изменил. Попробуйте позже или другой источник</string>
     <string name="error_no_network">Нет сети, а скачанных глав у этой книги нет</string>
     <string name="error_site_unreachable">Нет связи с сайтом: проверьте интернет или попробуйте позже</string>
+    <!-- HTTP 502/503/504: the site or its gateway is down or overloaded for a while -->
+    <string name="error_site_unavailable">Сайт временно не работает или перегружен. Попробуйте позже</string>
+    <!-- the site tells the book only as a video (VideoOnlyException), alone and with downloaded chapters: toasts,
+         two lines at most on Android 12+ -->
+    <string name="book_video_only">Здесь у книги только видео. Поищите на другом источнике</string>
+    <string name="book_video_only_partial">Здесь у книги теперь только видео. Доступны скачанные главы</string>
+    <!-- the site says it will not play the book now (BookUnavailableException; akniga: «Аудиокнига временно недоступна») -->
+    <string name="book_unavailable">Сайт пишет, что книга временно недоступна. Попробуйте позже или поищите её на другом источнике</string>
     <!-- the error dialog's link above its technical details (BookActivity.showLoadError) -->
     <string name="error_report_copy">Скопировать отчёт</string>
 </resources>

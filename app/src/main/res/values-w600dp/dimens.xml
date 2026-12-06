@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 600dp of width and more (a phone on its side, a tablet, a TV): the toolbars' icons get the usual 48dp each instead
+     of the narrow screen's tight 32dp (values/dimens.xml) -->
+<resources>
+    <dimen name="action_button_width">48dp</dimen>
+    <dimen name="action_button_padding">12dp</dimen>
+    <dimen name="action_speed_width">56dp</dimen>
+</resources>

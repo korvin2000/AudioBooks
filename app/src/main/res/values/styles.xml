@@ -293,13 +293,14 @@
         <item name="android:minWidth">48dp</item>
     </style>
 
+    <!-- tight on a narrow screen, spaced out on a wide one (the dimens' values-w600dp) -->
     <style name="Widget.App.ActionButton" parent="Widget.AppCompat.ActionButton">
-        <item name="android:minWidth">32dp</item>
+        <item name="android:minWidth">@dimen/action_button_width</item>
         <!-- start/end too: AppCompat's own 12dp paddingStart/End would win over left/right -->
-        <item name="android:paddingLeft">4dp</item>
-        <item name="android:paddingRight">4dp</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingEnd">4dp</item>
+        <item name="android:paddingLeft">@dimen/action_button_padding</item>
+        <item name="android:paddingRight">@dimen/action_button_padding</item>
+        <item name="android:paddingStart">@dimen/action_button_padding</item>
+        <item name="android:paddingEnd">@dimen/action_button_padding</item>
     </style>
 
     <!-- A source tile on the search screen: flat and square, name over count; its state is the fill colour,

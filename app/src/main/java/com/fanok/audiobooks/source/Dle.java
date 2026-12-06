@@ -6,8 +6,10 @@ import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.search.SearchUrls;
 
+import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.select.NodeTraversor;
 
 import java.io.IOException;
 import java.net.URI;
@@ -67,6 +69,8 @@ public final class Dle {
         }
     }
 
+    private static final String AUDIO_BBCODE = "dle_audio_begin:";
+    private static final String MEDIA_BBCODE = "dle_media_begin:";
     private static final Pattern NEWS_ID = Pattern.compile("/(\\d+)[^/]*/?$");
     private static final Pattern CATEGORY = Pattern.compile("dle_sort_cat_(\\d+)");
 
@@ -110,6 +114,28 @@ public final class Dle {
     public static String searchUrl(String server, String query, int page) {
         return server + "/index.php?do=search&subaction=search&story=" + SearchUrls.enc(query) + "&search_start="
                 + page + "&result_from=" + ((page - 1) * 10 + 1) + "&full_search=0";
+    }
+
+    /**
+     * The video a book page offers in place of its audio: the first DLE media BBCode ({@code <!--dle_media_begin:URL-->},
+     * a YouTube upload) of a page without a DLE audio BBCode ({@code <!--dle_audio_begin:...-->}); null otherwise. For a
+     * site whose chapters are that audio BBCode, so a page without it and with a video is a book told only as a video.
+     */
+    @Nullable
+    public static String videoOnly(Document page) {
+        String[] video = {null};
+        boolean[] audio = {false};
+        NodeTraversor.traverse((node, depth) -> {
+            if (node instanceof Comment) {
+                String data = ((Comment) node).getData().trim();
+                if (data.startsWith(AUDIO_BBCODE)) {
+                    audio[0] = true;
+                } else if (video[0] == null && data.startsWith(MEDIA_BBCODE)) {
+                    video[0] = data.substring(MEDIA_BBCODE.length()).trim();
+                }
+            }
+        }, page);
+        return audio[0] || video[0] == null || video[0].isEmpty() ? null : video[0];
     }
 
     /** The DLE news id of a book URL ({@code .../182353-name.html} → {@code 182353}); "" when the URL has none. */

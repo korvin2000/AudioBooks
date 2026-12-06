@@ -18,13 +18,17 @@ import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.fragment.BooksFragment;
 import com.fanok.audiobooks.interface_pacatge.favorite.FavoriteView;
 import com.fanok.audiobooks.model.AudioDBModel;
+import com.fanok.audiobooks.model.AudioListDBModel;
 import com.fanok.audiobooks.model.BooksDBModel;
 import com.fanok.audiobooks.model.FavoriteModel;
 import com.fanok.audiobooks.model.HistoryFilter;
+import com.fanok.audiobooks.model.ListeningProgress;
 import com.fanok.audiobooks.pojo.BookPOJO;
+import com.fanok.audiobooks.pojo.StorageUtil;
 import com.fanok.audiobooks.search.GenrePicks;
 import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.search.SourceLibrary;
+import com.fanok.audiobooks.service.Checkpoint;
 import com.fanok.audiobooks.util.DownloadStorageHelper;
 import io.reactivex.Observable;
 import io.reactivex.android.schedulers.AndroidSchedulers;
@@ -75,8 +79,20 @@ public class FavoritePresenter
 
     private Context mContext;
 
-    /** The order picked in the toolbar (its menu id), kept for every load; 0 = the setting's. */
+    /**
+     * The order picked in the toolbar (its menu id), kept for every load; 0 = the setting's. Загруженные keep their
+     * own, remembered ({@link #PREF_SORT_SAVED}).
+     */
     private int sortId;
+
+    /** The order of Загруженные, its stored value: «По дате прослушивания» until another is picked there. */
+    private static final String PREF_SORT_SAVED = "pref_sort_saved";
+    /** The orders by menu id and by stored value (R.array.settings_sort_values, and «listened»). */
+    private static final int[] SORT_IDS = {R.id.date, R.id.name, R.id.genre, R.id.autor, R.id.artist, R.id.series,
+            R.id.saved, R.id.listened};
+    private static final int[] SORT_VALUES = {R.string.sort_value_date, R.string.sort_value_name,
+            R.string.sort_value_genre, R.string.sort_value_autor, R.string.sort_value_artist,
+            R.string.sort_value_series, R.string.sort_value_saved, R.string.sort_value_listened};
 
     private boolean scanScheduled = false;
 
@@ -227,6 +243,33 @@ public class FavoritePresenter
         mContext = context;
         mBooksDBModel = new BooksDBModel(context);
         mFavoriteModel = new FavoriteModel(context);
+        if (table == Consts.TABLE_SAVED) {
+            sortId = sortIdOf(PreferenceManager.getDefaultSharedPreferences(context)
+                    .getString(PREF_SORT_SAVED, context.getString(R.string.sort_value_listened)));
+        }
+    }
+
+    /** The order picked in the toolbar; Загруженные remember it. */
+    private void pickSort(int id) {
+        sortId = id;
+        if (table == Consts.TABLE_SAVED && mContext != null) {
+            for (int i = 0; i < SORT_IDS.length; i++) {
+                if (SORT_IDS[i] == id) {
+                    PreferenceManager.getDefaultSharedPreferences(mContext).edit()
+                            .putString(PREF_SORT_SAVED, mContext.getString(SORT_VALUES[i])).apply();
+                }
+            }
+        }
+    }
+
+    /** The menu id of a stored order; the date's for an unknown one. */
+    private int sortIdOf(@Nullable String value) {
+        for (int i = 0; i < SORT_IDS.length; i++) {
+            if (mContext.getString(SORT_VALUES[i]).equals(value)) {
+                return SORT_IDS[i];
+            }
+        }
+        return R.id.date;
     }
 
 
@@ -427,15 +470,15 @@ public class FavoritePresenter
     }
 
     /**
-     * Empties the whole list, rows off the main thread; the toolbar asked and the user confirmed. The history
-     * narrowed by a status or a period loses only the books shown.
+     * Empties the whole list, rows off the main thread; the toolbar asked and the user confirmed. The history, every
+     * status of which shows a part of it («Вся история» leaves out the books only viewed), loses only the books shown.
      */
     @Override
     public void clearAll() {
         if (mContext == null) {
             return;
         }
-        if (table == Consts.TABLE_HISTORY && HistoryFilter.active(mContext)) {
+        if (table == Consts.TABLE_HISTORY) {
             clearShown();
             return;
         }
@@ -455,6 +498,42 @@ public class FavoritePresenter
             if (mContext != null) {
                 loadBooks();
             }
+        });
+    }
+
+    /**
+     * Writes the book's position at its end off the main thread (not disposable: a reload must not cut the write short),
+     * then reads the list again: its ring shows 100%, the history moves it to «Прослушал».
+     */
+    @Override
+    public void onMarkListened(@NonNull BookPOJO book) {
+        final String url = book.getUrl();
+        if (mContext == null || url == null) {
+            return;
+        }
+        final Context app = mContext.getApplicationContext();
+        Schedulers.io().scheduleDirect(() -> {
+            AudioListDBModel chapters = new AudioListDBModel(app);
+            AudioDBModel position = new AudioDBModel(app);
+            boolean marked;
+            try {
+                marked = ListeningProgress.markListened(chapters, position, url);
+            } catch (RuntimeException e) {
+                marked = false;
+            } finally {
+                position.closeDB();
+                chapters.closeDB();
+            }
+            final boolean done = marked;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (mContext == null) {
+                    return;
+                }
+                getViewState().showToast(done ? R.string.mark_listened_done : R.string.mark_listened_unknown);
+                if (done) {
+                    reloadHistory(); // any list: a load on its way read the old position
+                }
+            });
         });
     }
 
@@ -530,7 +609,15 @@ public class FavoritePresenter
 
     @Override
     public void onOptionsItemSelected(int id) {
-        if (books == null || id == R.id.filter || id == R.id.order) {
+        if (id == R.id.filter || id == R.id.order) {
+            return;
+        }
+        if (books == null) {
+            for (int sort : SORT_IDS) {
+                if (sort == id) {
+                    pickSort(id); // the first load, still on its way, sorts by it
+                }
+            }
             return;
         }
         if (id == R.id.genre_filter || id == R.id.autor_filter ||
@@ -538,8 +625,8 @@ public class FavoritePresenter
             loadFilterValues(id);
         } else if (id == R.id.source_filter) {
             offerSources();
-        } else if (id == R.id.date) {
-            sortId = id;
+        } else if (id == R.id.date || id == R.id.listened) {
+            pickSort(id); // the list read again keeps the database's order where these compare equal
             loadBooks();
         } else if (id == R.id.saved_filter) {
             if (!isFilterSaved) {
@@ -566,14 +653,14 @@ public class FavoritePresenter
                 onSearch(mQuery);
             }
         } else if (id == R.id.saved) {
-            sortId = id;
+            pickSort(id);
             sortBySavedState(books, () -> {
                 reorderFilter();
                 onSearch(mQuery);
             });
         } else {
             if (id == R.id.name || id == R.id.genre || id == R.id.autor || id == R.id.artist || id == R.id.series) {
-                sortId = id; // not the search item, which comes here too
+                pickSort(id); // not the search item, which comes here too
             }
             books.sort(getComparator(id));
             reorderFilter();
@@ -710,19 +797,7 @@ public class FavoritePresenter
     }
 
     private Comparator<BookPOJO> getComparator(@NotNull String sort) {
-        if (mContext.getString(R.string.sort_value_name).equals(sort)) {
-            return getComparator(R.id.name);
-        } else if (mContext.getString(R.string.sort_value_genre).equals(sort)) {
-            return getComparator(R.id.genre);
-        } else if (mContext.getString(R.string.sort_value_autor).equals(sort)) {
-            return getComparator(R.id.autor);
-        } else if (mContext.getString(R.string.sort_value_artist).equals(sort)) {
-            return getComparator(R.id.artist);
-        } else if (mContext.getString(R.string.sort_value_series).equals(sort)) {
-            return getComparator(R.id.series);
-        } else {
-            return getComparator(R.id.date);
-        }
+        return getComparator(sortIdOf(sort));
     }
 
     private interface Field {
@@ -758,8 +833,39 @@ public class FavoritePresenter
             return byField(BookPOJO::getArtist);
         } else if (sort == R.id.series) {
             return byField(BookPOJO::getSeries);
+        } else if (sort == R.id.listened && mContext != null) {
+            return byListened(new StorageUtil(mContext));
         } else {
             return (bookPOJO, t1) -> 0;
         }
+    }
+
+    /**
+     * The book listened to last first: when it was last heard (StorageUtil.loadPlayedAt); a book not heard since that
+     * is kept, by when the player last reached a new place in it other than the very start (its checkpoint). The books
+     * never played keep their order (the date added), after the others.
+     */
+    private static Comparator<BookPOJO> byListened(@NonNull StorageUtil storage) {
+        Map<String, Long> at = new HashMap<>();
+        return (a, b) -> Long.compare(listenedAt(storage, at, b), listenedAt(storage, at, a));
+    }
+
+    private static long listenedAt(@NonNull StorageUtil storage, @NonNull Map<String, Long> known,
+            @NonNull BookPOJO book) {
+        String url = book.getUrl();
+        if (url == null) {
+            return 0;
+        }
+        Long at = known.get(url);
+        if (at == null) {
+            at = storage.loadPlayedAt(url);
+            if (at < 0) {
+                Checkpoint checkpoint = storage.loadCheckpoint(url);
+                boolean played = checkpoint != null && (checkpoint.chapterIndex > 0 || checkpoint.positionMs > 0);
+                at = played ? checkpoint.at : 0;
+            }
+            known.put(url, at);
+        }
+        return at;
     }
 }

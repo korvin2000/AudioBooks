@@ -257,12 +257,10 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     /** Set once {@link #newToolbarDefaults} ran. */
     private static final String PREF_TOOLBAR_DEFAULTS = "toolbar_defaults_8_5";
     /**
-     * Widths in the book toolbar: the back arrow, an action icon (styles.xml Widget.App.ActionButton), the speed as
-     * text (action_book_speed), the overflow.
+     * Widths in the book toolbar: the back arrow, the overflow; an action icon (styles.xml Widget.App.ActionButton)
+     * and the speed as text (action_book_speed) are the dimens' {@link #toolbarWidth}, wider on a wide screen.
      */
     private static final int TOOLBAR_NAV_DP = 56;
-    private static final int TOOLBAR_ICON_DP = 32;
-    private static final int TOOLBAR_SPEED_DP = 44;
     private static final int TOOLBAR_OVERFLOW_DP = 40;
     /** Below this width left by the icons the title and author are not shown at all. */
     private static final int TOOLBAR_TITLE_MIN_DP = 120;
@@ -315,6 +313,9 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     private Menu mMenu;
     /** A remote's focus was on the toolbar's speed text as {@link #rebuildMenu} ran: its new view takes it back. */
     private boolean mSpeedFocused;
+    /** The sleep timer of a TV (SleepTimerDialog) while it shows; it goes when the screen stops. */
+    @Nullable
+    private AlertDialog mSleepTimerDialog;
     /** The book's and its people's favourite state, shared by the toolbar, the ★ tab and the description. */
     private BookFavorites mFavorites;
     private final BookFavorites.Listener mFavoritesListener = this::onBookFavoritesChanged;
@@ -1405,6 +1406,11 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
             //the player's own speed button is the dialog's anchor: a view of this screen's theme, not the toolbar's
             mPresenter.buttonSpeedClick(mSpeed);
             return true;
+        } else if (id == R.id.sleep_timer && ListFocus.isTv()) {
+            // a remote's timer: [−] 30 мин [+] as its speed dialog is; a phone keeps SleepTimerActivity
+            dismissSleepTimer();
+            mSleepTimerDialog = SleepTimerDialog.show(this);
+            return true;
         } else if (id == R.id.recommendFriend) {
             // «Посоветовать другу»: the friends to tick and a note; the line at the bottom says to whom it went
             com.fanok.audiobooks.friends.ui.RecommendSheet.friends(this, findViewById(R.id.view_pager), mBookPOJO);
@@ -1482,8 +1488,16 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         unregisterReceiver(updateAdapter);
         unregisterReceiver(showEqualizer);
         mPresenter.dismissSpeedDialog();
+        dismissSleepTimer();
         mPresenter.onStop();
         super.onStop();
+    }
+
+    private void dismissSleepTimer() {
+        if (mSleepTimerDialog != null) {
+            mSleepTimerDialog.dismiss();
+            mSleepTimerDialog = null;
+        }
     }
 
     /** App-internal actions are never exported: other apps must not be able to feed or read the player UI. */
@@ -1631,8 +1645,11 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         edit.apply();
     }
 
-    private static int toolbarWidth(int itemId) {
-        return itemId == R.id.playbackSpeed ? TOOLBAR_SPEED_DP : TOOLBAR_ICON_DP;
+    /** The item's width on the toolbar, in dp. */
+    private int toolbarWidth(int itemId) {
+        float px = getResources().getDimension(itemId == R.id.playbackSpeed ? R.dimen.action_speed_width
+                : R.dimen.action_button_width);
+        return Math.round(px / getResources().getDisplayMetrics().density);
     }
 
     /** In the collapsed player the collapse button, turned upwards, shows that the chapter list opens. */

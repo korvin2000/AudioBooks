@@ -164,6 +164,10 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
   audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`). A plain
   403/503 is `BLOCKED` without `challenge`: an outage or a refusal no browser can pass, so a list offers the other route
   or shows the message, never the check.
+- A site down for a while (502/503/504, Cloudflare's 521–524: `SiteHttp.isUnavailable`): a book's chapter load asks
+  once more after a pause (`AudioModel.isTransient`), and the book screens say «Сайт временно не работает или
+  перегружен». A 503's `Retry-After` is not kept as a 429's. A reader that joined a shared book page (`BookPages`) does
+  not re-ask at once when the site answered the shared fetch (an HTTP status, a challenge): that only adds to a burst.
 - slushat-knigi's own human check (since 2026-11): a request without the cookie `bgate` is redirected to `/__bgate`
   (200, a button to press once a day; the title follows the language). `SiteHttp.executeOnce` raises `CookesExeption`
   with the URL that was asked, so a list no longer reads the check as an empty page. The site lets a request in without

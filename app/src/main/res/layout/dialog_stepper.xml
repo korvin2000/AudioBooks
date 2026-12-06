@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A value between minus and plus, for a remote as for a finger. The speed dialog (BookPresenter.buttonSpeedClick):
+     on a TV 0.05x a press, kept at once; on a touch screen 0.01x a press, with the slider under it, kept on OK. The
+     sleep timer on a TV (SleepTimerDialog): 5 minutes a press, the caption under it. Descriptions are set in code. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="16dp"
+    android:paddingBottom="8dp"
+    tools:viewBindingIgnore="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/stepDown"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="−"
+            android:textSize="28sp"
+            tools:ignore="HardcodedText" />
+
+        <TextView
+            android:id="@+id/stepValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:minWidth="120dp"
+            android:textColor="?attr/colorPrimaryText"
+            android:textSize="32sp"
+            android:textStyle="bold"
+            tools:text="1,5×" />
+
+        <Button
+            android:id="@+id/stepUp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="+"
+            android:textSize="28sp"
+            tools:ignore="HardcodedText" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/stepCaption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:textColor="?attr/subTextColor"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:text="Остановится в 23:45"
+        tools:visibility="visible" />
+
+    <SeekBar
+        android:id="@+id/stepSlider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        tools:visibility="visible" />
+</LinearLayout>

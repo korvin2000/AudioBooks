@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Сеть друзей → Профиль (friends.ui.ProfileFragment) in four groups: «Я» (the name and the code, to copy, share and
-     change); «Что видят друзья» (each switch with what it means in one line); «Уведомления»; «Сеть»: the connection
+<!-- Сеть друзей → Профиль (friends.ui.ProfileFragment): first «Ваше имя и код» (friends_me: to copy, share and change;
+     no group title above it, the profile is one's own), then «Что видят друзья» (each switch with what it means in one line); «Уведомления»; «Сеть»: the connection
      in one plain line, the rest on «Подробнее» (NetFragment, friends_net). -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -13,13 +13,6 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingBottom="@dimen/text_margin">
-
-        <TextView
-            style="@style/Widget.App.Friends.Group"
-            android:layout_marginTop="12dp"
-            android:paddingStart="@dimen/text_margin"
-            android:paddingEnd="@dimen/text_margin"
-            android:text="@string/friends_group_me" />
 
         <include
             android:id="@+id/me"
