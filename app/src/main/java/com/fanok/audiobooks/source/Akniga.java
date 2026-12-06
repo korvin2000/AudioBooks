@@ -19,6 +19,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 
 import com.fanok.audiobooks.App;
+import com.fanok.audiobooks.BookUnavailableException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.BookPages;
@@ -1003,18 +1004,28 @@ public final class Akniga implements SourceParser {
         return parseTracks(doc, bookJson, bookUrl, "");
     }
 
-    /** {@code stream}: the HLS URL the site's own player made of the answer's {@code hres}; "" to decrypt it here. */
+    /**
+     * {@code stream}: the HLS URL the site's own player made of the answer's {@code hres}; "" to decrypt it here. A
+     * refusal without a reason ({@code {"error":true}}, which the site's player shows as «Аудиокнига временно
+     * недоступна») is a {@link BookUnavailableException}; any other way to no chapter is an
+     * {@link IllegalStateException} that says where it stopped (the page, the answer's fields), for the report.
+     */
     static ArrayList<AudioPOJO> parseTracks(Document doc, String bookJson, String bookUrl, String stream) {
         String bookName = Html.text(doc.selectFirst(".caption__article-main"));
         Chapters chapters = new Chapters(bookName, bookUrl);
-        String why = ""; // what the site answered instead, for the report; "" when the page had no player key
+        String why = noPlayer(doc); // what the site answered instead, for the report
+        boolean unavailable = false;
         if (bookJson != null) {
             JsonObject book = object(bookJson);
             String hres = hres(book);
             String hls = !stream.isEmpty() ? stream : hres.isEmpty() ? "" : decryptHres(hres);
-            // {"error":true,"error_reason":"token"}: the player token refused, which the site's own player asks again
-            why = book.has("error") ? ", refused: " + string(book, "error_reason")
-                    : !hres.isEmpty() && hls.isEmpty() ? ", hres not decryptable" : "";
+            // {"error":true,"error_reason":"token"}: the player token refused, which the site's own player asks again;
+            // {"error":true} alone: the book refused, its player says «Аудиокнига временно недоступна»
+            boolean refused = isTrue(book.get("error"));
+            unavailable = refused && string(book, "error_reason").isEmpty();
+            why = refused ? ", refused: " + string(book, "error_reason")
+                    : !hres.isEmpty() && hls.isEmpty() ? ", hres not decryptable"
+                    : hres.isEmpty() ? ", no stream in the answer " + fields(book) : "";
             if (!hls.isEmpty()) {
                 JsonElement items = book.get("items");
                 if (items != null && items.isJsonPrimitive()) {
@@ -1060,7 +1071,38 @@ public final class Akniga implements SourceParser {
                 }
             }
         }
+        if (chapters.isEmpty() && unavailable) {
+            throw new BookUnavailableException(bookUrl);
+        }
         return chapters.done("akniga book" + why);
+    }
+
+    /**
+     * Pure, for the report: what the page lacks to ask the player ({@link #tokenAnswer}), with where it came from
+     * when that is not a book page; "" for a page with both its key and its book id.
+     */
+    static String noPlayer(Document doc) {
+        boolean key = !securityKey(doc).isEmpty();
+        boolean bid = !bid(doc).isEmpty();
+        if (key && bid) {
+            return "";
+        }
+        HttpUrl location = HttpUrl.parse(doc.location());
+        return ", no player on the page" + (key ? "" : ", no key") + (bid ? "" : ", no bid")
+                + (location == null ? "" : " at " + location.encodedPath());
+    }
+
+    /** Pure, for the report: an answer's field names and the site's own message ({@code sMsg}), no values else. */
+    private static String fields(JsonObject book) {
+        String message = string(book, "sMsg").trim();
+        return book.keySet() + (message.isEmpty() ? ""
+                : " «" + (message.length() > 120 ? message.substring(0, 120) : message) + "»");
+    }
+
+    /** A JSON flag set: {@code true}, a non-zero number or a non-empty string other than "false". */
+    private static boolean isTrue(@Nullable JsonElement flag) {
+        String value = string(flag);
+        return !value.isEmpty() && !value.equals("false") && !value.equals("0");
     }
 
     /**

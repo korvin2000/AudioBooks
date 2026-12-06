@@ -7,6 +7,7 @@ import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.net.SiteHttp;
 
+import org.jsoup.HttpStatusException;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.Test;
@@ -149,6 +150,47 @@ public class BookPagesTest {
             }
             assertEquals("Книга", joined.get(5, TimeUnit.SECONDS).select("h1").text());
             assertEquals(2, calls.get());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /**
+     * The site answered the shared fetch (here an overloaded host's 503): the joiner does not ask again at once, which
+     * only adds to the burst; its caller repeats later (AudioModel.loadRetrying).
+     */
+    @Test
+    public void aReaderWhoseSharedFetchTheSiteAnsweredDoesNotAskAgainAtOnce() throws Exception {
+        String url = "https://example.org/book-503";
+        AtomicInteger calls = new AtomicInteger();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        BookPages.Fetch unavailable = u -> {
+            calls.incrementAndGet();
+            started.countDown();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IOException(e);
+            }
+            throw new HttpStatusException("HTTP error fetching URL", 503, u);
+        };
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Document> leader = pool.submit(() -> BookPages.get(url, unavailable));
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            Future<Document> joined = pool.submit(() -> BookPages.get(url, unavailable));
+            Thread.sleep(100);
+            release.countDown();
+            for (Future<Document> reader : new Future[]{leader, joined}) {
+                try {
+                    reader.get(5, TimeUnit.SECONDS);
+                    fail();
+                } catch (java.util.concurrent.ExecutionException expected) {
+                    assertTrue(expected.getCause() instanceof HttpStatusException);
+                }
+            }
+            assertEquals(1, calls.get());
         } finally {
             pool.shutdownNow();
         }

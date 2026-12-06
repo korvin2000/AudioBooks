@@ -32,6 +32,7 @@ import androidx.preference.PreferenceManager;
 import com.arellomobile.mvp.InjectViewState;
 import com.arellomobile.mvp.MvpPresenter;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.policy.DefaultCover;
@@ -1007,7 +1008,8 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                 getViewState().showProgres(false);
                 if (!finalLocalAudio.isEmpty()) {
                     if (mLastError instanceof BookRemovedException) {
-                        getViewState().showLongToast(R.string.book_taken_down_partial);
+                        getViewState().showLongToast(mLastError instanceof VideoOnlyException
+                                ? R.string.book_video_only_partial : R.string.book_taken_down_partial);
                     }
                     error = false;
                     onCompleteAudio();
@@ -1015,7 +1017,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                         fetchAudio(load, true); // playing already: the site's list only if its chapters changed
                     }
                 } else if (mLastError instanceof BookRemovedException) {
-                    getViewState().showLongToast(R.string.book_taken_down);
+                    getViewState().showLongToast(BookDescriptionPresenter.errorMessage(mLastError)); // taken down or video only
                     error = true;
                 } else if (mLastError instanceof CookesExeption
                         && ActivityCookies.passes(Provider.ofUrl(mBookPOJO.getUrl()))) {

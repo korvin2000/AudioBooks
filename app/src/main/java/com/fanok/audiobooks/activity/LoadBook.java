@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.net.RateLimitedException;
+import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -25,6 +26,7 @@ import io.reactivex.schedulers.Schedulers;
 import java.io.IOException;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
+import org.jsoup.HttpStatusException;
 
 public class LoadBook extends AppCompatActivity {
 
@@ -172,6 +174,9 @@ public class LoadBook extends AppCompatActivity {
                             message = CookesExeption.messageFor(e.getMessage());
                         } else if (e instanceof RateLimitedException) {
                             message = R.string.site_rate_limited;
+                        } else if (e instanceof HttpStatusException
+                                && SiteHttp.isUnavailable(((HttpStatusException) e).getStatusCode())) {
+                            message = R.string.error_site_unavailable;
                         } else if (e instanceof IllegalArgumentException
                                 && String.valueOf(e.getMessage()).startsWith("unsupported host")) {
                             message = R.string.worong_data_sorce;

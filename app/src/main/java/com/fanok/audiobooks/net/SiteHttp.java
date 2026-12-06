@@ -379,6 +379,17 @@ public final class SiteHttp {
         LIMITED_UNTIL.merge(answeredHost, until, Math::max);
     }
 
+    /**
+     * Pure: {@code status} says the site cannot answer for now, not what it thinks of the request: its gateway got no
+     * answer (502, 504; Cloudflare's 521-524: the origin down or too slow) or it is overloaded or down for maintenance
+     * (503; a challenge with that status is told apart first, {@link #parse}). A while later the same request may go
+     * through. A 503's {@code Retry-After} is not kept as a 429's is: a maintenance page could shut the host for an hour
+     * with a rate limit's words, for the one repeat a chapter load makes.
+     */
+    public static boolean isUnavailable(int status) {
+        return status == 502 || status == 503 || status == 504 || status >= 521 && status <= 524;
+    }
+
     /** Throws for an HTTP error: 429 → {@link RateLimitedException} with its wait, other ≥ 400 → {@link HttpStatusException}. */
     public static void throwForStatus(Connection.Response response) throws HttpStatusException {
         int code = response.statusCode();
