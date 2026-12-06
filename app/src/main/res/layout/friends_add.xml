@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Сеть друзей → Добавить друга (friends.ui.AddFragment): one's own name and code to tell, in a line; a friend's name
-     and code side by side under one button (with a code it adds, without it searches by the name); then the
-     participants who are no friends yet, those in the network first, to ask. -->
+<!-- Сеть друзей → Добавить друга (friends.ui.AddFragment), pushed over the section: the adds that waited for a
+     connection, each a line to put away; one's own name and code to tell, in a line; a friend's name and code side by
+     side and «пара слов о себе» for the request, under one button (with a code it adds, without it searches by the
+     name); then the participants who are no friends yet, those in the network first, to ask. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -14,6 +15,14 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingBottom="@dimen/text_margin">
+
+        <!-- the adds that waited for a connection (Friends.addOutcomes): rows set in code, read aloud as they come -->
+        <LinearLayout
+            android:id="@+id/outcomes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:orientation="vertical" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -134,11 +143,33 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
-                        android:imeOptions="actionDone"
+                        android:imeOptions="actionNext"
                         android:inputType="textCapCharacters|textNoSuggestions|textVisiblePassword"
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
+
+            <!-- «пара слов о себе»: 64 bytes of UTF-8 in the request, counted as it is typed (FriendsTexts.fit) -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/greetingLayout"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:hint="@string/friends_greeting"
+                app:counterEnabled="true"
+                app:counterMaxLength="64"
+                app:helperText="@string/friends_greeting_helper"
+                app:helperTextEnabled="true">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/greeting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:imeOptions="actionDone"
+                    android:inputType="textCapSentences"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
 
             <TextView
                 android:layout_width="match_parent"
@@ -162,6 +193,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:accessibilityLiveRegion="polite"
                 android:textColor="?attr/colorPrimaryText"
                 android:visibility="gone"
                 tools:text="@string/friends_added_done"

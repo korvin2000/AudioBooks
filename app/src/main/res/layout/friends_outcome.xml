@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An add by code that waited for a connection (friends.ui.AddFragment): what came of it, and «Скрыть». -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="1dp"
+    android:background="?attr/backgroundItem"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/text_margin"
+    android:paddingEnd="4dp">
+
+    <TextView
+        android:id="@+id/outcomeText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:textColor="?attr/colorPrimaryText"
+        tools:text="Алиса (K3F9-T7QA): не нашли участника с таким именем и кодом" />
+
+    <ImageButton
+        android:id="@+id/outcomeDismiss"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/friends_outcome_dismiss"
+        app:srcCompat="@drawable/ic_close"
+        app:tint="?attr/subTextColor" />
+</LinearLayout>

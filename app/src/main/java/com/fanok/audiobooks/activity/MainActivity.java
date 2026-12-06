@@ -37,6 +37,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import android.graphics.drawable.Drawable;
 import androidx.core.view.GravityCompat;
+import androidx.core.view.MenuItemCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -57,7 +58,9 @@ import com.fanok.audiobooks.fragment.FavoriteFragment;
 import com.fanok.audiobooks.fragment.ProxyDialogFragment;
 import com.fanok.audiobooks.fragment.SettingsFragment;
 import com.fanok.audiobooks.fragment.SourcesDialogFragment;
+import com.fanok.audiobooks.friends.Alerts;
 import com.fanok.audiobooks.friends.Friends;
+import com.fanok.audiobooks.friends.ui.FriendsBadge;
 import com.fanok.audiobooks.friends.ui.FriendsSection;
 import com.fanok.audiobooks.interface_pacatge.main.MainView;
 import com.fanok.audiobooks.net.AppProxy;
@@ -107,6 +110,13 @@ public class MainActivity extends MvpAppCompatActivity
     private static final int SNACKBAR_MS = 6000;
     /** In {@link #preferences}: the notification permission was put to the user once (either answer). */
     private static final String PREF_NOTIFICATION_ASKED = "notification_asked";
+    /**
+     * The system's own question was put (not just the app's explanation above skipped): a refusal without "ask again"
+     * after it is final, and «Включить» opens the settings (friends.Alerts.Permission).
+     */
+    private static final String PREF_NOTIFICATION_SYSTEM = "notification_system_asked";
+    /** A system answer quicker than this came without a dialog: refused for good, the settings are opened. */
+    private static final long PERMISSION_UNSHOWN_MS = 500;
     private static boolean closeApp = false;
     /** True on a fresh creation only: a restored activity keeps its fragments and has had its first-launch dialogs. */
     private boolean freshStart = false;
@@ -145,11 +155,36 @@ public class MainActivity extends MvpAppCompatActivity
     private boolean proxyOfferQueued;
     private final ProxyFinder.Listener proxyListener = this::offerProxyRescan;
     private Runnable permissionDone;
+    /** When «Включить» launched the system's question (elapsedRealtime), 0 for the start-up's own. */
+    private long permissionAskedAt;
+    /** A notification's tap for the friends section ({@link Alerts#EXTRA_TARGET}), handled once resumed. */
+    private Intent pendingFriends;
+    /**
+     * That tap's target and person until it is led to: the network's snapshot may not be read yet (a cold start), the
+     * state may be saved. Kept across a recreation, tried again on every change of the snapshot and on resume, and
+     * dropped only once led to or stale ({@link #friendsRouteAt}: when it was tapped, epoch ms).
+     */
+    private String[] friendsRoute;
+    private long friendsRouteAt;
+    /** How long the tap waits for the snapshot before the section's first entry (its progress) shows meanwhile. */
+    private static final long FRIENDS_WAIT_MS = 3000;
+    /** A tap older than this is stale: leading to it now would be a jump out of nowhere. */
+    private static final long FRIENDS_ROUTE_MS = 60_000;
+    private static final String STATE_FRIENDS_ROUTE = "friendsRoute", STATE_FRIENDS_ROUTE_AT = "friendsRouteAt";
+    /** The hamburger with the friends' dot; null beside the side menu of a tablet or TV. */
+    private FriendsBadge.Arrow friendsArrow;
 
     private SharedPreferences preferences;
 
     private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
+                long asked = permissionAskedAt;
+                permissionAskedAt = 0;
+                if (!granted && asked != 0 && android.os.SystemClock.elapsedRealtime() - asked < PERMISSION_UNSHOWN_MS
+                        && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    Alerts.openSettings(this, Alerts.Permission.DENIED); // no dialog came: refused for good before
+                }
                 if (permissionDone != null) {
                     Runnable done = permissionDone;
                     permissionDone = null;
@@ -237,6 +272,90 @@ public class MainActivity extends MvpAppCompatActivity
         setIntent(intent);
         if (intent.hasExtra(EXTRA_SOURCES)) {
             pendingSources = intent;
+        }
+        if (intent.hasExtra(Alerts.EXTRA_TARGET)) {
+            pendingFriends = intent;
+        }
+    }
+
+    /** A friends notification's tap, once: its extras leave the intent, so a recreation does not repeat it. */
+    private void handleFriends(@NonNull Intent intent) {
+        String target = intent.getStringExtra(Alerts.EXTRA_TARGET);
+        String peer = intent.getStringExtra(Alerts.EXTRA_PEER);
+        intent.removeExtra(Alerts.EXTRA_TARGET);
+        intent.removeExtra(Alerts.EXTRA_PEER);
+        friendsRoute = new String[] {target, peer};
+        friendsRouteAt = System.currentTimeMillis();
+        routeFriends();
+        View container = findViewById(R.id.container);
+        if (friendsRoute != null && container != null) { // the network not read yet: it is waited for
+            String[] route = friendsRoute;
+            container.postDelayed(() -> {
+                // still not there: the section's first entry shows its progress meanwhile; the tap is kept, and led
+                // to as soon as the snapshot is in (the friends' listener, onResume)
+                if (friendsRoute == route && Friends.me().phase != Friends.Phase.READY
+                        && !getSupportFragmentManager().isStateSaved()
+                        && !FriendsSection.shows(getSupportFragmentManager().findFragmentById(R.id.container))) {
+                    openSection(R.id.nav_friends);
+                }
+            }, FRIENDS_WAIT_MS);
+        }
+    }
+
+    /**
+     * Leads to {@link #friendsRoute} once the network's snapshot is there (a cold start reads it meanwhile) and
+     * screens may change; until then the tap is kept. One that waited too long is dropped; that its friend is one no
+     * more is the section's to tell (it shows the friends list).
+     */
+    private void routeFriends() {
+        String[] route = friendsRoute;
+        if (route == null) {
+            return;
+        }
+        long waited = System.currentTimeMillis() - friendsRouteAt;
+        if (waited < 0 || waited > FRIENDS_ROUTE_MS) {
+            friendsRoute = null; // stale
+            return;
+        }
+        if (Friends.me().phase != Friends.Phase.READY || getSupportFragmentManager().isStateSaved()) {
+            return;
+        }
+        friendsRoute = null;
+        getSupportFragmentManager().executePendingTransactions(); // the start screen first, Back leads to it
+        FriendsSection.route(this, route[0], route[1]);
+    }
+
+    /** A friends notification's tap not led to yet outlives this activity (a rotation, the process restored). */
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (friendsRoute != null) {
+            outState.putStringArray(STATE_FRIENDS_ROUTE, friendsRoute);
+            outState.putLong(STATE_FRIENDS_ROUTE_AT, friendsRouteAt);
+        }
+    }
+
+    /** Notifications as the friends section sees them (Android 13+ permission, the app's and channels' switches). */
+    @NonNull
+    public Alerts.Permission notificationState() {
+        return Alerts.permission(this, preferences.getBoolean(PREF_NOTIFICATION_SYSTEM, false));
+    }
+
+    /**
+     * «Включить» of the friends section: the system's question while it may still be put, else the settings where
+     * notifications are switched on; {@code after} runs once the question is answered.
+     */
+    public void enableNotifications(@Nullable Runnable after) {
+        Alerts.Permission state = notificationState();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && state == Alerts.Permission.CAN_ASK
+                && permissionDone == null) {
+            preferences.edit().putBoolean(PREF_NOTIFICATION_ASKED, true).putBoolean(PREF_NOTIFICATION_SYSTEM, true)
+                    .apply();
+            permissionDone = after;
+            permissionAskedAt = android.os.SystemClock.elapsedRealtime();
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+        } else if (state != Alerts.Permission.GRANTED && state != Alerts.Permission.CAN_ASK) {
+            Alerts.openSettings(this, state);
         }
     }
 
@@ -332,27 +451,49 @@ public class MainActivity extends MvpAppCompatActivity
     }
 
     /**
-     * The "Сеть друзей" entry ends with the friend requests to answer, else what is new in the feed, hidden while there
-     * is neither: the drawer's badge, or the side menu's text ("Сеть друзей · 2"), at most "9+". The network tells of
-     * every change while this screen is started.
+     * The "Сеть друзей" entry (FriendsBadge): the requests and unread messages counted in the accent, or a dot for
+     * news of the feed alone, its description spelling them out; the side menu's text on a tablet or TV ("Сеть друзей
+     * · 2"); a dot on the phone's hamburger while something waits. A request or message that could not be notified
+     * (notifications off) comes as a Snackbar outside the section. The network tells of every change while this
+     * screen is started.
      */
     private void updateFriendsEntry() {
-        String count = FriendsSection.badge();
+        FriendsBadge state = FriendsBadge.now();
+        String count = state.count();
+        String description = state.description(this);
         MenuItem item = navigationView == null ? null : navigationView.getMenu().findItem(R.id.nav_friends);
         View action = item == null ? null : item.getActionView();
         TextView badge = action == null ? null : action.findViewById(R.id.navFriendsRequests);
         if (badge != null) {
             badge.setText(count);
             badge.setVisibility(count.isEmpty() ? View.GONE : View.VISIBLE);
+            action.findViewById(R.id.navFriendsDot).setVisibility(state.dot() ? View.VISIBLE : View.GONE);
+        }
+        if (item != null && !description.equals(String.valueOf(MenuItemCompat.getContentDescription(item)))) {
+            MenuItemCompat.setContentDescription(item, description);
         }
         TextView side = findViewById(R.id.layout_nav_friends);
         if (side != null) {
-            side.setText(count.isEmpty() ? getString(R.string.menu_friends)
-                    : getString(R.string.friends_counted, getString(R.string.menu_friends), count));
+            side.setText(state.side(this));
+            side.setContentDescription(description);
+        }
+        if (friendsArrow != null) {
+            friendsArrow.setDot(state.waiting());
+        }
+        Alerts.InApp missed = Alerts.takeInApp();
+        View anchor = findViewById(R.id.container);
+        if (missed != null && anchor != null
+                && !FriendsSection.shows(getSupportFragmentManager().findFragmentById(R.id.container))) {
+            Snackbar.make(anchor, missed.text, SNACKBAR_MS)
+                    .setAction(R.string.friends_notify_open, v -> FriendsSection.route(this, missed.target, missed.id))
+                    .show();
         }
     }
 
-    private final Runnable friendsListener = this::updateFriendsEntry;
+    private final Runnable friendsListener = () -> {
+        updateFriendsEntry();
+        routeFriends();
+    };
 
     /** The "Источники" entry names the catalog source, as it is when the drawer starts to open. */
     private void updateSourcesEntry() {
@@ -396,7 +537,9 @@ public class MainActivity extends MvpAppCompatActivity
             SharedPreferences pref = PreferenceManager
                     .getDefaultSharedPreferences(this);
             fragment = Integer.parseInt(pref.getString("pref_start_screen", "0"));
-            boolean notificationClick = intent.getBooleanExtra("notificationClick", false);
+            // a notification's tap: its screen, never the last book over it nor the last book playing
+            boolean notificationClick = intent.getBooleanExtra("notificationClick", false)
+                    || intent.hasExtra(Alerts.EXTRA_TARGET);
             mPresenter.startFragment(fragment, notificationClick);
             if (!notificationClick && pref.getBoolean("pref_play_last_book", false)) {
                 playLastBook();
@@ -404,6 +547,9 @@ public class MainActivity extends MvpAppCompatActivity
         }
         if (intent.hasExtra(EXTRA_SOURCES)) {
             pendingSources = intent; // above the start screen, so Back leads to it
+        }
+        if (intent.hasExtra(Alerts.EXTRA_TARGET)) {
+            pendingFriends = intent; // as well
         }
 
         // one decision at a time, each with its reason (UI-18); parental control is in the settings, not asked here
@@ -434,6 +580,12 @@ public class MainActivity extends MvpAppCompatActivity
             pendingSources = null;
             handleSources(sources);
         }
+        if (pendingFriends != null) {
+            Intent friends = pendingFriends;
+            pendingFriends = null;
+            handleFriends(friends);
+        }
+        routeFriends(); // a tap kept while the state was saved, or across a recreation
         Updater.setListener(this::offerUpdate);
         offerUpdate();
         offerProxyRescan(ProxyFinder.get(this).state());
@@ -616,7 +768,9 @@ public class MainActivity extends MvpAppCompatActivity
                 .setMessage(R.string.notification_permission_rationale)
                 .setCancelable(false)
                 .setPositiveButton(R.string.continue_, (dialog, which) -> {
-                    preferences.edit().putBoolean(PREF_NOTIFICATION_ASKED, true).apply();
+                    // the system's question is put: unlike a skipped explanation, its refusal counts
+                    preferences.edit().putBoolean(PREF_NOTIFICATION_ASKED, true)
+                            .putBoolean(PREF_NOTIFICATION_SYSTEM, true).apply();
                     permissionDone = done;
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
                 })
@@ -741,6 +895,8 @@ public class MainActivity extends MvpAppCompatActivity
                     this, drawer, toolbar, R.string.navigation_drawer_open,
                     R.string.navigation_drawer_close);
             mDrawerToggle = toggle;
+            friendsArrow = new FriendsBadge.Arrow(toolbar.getContext());
+            toggle.setDrawerArrowDrawable(friendsArrow);
             toggle.setHomeAsUpIndicator(upArrow(toolbar));
             toggle.setToolbarNavigationClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
             drawer.addDrawerListener(toggle);
@@ -797,6 +953,11 @@ public class MainActivity extends MvpAppCompatActivity
 
 
         freshStart = savedInstanceState == null;
+        if (savedInstanceState != null) { // a friends notification's tap that was not led to yet
+            String[] route = savedInstanceState.getStringArray(STATE_FRIENDS_ROUTE);
+            friendsRoute = route != null && route.length == 2 ? route : null;
+            friendsRouteAt = savedInstanceState.getLong(STATE_FRIENDS_ROUTE_AT);
+        }
         if (getSupportFragmentManager().findFragmentByTag(ProxyDialogFragment.TAG) != null) {
             dialogs.add(done -> afterDialog(ProxyDialogFragment.class, done)); // restored open: offers wait for it
         }

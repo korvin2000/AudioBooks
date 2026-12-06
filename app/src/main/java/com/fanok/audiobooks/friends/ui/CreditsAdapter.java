@@ -89,7 +89,8 @@ final class CreditsAdapter extends RecyclerView.Adapter<CreditsAdapter.Holder> {
         Row row = mRows.get(position);
         holder.row = row; // what a tap acts on, wherever the row stands (MixedRows binds it among books)
         Context context = holder.itemView.getContext();
-        holder.name.setText(row.credit == null ? "" : row.credit.name);
+        holder.name.setText(row.credit == null ? context.getString(R.string.friends_card_loading)
+                : row.credit.name);
         holder.desc.setText(row.credit == null ? "" : row.line);
         boolean mine = row.credit != null && FavoritePeople.get(context).has(row.kind, row.credit.name);
         holder.star.setVisibility(mine ? View.VISIBLE : View.GONE);

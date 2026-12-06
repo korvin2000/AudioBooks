@@ -210,18 +210,30 @@ public final class Dht {
     // ---- the owner's record ----
 
     /**
-     * My record's content (ANDROID.md 9.2), in this order while it fits in 990 bytes: my STATUS, my LINKs newest
-     * first, the freshest STATUS of up to 8 friends, each object under its own signature, then the MANIFEST of
-     * {@code project} (null for none), so the list of entries spreads through the DHT too. An object that does not
-     * fit is passed over for the next. Never IDENTITY (the reader has the key), list pages or cards.
+     * My record's content (ANDROID.md 9.2), in this order while it fits in 990 bytes: my STATUS, then {@code msg}
+     * (my one MSG while the store is out of reach, null otherwise), my LINKs saying yes newest first (never one
+     * saying no: what it ends is ended with the store too, and it would crowd out the friends' statuses), the
+     * freshest STATUS of up to 8 friends, each object under its own signature, then the MANIFEST of {@code project}
+     * (null for none), so the list of entries spreads through the DHT too. An object that does not fit is passed
+     * over for the next. Never IDENTITY (the reader has the key), list pages or cards.
      */
-    public static byte[] record(Sync.Local local, byte[] pk, byte[] project) {
+    public static byte[] record(Sync.Local local, Keys keys, byte[] project, TrObject msg) {
+        byte[] pk = keys.pk;
         List<TrObject> order = new ArrayList<>();
         TrObject status = local.object(TrObject.stream(pk, Status.TYPE, Bytes.NONE));
         if (status != null) {
             order.add(status);
         }
-        order.addAll(newest(new ArrayList<>(local.objects(pk, Link.TYPE).values()), Integer.MAX_VALUE));
+        if (msg != null) {
+            order.add(msg);
+        }
+        List<TrObject> links = new ArrayList<>();
+        for (TrObject o : local.objects(pk, Link.TYPE).values()) {
+            if (!says(local, keys, o, false)) {
+                links.add(o);
+            }
+        }
+        order.addAll(newest(links, Integer.MAX_VALUE));
         List<TrObject> friends = new ArrayList<>();
         for (Peer p : local.peers()) {
             TrObject o = p.relation() == Peer.FRIEND ? local.object(TrObject.stream(p.pk, Status.TYPE, Bytes.NONE))
@@ -243,6 +255,18 @@ public final class Dht {
             }
         }
         return w.toByteArray();
+    }
+
+    /** Whether my LINK {@code o} opens for its addressee and says {@code yes}; one that does not open says neither. */
+    private static boolean says(Sync.Local local, Keys keys, TrObject o, boolean yes) {
+        for (Identity to : local.identities(o.key)) {
+            try {
+                return Link.sent(o, keys, to).yes == yes;
+            } catch (TrException e) {
+                // another identity under the same ShortID
+            }
+        }
+        return false;
     }
 
     private static List<TrObject> newest(List<TrObject> objects, int max) {
@@ -276,7 +300,12 @@ public final class Dht {
 
     /** My record as it now is, signed, its seq kept in {@code local}; {@code held}: the DHT's newest for me, or null. */
     public static Item mine(Sync.Local local, Keys keys, byte[] project, long minute, Item held) {
-        byte[] v = record(local, keys.pk, project);
+        return mine(local, keys, project, minute, held, null);
+    }
+
+    /** The same with {@code msg} in it ({@link #record}). */
+    public static Item mine(Sync.Local local, Keys keys, byte[] project, long minute, Item held, TrObject msg) {
+        byte[] v = record(local, keys, project, msg);
         byte[] had = local.value(V);
         long previous = Sync.number(local, SEQ, 0);
         long seq = seq(previous, !Arrays.equals(v, had), minute, held == null ? -1 : held.seq,
@@ -291,7 +320,7 @@ public final class Dht {
     }
 
     /** Whether my record's content differs from the one last signed. */
-    public static boolean changed(Sync.Local local, byte[] pk, byte[] project) {
-        return !Arrays.equals(record(local, pk, project), local.value(V));
+    public static boolean changed(Sync.Local local, Keys keys, byte[] project, TrObject msg) {
+        return !Arrays.equals(record(local, keys, project, msg), local.value(V));
     }
 }

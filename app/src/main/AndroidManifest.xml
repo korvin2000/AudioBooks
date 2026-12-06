@@ -326,6 +326,10 @@
         <receiver
             android:name=".broadcasts.DownloadActionReceiver"
             android:exported="false" />
+        <!-- the friends' notification buttons: accept, decline, read, reply (friends.Alerts) -->
+        <receiver
+            android:name=".friends.FriendsReceiver"
+            android:exported="false" />
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="true">

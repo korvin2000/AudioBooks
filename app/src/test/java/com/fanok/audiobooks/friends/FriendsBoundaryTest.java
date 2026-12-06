@@ -18,14 +18,15 @@ import org.junit.Test;
 
 /**
  * The friends network plugs into the app at App.onCreate, through its facade, and its screens at the drawer: the entry
- * (MainPresenter) and its counter (MainActivity). Inside, it never reaches the cloud sync module, and never wears the
+ * (MainPresenter) and its counter (MainActivity), and at the book's screen: «Посоветовать другу» (BookActivity). Inside, it never reaches the cloud sync module, and never wears the
  * browser disguise the site clients use: its requests say they are {@code tropa/1}.
  */
 public class FriendsBoundaryTest {
 
     private static final String MODULE = "com.fanok.audiobooks.friends";
     private static final List<String> ALLOWED = Arrays.asList("com/fanok/audiobooks/App.java",
-            "com/fanok/audiobooks/activity/MainActivity.java", "com/fanok/audiobooks/presenter/MainPresenter.java");
+            "com/fanok/audiobooks/activity/BookActivity.java", "com/fanok/audiobooks/activity/MainActivity.java",
+            "com/fanok/audiobooks/presenter/MainPresenter.java");
 
     private static String read(Path file) {
         try {

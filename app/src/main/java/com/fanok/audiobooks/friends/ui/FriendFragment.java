@@ -20,8 +20,8 @@ import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.R;
-import com.fanok.audiobooks.activity.MainActivity;
 import com.fanok.audiobooks.adapter.BookMarks;
 import com.fanok.audiobooks.adapter.BooksListAddapter;
 import com.fanok.audiobooks.databinding.FragmentFavoriteBinding;
@@ -44,7 +44,8 @@ import java.util.Set;
  * Избранное · Авторы · Чтецы», the one chosen last remembered), the friend and where they are under it. The first row
  * is their book now, on the app's book row as the rest («Слушает сейчас · 37 %»); then the app's book rows (a book of
  * mine marked as the catalog marks it) or its people rows, a quiet row for each card still on its way. A long press
- * offers what can be done with a row; the menu renames and removes the friend, and adds all their favourites to mine.
+ * offers what can be done with a row; «Написать» on the toolbar opens the chat; the menu renames and removes the
+ * friend (gone at once, with «Отменить»), and adds all their favourites to mine.
  */
 public final class FriendFragment extends FriendsScreen {
 
@@ -98,6 +99,10 @@ public final class FriendFragment extends FriendsScreen {
         requireActivity().addMenuProvider(new MenuProvider() {
             @Override
             public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
+                MenuItem write = menu.add(Menu.NONE, R.id.friends_write, Menu.NONE, R.string.friends_write)
+                        .setIcon(R.drawable.ic_friends_chat);
+                write.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                Consts.setColorPrimeriTextInIconItemMenu(write, requireContext());
                 menu.add(Menu.NONE, R.id.friends_add_all, Menu.NONE, R.string.friends_add_all);
                 menu.add(Menu.NONE, R.id.friends_rename, Menu.NONE, R.string.friends_rename);
                 menu.add(Menu.NONE, R.id.friends_remove, Menu.NONE, R.string.friends_remove);
@@ -112,15 +117,18 @@ public final class FriendFragment extends FriendsScreen {
             public boolean onMenuItemSelected(@NonNull MenuItem item) {
                 Friends.Person p = person();
                 int id = item.getItemId();
-                if (p == null || id != R.id.friends_rename && id != R.id.friends_remove && id != R.id.friends_add_all) {
+                if (p == null || id != R.id.friends_rename && id != R.id.friends_remove && id != R.id.friends_add_all
+                        && id != R.id.friends_write) {
                     return false;
                 }
-                if (id == R.id.friends_add_all) {
+                if (id == R.id.friends_write) {
+                    FriendsSection.showChat(FriendFragment.this, p.id);
+                } else if (id == R.id.friends_add_all) {
                     addAll();
                 } else if (id == R.id.friends_rename) {
                     FriendsSection.rename(requireContext(), p);
                 } else {
-                    FriendsSection.remove(requireContext(), p, null); // gone from the snapshot, the screen leaves
+                    FriendsSection.remove(FriendFragment.this, p); // out of sight at once: the screen leaves
                 }
                 return true;
             }
@@ -174,21 +182,8 @@ public final class FriendFragment extends FriendsScreen {
 
     /** Pushed over the section: the toolbar's icon is a back arrow while this screen is the one shown. */
     @Override
-    public void onStart() {
-        super.onStart();
-        upArrow(true);
-    }
-
-    @Override
-    public void onStop() {
-        upArrow(false);
-        super.onStop();
-    }
-
-    private void upArrow(boolean up) {
-        if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).setUpArrow(up);
-        }
+    boolean pushed() {
+        return true;
     }
 
     @Override
@@ -220,12 +215,7 @@ public final class FriendFragment extends FriendsScreen {
 
     @Nullable
     private Friends.Person person() {
-        for (Friends.Person p : Friends.people()) {
-            if (p.id.equals(id())) {
-                return p;
-            }
-        }
-        return null;
+        return FriendsSection.person(id()); // none once removed, though «Отменить» is still offered
     }
 
     /** The title: the list on screen ("История ⌄", the friend under it), a menu of the four with their sizes. */
@@ -308,7 +298,8 @@ public final class FriendFragment extends FriendsScreen {
                 people.add(new CreditsAdapter.Row(e.ref, e.credit, CreditsAdapter.kind(shown),
                         FriendsTexts.credit(context, e, now), null));
             } else if (e.book == null || FriendsSection.visible(context, e.book)) {
-                BookPOJO book = e.book == null ? FriendsSection.placeholder(e.ref) : FriendsSection.pojo(e.book);
+                BookPOJO book = e.book == null ? FriendsSection.placeholder(context, e.ref)
+                        : FriendsSection.pojo(e.book);
                 if (urls.add(book.getUrl())) { // one row a book, as the app's lists have it
                     bookRows.add(book);
                     notes.put(book.getUrl(), FriendsTexts.shelf(context, e, now));

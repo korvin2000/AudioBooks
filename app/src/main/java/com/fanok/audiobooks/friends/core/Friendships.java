@@ -10,11 +10,13 @@ final class Friendships {
     private final Sync.Local local;
     private final Keys keys;
     private final ShelfSync shelves;
+    private final ChatSync chats;
 
-    Friendships(Sync.Local local, Keys keys, ShelfSync shelves) {
+    Friendships(Sync.Local local, Keys keys, ShelfSync shelves, ChatSync chats) {
         this.local = local;
         this.keys = keys;
         this.shelves = shelves;
+        this.chats = chats;
     }
 
     /** Asks {@code pk} to be friends, or accepts their request. */
@@ -96,6 +98,18 @@ final class Friendships {
         }
     }
 
+    /** The greeting my next LINK to {@code pk} carries ("" for none), kept until it is sealed. */
+    void greet(byte[] pk, String greeting) {
+        String g = Bytes.cut(greeting == null ? "" : greeting.trim(), Link.MAX_GREETING);
+        local.value(Sync.GREET + Bytes.hex(pk), g.isEmpty() ? null : Bytes.utf8(g));
+    }
+
+    /** The greeting my next LINK to {@code pk} carries. */
+    String greeting(byte[] pk) {
+        byte[] g = local.value(Sync.GREET + Bytes.hex(pk));
+        return g == null ? "" : Bytes.text(g);
+    }
+
     Peer peer(byte[] pk) {
         Peer p = local.peer(pk);
         return p != null ? p : new Peer(pk);
@@ -128,6 +142,7 @@ final class Friendships {
             p.code = link.code;
             p.dirty = true;
             local.peer(p);
+            greet(to.pk, link.greeting); // said again as it was
         }
     }
 
@@ -174,6 +189,8 @@ final class Friendships {
             p.pos = s.pos;
             p.left = s.left;
             p.at = TrObject.EPOCH + (o.ver - s.dt) * 60;
+            byte[] features = Field.find(s.fields, Status.FEATURES);
+            chats.features(p.pk, features != null && features.length == 1 ? features[0] & 0xff : 0);
             return true;
         } catch (TrException e) {
             return false;

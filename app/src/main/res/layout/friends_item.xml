@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A person in Сеть друзей (FriendsAdapter, and a search result of AddFragment): the avatar, the name with the tag,
-     the state line; a request to answer or a person found ends with its icon buttons (what each does is its
-     description and tooltip, set with the icon). The card of genre_recycler_item. -->
+<!-- A person in Сеть друзей (FriendsAdapter, and a search result or a participant of AddFragment): the avatar, the
+     name with the tag, the state line in words ("в сети" is never a colour alone), and under it a chat's last message
+     or draft, or a request's greeting. A friend's row ends with «Написать» (the unread count on it) and «⋮»; a request
+     to answer or a person found, with its icon buttons (what each does is its description and tooltip, set with the
+     icon). Every target is 48 dp. The card of genre_recycler_item. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -82,8 +84,59 @@
                 android:maxLines="2"
                 android:textColor="?attr/subTextColor"
                 tools:text="слушает: Дюна — 37 %" />
+
+            <!-- a chat's last message or draft; a request's greeting -->
+            <TextView
+                android:id="@+id/preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="?attr/colorPrimaryText"
+                android:visibility="gone"
+                tools:text="Вы: послушайте, вам понравится"
+                tools:visibility="visible" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- «Написать»: the friend's chat; what is unread there is counted on its corner, and said in its description -->
+    <FrameLayout
+        android:id="@+id/chatBox"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <ImageButton
+            android:id="@+id/chat"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/friends_write"
+            app:srcCompat="@drawable/ic_friends_chat"
+            app:tint="?attr/hrefColor" />
+
+        <TextView
+            android:id="@+id/unread"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/bg_friends_badge"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:minWidth="18dp"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:textColor="@android:color/black"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="3"
+            tools:visibility="visible" />
+    </FrameLayout>
 
     <ImageButton
         android:id="@+id/first"
@@ -100,11 +153,22 @@
         android:id="@+id/second"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_marginEnd="4dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:visibility="gone"
         app:tint="?attr/subTextColor"
         android:contentDescription="@string/friends_decline"
         app:srcCompat="@drawable/ic_close"
+        tools:visibility="visible" />
+
+    <!-- «⋮»: what a long press offers, in sight -->
+    <ImageButton
+        android:id="@+id/more"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/friends_more"
+        android:visibility="gone"
+        app:srcCompat="@drawable/baseline_more_vert_24"
+        app:tint="?attr/subTextColor"
         tools:visibility="visible" />
 </LinearLayout>

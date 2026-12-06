@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Профиль → Сеть → «Подробнее» (friends.ui.NetFragment), pushed over the section: the state of the connection with
+     every way to the network as it last fared, «Проверить связь»; the spare ways (the copy on Yandex Disk, the DHT),
+     each saying what it gives away; and the switch that takes this phone out of the network. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="@style/ThemeOverlay.App.Friends">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/text_margin"
+        android:paddingEnd="@dimen/text_margin"
+        android:paddingBottom="@dimen/text_margin">
+
+        <TextView
+            style="@style/Widget.App.Friends.Group"
+            android:layout_marginTop="12dp"
+            android:text="@string/friends_net_title" />
+
+        <TextView
+            android:id="@+id/net"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:accessibilityLiveRegion="polite"
+            android:lineSpacingExtra="2dp"
+            android:textColor="?attr/subTextColor"
+            android:textSize="14sp"
+            tools:text="Участников: 124\nВ сети сейчас: 12\nПоследний обмен: 12:04\nПуть: узел" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/checkNow"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:text="@string/friends_check_now" />
+
+        <TextView
+            style="@style/Widget.App.Friends.Group"
+            android:text="@string/friends_net_ways" />
+
+        <!-- consent to the relay's read-only copy on Yandex Disk (Friends.setMirrored); the text names the service -->
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/mirror"
+            style="@style/Widget.App.Friends.Switch"
+            android:text="@string/friends_mirror" />
+
+        <TextView
+            style="@style/Widget.App.Friends.Summary"
+            android:text="@string/friends_mirror_summary" />
+
+        <!-- the BitTorrent DHT as one more store (Friends.setDht); the text says what its nodes see -->
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/dht"
+            style="@style/Widget.App.Friends.Switch"
+            android:text="@string/friends_dht" />
+
+        <TextView
+            style="@style/Widget.App.Friends.Summary"
+            android:text="@string/friends_dht_summary" />
+
+        <TextView
+            style="@style/Widget.App.Friends.Group"
+            android:text="@string/friends_net_leave" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/enabled"
+            style="@style/Widget.App.Friends.Switch"
+            android:text="@string/friends_enabled" />
+
+        <TextView
+            style="@style/Widget.App.Friends.Summary"
+            android:text="@string/friends_enabled_summary" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

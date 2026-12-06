@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- «Сеть друзей» (friends.ui): the drawer's entry and the switcher of its four sub-sections (FriendsSection) -->
+    <!-- «Сеть друзей» (friends.ui): the drawer's entry; its four tabs are below (8.7) -->
     <string name="menu_friends">Сеть друзей</string>
-    <string name="friends_switcher_desc">Сеть друзей: %1$s. Выбрать раздел</string>
-    <string name="friends_section_friends">Друзья</string>
-    <string name="friends_section_feed">Что слушают друзья</string>
-    <string name="friends_section_around">Сейчас в сети</string>
     <string name="friends_section_add">Добавить друга</string>
     <string name="friends_section_profile">Мой профиль</string>
 
@@ -24,7 +20,6 @@
     <string name="friends_status_offline">Нет связи</string>
     <string name="friends_status_online">В сети сейчас %1$d</string>
     <string name="friends_status_updated">обновлено %1$s</string>
-    <string name="friends_status_route">через %1$s</string>
     <string name="friends_status_unsent">есть неотправленное</string>
     <string name="friends_status_off">Сеть друзей выключена</string>
     <string name="friends_passive">Сеть друзей активна на другом устройстве</string>
@@ -42,7 +37,6 @@
     <string name="friends_rename">Переименовать</string>
     <string name="friends_rename_helper">Пустое — вернётся имя, которое друг выбрал сам</string>
     <string name="friends_remove">Удалить из друзей</string>
-    <string name="friends_remove_confirm">Удалить %1$s из друзей?</string>
     <string name="friends_tag">#%1$s</string>
     <!-- a name with what is new for it: «Сеть друзей · 3», «Что слушают друзья · 9+» -->
     <string name="friends_counted">%1$s · %2$s</string>
@@ -253,4 +247,241 @@
     </plurals>
     <string name="friends_add_all_none">Все эти книги уже в вашем избранном</string>
     <string name="friends_add_all_done">Добавлено %1$d</string>
+
+    <!-- 8.7 notifications (friends.Alerts): the channels, as Android's settings list them -->
+    <string name="friends_channel_requests">Заявки в друзья</string>
+    <string name="friends_channel_requests_desc">Заявки, принятые заявки и итоги добавления по коду</string>
+    <string name="friends_channel_messages">Сообщения друзей</string>
+    <string name="friends_channel_messages_desc">Сообщения, советы книг и реакции друзей</string>
+    <string name="friends_channel_listening">Друг начал слушать</string>
+    <string name="friends_channel_listening_desc">Когда друг начинает слушать новую книгу</string>
+    <!-- the notifications themselves; a request's greeting is quoted below its line -->
+    <string name="friends_notify_request_title">Заявка в друзья</string>
+    <string name="friends_notify_request">%1$s хочет добавить вас в друзья</string>
+    <string name="friends_notify_greeting">«%1$s»</string>
+    <string name="friends_notify_friend">%1$s теперь ваш друг</string>
+    <string name="friends_notify_friend_text">Заявка принята — можно написать</string>
+    <string name="friends_notify_write">Написать</string>
+    <string name="friends_notify_me">Вы</string>
+    <string name="friends_notify_reply">Ответить</string>
+    <string name="friends_notify_reply_hint">Сообщение</string>
+    <string name="friends_notify_read">Прочитано</string>
+    <string name="friends_notify_message">%1$s: новое сообщение</string>
+    <plurals name="friends_notify_new">
+        <item quantity="one">%d новое сообщение</item>
+        <item quantity="few">%d новых сообщения</item>
+        <item quantity="many">%d новых сообщений</item>
+        <item quantity="other">%d нового сообщения</item>
+    </plurals>
+    <plurals name="friends_notify_chats">
+        <item quantity="one">Новые сообщения от %d друга</item>
+        <item quantity="few">Новые сообщения от %d друзей</item>
+        <item quantity="many">Новые сообщения от %d друзей</item>
+        <item quantity="other">Новые сообщения от %d друга</item>
+    </plurals>
+    <string name="friends_notify_book">Советует книгу</string>
+    <string name="friends_notify_book_titled">Советует книгу «%1$s»</string>
+    <string name="friends_notify_book_reaction">%1$s — реакция на вашу книгу</string>
+    <string name="friends_notify_reaction">%1$s — реакция на ваше сообщение</string>
+    <string name="friends_notify_update">Сообщение для новой версии приложения: обновите его, чтобы прочитать</string>
+    <string name="friends_notify_listening">Слушает «%1$s»</string>
+    <string name="friends_notify_listening_unknown">Слушает новую книгу</string>
+    <string name="friends_notify_add_title">Не удалось добавить «%1$s»</string>
+    <string name="friends_notify_add_not_found">Код %1$s не найден в сети</string>
+    <string name="friends_notify_add_bad_code">В коде %1$s ошибка</string>
+    <string name="friends_notify_add_self">Это ваш собственный код</string>
+    <string name="friends_notify_open">Открыть</string>
+    <!-- the inline card (friends_notify_card) while notifications are off -->
+    <string name="friends_notify_card">Включите уведомления, чтобы узнавать о заявках и сообщениях</string>
+    <string name="friends_notify_enable">Включить</string>
+    <string name="friends_notify_not_now">Не сейчас</string>
+    <!-- Мой профиль → Уведомления: the state (Alerts.Permission), a tap mends it; «друг начал слушать» -->
+    <string name="friends_notify_title">Уведомления</string>
+    <string name="friends_notify_state_on">Включены</string>
+    <string name="friends_notify_state_ask">Выключены — нажмите, чтобы включить</string>
+    <string name="friends_notify_state_denied">Запрещены — нажмите, чтобы открыть настройки</string>
+    <string name="friends_notify_state_channel">Заявки или сообщения выключены в настройках — нажмите, чтобы открыть их</string>
+    <string name="friends_notify_state_app">Выключены в настройках Android — нажмите, чтобы открыть их</string>
+    <string name="friends_notify_listening_switch">Сообщать, когда друг начинает слушать</string>
+    <string name="friends_notify_listening_summary">Тихое уведомление, не чаще раза в 6 часов на каждого друга</string>
+    <!-- the drawer's badge (FriendsBadge): its spoken breakdown; feed news alone is a dot («Сеть друзей •») -->
+    <plurals name="friends_badge_requests">
+        <item quantity="one">%d заявка</item>
+        <item quantity="few">%d заявки</item>
+        <item quantity="many">%d заявок</item>
+        <item quantity="other">%d заявки</item>
+    </plurals>
+    <plurals name="friends_badge_unread">
+        <item quantity="one">%d непрочитанное сообщение</item>
+        <item quantity="few">%d непрочитанных сообщения</item>
+        <item quantity="many">%d непрочитанных сообщений</item>
+        <item quantity="other">%d непрочитанного сообщения</item>
+    </plurals>
+    <string name="friends_badge_news">новое в ленте</string>
+    <string name="friends_badge_desc">%1$s: %2$s</string>
+    <string name="friends_badge_dot">%1$s •</string>
+
+    <!-- 8.7 screens. The tabs under the toolbar (FriendsSection): a name, with what waits there («Друзья · 3») -->
+    <string name="friends_tab_friends">Друзья</string>
+    <string name="friends_tab_feed">Лента</string>
+    <string name="friends_tab_around">В сети</string>
+    <string name="friends_tab_profile">Профиль</string>
+    <string name="friends_tab_counted">%1$s %2$s</string>
+    <string name="friends_tab_feed_news">%1$s: есть новое</string>
+
+    <!-- what the screens share -->
+    <string name="friends_undo">Отменить</string>
+    <string name="friends_card_loading">Загружается…</string>
+    <string name="friends_more">Действия</string>
+    <string name="friends_more_desc">Действия: %1$s</string>
+    <string name="friends_write">Написать</string>
+    <string name="friends_write_to">Написать: %1$s</string>
+    <string name="friends_write_unread">Написать: %1$s, %2$s</string>
+    <string name="friends_open_page">Открыть страницу</string>
+    <string name="friends_open_friend">Открыть страницу друга</string>
+    <string name="friends_share_code">Поделиться кодом</string>
+    <string name="friends_to_favorite">В избранное</string>
+    <string name="friends_favorite_failed">Не удалось добавить в избранное</string>
+
+    <!-- the one status strip (StatusStrip): what is wrong with the connection, and what mends it -->
+    <string name="friends_strip_offline">Нет связи — показано то, что успели получить</string>
+    <string name="friends_strip_offline_chat">Нет связи — отправим, когда появится</string>
+    <string name="friends_strip_receive">Только приём: новое от друзей приходит, а ваше уйдёт, когда появится связь</string>
+    <string name="friends_strip_retry">Повторить</string>
+    <string name="friends_strip_checking">Проверяем…</string>
+    <string name="friends_strip_enable">Включить</string>
+
+    <!-- Друзья: a request declined, mine taken back, a friend removed: said at once, done when the line goes -->
+    <string name="friends_declined">Заявка отклонена: %1$s</string>
+    <string name="friends_request_cancelled">Заявка отменена: %1$s</string>
+    <string name="friends_removed">%1$s больше не в друзьях</string>
+    <!-- the line of a chat under a friend (FriendsTexts.preview): my draft, mine, a book advised (titled, not), a
+         reaction to a book (titled, not), a message of a later app -->
+    <string-array name="friends_preview">
+        <item>Черновик: %1$s</item>
+        <item>Вы: %1$s</item>
+        <item>совет: «%1$s»</item>
+        <item>совет книги</item>
+        <item>%1$s на книгу «%2$s»</item>
+        <item>%1$s на книгу</item>
+        <item>сообщение для новой версии приложения</item>
+    </string-array>
+
+    <!-- the chat (ChatFragment, ChatAdapter) -->
+    <string name="friends_chat_title_desc">%1$s, %2$s. Открыть страницу друга</string>
+    <string name="friends_chat_listening">слушает «%1$s»</string>
+    <string name="friends_chat_send">Отправить</string>
+    <string name="friends_chat_passive_hint">Сообщение подождёт: сеть активна на другом устройстве</string>
+    <string name="friends_chat_held">Сообщения ждут: сеть была активна на другом устройстве</string>
+    <string name="friends_recommend_book">Посоветовать книгу</string>
+    <string name="friends_chat_empty">Здесь пока пусто. Напишите сообщение или посоветуйте книгу.</string>
+    <string name="friends_chat_old_app">%1$s увидит сообщения после обновления приложения</string>
+    <string name="friends_chat_update">Обновите приложение, чтобы увидеть это сообщение</string>
+    <string name="friends_chat_partial">%1$s…\n(продолжение ещё в пути)</string>
+    <string name="friends_chat_parts">%1$d/%2$d</string>
+    <string name="friends_chat_parts_desc">Длинное сообщение: уйдёт частями, %1$d из %2$d</string>
+    <string name="friends_chat_too_long">Слишком длинно</string>
+    <string name="friends_chat_too_long_desc">Сообщение слишком длинное: сократите текст</string>
+    <!-- how far a message of mine went: read aloud for ⏱, ✓ and ✓✓ -->
+    <string-array name="friends_delivery">
+        <item>в очереди</item>
+        <item>отправлено</item>
+        <item>доставлено</item>
+    </string-array>
+    <string name="friends_chat_clear">Очистить переписку</string>
+    <string name="friends_chat_clear_confirm">Все сообщения с %1$s исчезнут с этого телефона. Те, что друг уже получил, у него останутся.</string>
+    <string name="friends_chat_clear_do">Очистить</string>
+    <string name="friends_chat_delete">Удалить у себя</string>
+    <string name="friends_chat_deleted">Сообщение удалено с этого телефона</string>
+    <string name="friends_chat_actions">Действия с сообщением</string>
+    <string name="friends_chat_book_hidden">Книга скрыта родительским контролем</string>
+    <!-- a reaction to a book of the feed, as a line of the chat: mine (titled, not), theirs (titled, not) -->
+    <string-array name="friends_chat_book_reaction">
+        <item>%1$s — ваша реакция на книгу «%2$s»</item>
+        <item>%1$s — ваша реакция на книгу друга</item>
+        <item>%1$s — реакция на вашу книгу «%2$s»</item>
+        <item>%1$s — реакция на вашу книгу</item>
+    </string-array>
+    <!-- a message read aloud: who, when, what; then how far it went and the reactions -->
+    <string name="friends_chat_desc">%1$s, %2$s: %3$s</string>
+    <string name="friends_chat_desc_book">совет книги «%1$s»</string>
+    <string name="friends_chat_desc_my_reaction">ваша реакция: %1$s</string>
+    <string name="friends_chat_desc_their_reaction">реакция друга: %1$s</string>
+    <string name="friends_chat_incoming">Новое сообщение. %1$s: %2$s</string>
+    <!-- the reactions, and how each is read aloud -->
+    <string-array name="friends_reactions" translatable="false">
+        <item>👍</item>
+        <item>❤️</item>
+        <item>😂</item>
+        <item>😮</item>
+        <item>😢</item>
+        <item>🙏</item>
+    </string-array>
+    <string-array name="friends_reaction_names">
+        <item>Нравится</item>
+        <item>Сердце</item>
+        <item>Смешно</item>
+        <item>Удивительно</item>
+        <item>Грустно</item>
+        <item>Спасибо</item>
+    </string-array>
+    <string name="friends_reaction_chosen">%1$s — выбрано, нажмите, чтобы убрать</string>
+
+    <!-- «Посоветовать книгу» of a chat and «Посоветовать другу» of a book (RecommendSheet) -->
+    <string name="friends_recommend_friend">Посоветовать другу</string>
+    <string name="friends_pick_current">Слушаю сейчас</string>
+    <string name="friends_pick_no_books">В избранном и истории пока нет книг</string>
+    <string name="friends_pick_note">Заметка (необязательно)</string>
+    <string name="friends_pick_note_long">Заметка слишком длинная</string>
+    <string name="friends_pick_send">Посоветовать</string>
+    <string name="friends_pick_no_friends">Пока некому: добавьте друзей в разделе «Сеть друзей»</string>
+    <string name="friends_pick_passive">Сеть друзей активна на другом устройстве — посоветовать можно с него</string>
+    <string name="friends_pick_ticked">выбрано</string>
+    <string name="friends_pick_unticked">не выбрано</string>
+    <string name="friends_recommended_one">Совет отправлен: %1$s</string>
+    <plurals name="friends_recommended">
+        <item quantity="one">Совет отправлен %d другу</item>
+        <item quantity="few">Совет отправлен %d друзьям</item>
+        <item quantity="many">Совет отправлен %d друзьям</item>
+        <item quantity="other">Совет отправлен %d друга</item>
+    </plurals>
+
+    <!-- the feed: a reaction to a friend's book (FeedFragment) -->
+    <string name="friends_feed_react">Реакция: %1$s</string>
+    <string name="friends_feed_reacted">Реакция %1$s отправлена: %2$s</string>
+    <string name="friends_feed_open_friend">Страница друга: %1$s</string>
+
+    <!-- Добавить друга: «пара слов о себе» in the request, and the adds that waited for a connection -->
+    <string name="friends_greeting">Пара слов о себе (необязательно)</string>
+    <string name="friends_greeting_helper">Друг увидит это в вашей заявке</string>
+    <!-- Friends.Added in its order: done, queued, not found, a bad code, my own code, already -->
+    <string-array name="friends_outcome">
+        <item>%1$s (%2$s): заявка отправлена</item>
+        <item>%1$s (%2$s): добавим, когда появится связь</item>
+        <item>%1$s (%2$s): не нашли участника с таким именем и кодом</item>
+        <item>%1$s (%2$s): в коде ошибка</item>
+        <item>%1$s (%2$s): это ваш собственный код</item>
+        <item>%1$s (%2$s): вы уже друзья или заявка уже отправлена</item>
+    </string-array>
+    <string name="friends_outcome_dismiss">Скрыть</string>
+
+    <!-- Профиль in four groups; the connection in one plain line (FriendsTexts.net: off, never, fine, lost, lost
+         before a first exchange), its details on «Подробнее» (NetFragment) -->
+    <string name="friends_group_me">Я</string>
+    <string name="friends_group_net">Сеть</string>
+    <string name="friends_share_history_summary">Друзья видят, какие книги вы открывали и сколько прослушали</string>
+    <string name="friends_share_favorites_summary">Друзья видят книги из вашего избранного</string>
+    <string name="friends_share_authors_summary">Друзья видят авторов из вашего избранного</string>
+    <string name="friends_share_narrators_summary">Друзья видят чтецов из вашего избранного</string>
+    <string-array name="friends_net_line">
+        <item>Сеть друзей выключена</item>
+        <item>Ещё не обновлялось</item>
+        <item>Связь есть · обновлено %1$s</item>
+        <item>Нет связи · обновлено %1$s</item>
+        <item>Нет связи — подключимся автоматически</item>
+    </string-array>
+    <string name="friends_net_more">Подробнее</string>
+    <string name="friends_net_more_title">Связь и сеть</string>
+    <string name="friends_net_ways">Запасные пути</string>
+    <string name="friends_net_leave">Отключиться от сети</string>
 </resources>

@@ -25,6 +25,7 @@ import com.fanok.audiobooks.friends.core.Field;
 import com.fanok.audiobooks.friends.core.Identity;
 import com.fanok.audiobooks.friends.core.Keys;
 import com.fanok.audiobooks.friends.core.Link;
+import com.fanok.audiobooks.friends.core.Msg;
 import com.fanok.audiobooks.friends.core.Peer;
 import com.fanok.audiobooks.friends.core.Shelf;
 import com.fanok.audiobooks.friends.core.Status;
@@ -83,6 +84,17 @@ final class Engine {
             MEMBERS = "members", ONLINE = "online", ADDS = "adds", TRIED = "tried", REACHED = "reached",
             TIDIED = "tidied", SHARES = "shares", DHT = "dht", CHECKED = "checked", SEEN_FEED = "seen_feed",
             OPEN = "open";
+    /**
+     * How the adds tried again ended ("code TAB nick TAB outcome TAB epoch ms" lines); the status of 8.7 went out
+     * once (it tells friends this app reads messages).
+     */
+    private static final String ADDED = "added", FEATURES = "features1";
+    /** The notifications' marks (Notices): their last message row told, the last add outcome told; the switch. */
+    private static final String NOTE_MSG = "note_msg", NOTE_ADD = "note_add", NOTIFY_LISTENING = "notify_listening";
+    /** A friend's status of the last week without the messages mark: their app does not read them yet. */
+    private static final long OLD_APP_S = 7 * 24 * 3600;
+    /** The adds tried again kept to be shown at most. */
+    private static final int ADDS_KEPT = 20;
     private static final int CARDS = 2000;
     /** Beside the install number, out of backups: switched off, so a start opens nothing. */
     private static final String OFF = "friends.off";
@@ -177,6 +189,15 @@ final class Engine {
     private ScheduledFuture<?> polling;
     private ScheduledFuture<?> next;
     private long nextAt;
+    /** The chat on screen (key in hex, null none), and the chat the snapshot holds with how many pages. */
+    private String chatOn;
+    private String chatShown;
+    private int chatPages = 1;
+    /** The notifications' decisions (their marks in the database), whether the requests list is on screen. */
+    private final Notices notices = new Notices();
+    private boolean requestsOn;
+    /** «Сообщать, когда друг начинает слушать» (kv), read by the screens. */
+    volatile boolean notifyListening;
 
     Engine(Context app) {
         this.app = app.getApplicationContext();
@@ -229,6 +250,7 @@ final class Engine {
         }
         db = new Db(app);
         keys = Me.keys(db);
+        notifyListening = num(NOTIFY_LISTENING, 0) != 0;
         if (keys != null) {
             try {
                 Me me = Me.open(app);
@@ -248,6 +270,7 @@ final class Engine {
 
     private void start(Me me) {
         sync = new Sync(db, keys, me.install, System::currentTimeMillis, me::commit);
+        sync.app(com.fanok.audiobooks.BuildConfig.VERSION_CODE); // an update reads the quarantined anew
         sync.project(Project.key());
         sync.open(num(OPEN, 0) != 0 && num(LISTENING, 1) != 0);
         relay = new Relay(app, db, this::yandex);
@@ -268,6 +291,10 @@ final class Engine {
         polling(front);
         if (!here && !playing) {
             beat.quiet(what()); // a process started in the background (a widget, a download) has nothing to say
+        }
+        if (num(FEATURES, 0) == 0) { // the first start of an app that reads messages: friends hear so at once
+            beat.soon(what(), SystemClock.elapsedRealtime());
+            put(FEATURES, 1);
         }
         saw(playing, book, here);
         if (here || visible || playing) {
@@ -394,6 +421,7 @@ final class Engine {
                     }
                     roundCalls = relay.calls - calls;
                     caughtUp = failed == null && sync.caughtUp();
+                    sync.reachable(failed == null); // out of reach: a chat's window fits my DHT record
                     record(); // the DHT is one more store, whatever else answered
                     probe();
                     if (failed != null) {
@@ -415,6 +443,7 @@ final class Engine {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
+            notices();
             changed();
             plan();
         }
@@ -518,7 +547,10 @@ final class Engine {
         if (!running) {
             return;
         }
-        long delay = rhythm().round(visible, front, playing && !thrifty(), caughtUp, roundCalls);
+        long wall = System.currentTimeMillis();
+        boolean chatting = chatOn != null && wall - sync.talked(Books.bytes(chatOn)) < Rhythm.CHATTING_MS;
+        boolean talking = wall - sync.talked(null) < Rhythm.TALKING_MS;
+        long delay = rhythm().round(visible, front, playing && !thrifty(), caughtUp, roundCalls, chatting, talking);
         delay = Math.min(delay, beat.next(SystemClock.elapsedRealtime(), present()));
         if (delay != Long.MAX_VALUE) {
             wake(delay);
@@ -566,15 +598,39 @@ final class Engine {
             windowOk = false;
         } else if (Rhythm.due(now, window.readAt, DiskWindow.EVERY_MS)) {
             windowOk = window(now, stop);
-            if (windowOk) {
+            if (DiskWindow.enough(windowOk, window.inbox)) {
                 return DiskWindow.LABEL;
             }
         }
         now = SystemClock.elapsedRealtime(); // the window may have taken its 40 s
-        if (stop.getAsBoolean() || !dhtOpen() || !DhtClient.readDue(windowOk, gate(here || playing), now, dht.readAt)) {
-            return null;
+        java.util.Set<String> open = chatting();
+        boolean gate = gate(here || playing);
+        // on a metered network only the friends of an open chat, a few packets each
+        boolean chats = !gate && !open.isEmpty() && (here || playing) && !saver();
+        boolean helped = DiskWindow.enough(windowOk, window.inbox); // my inbox shard failed: the DHT is still asked
+        if (stop.getAsBoolean() || !dhtOpen() || !DhtClient.readDue(helped, gate || chats, now, dht.readAt)) {
+            return windowOk ? DiskWindow.LABEL : null;
         }
-        return dht.read(sync, friends(), network, now, stop) ? DhtClient.LABEL : null;
+        List<Peer> targets = new ArrayList<>();
+        for (Peer p : friends()) {
+            if (gate || open.contains(Books.hex(p.pk))) {
+                targets.add(p);
+            }
+        }
+        return dht.read(sync, targets, open, network, now, stop) ? DhtClient.LABEL : windowOk ? DiskWindow.LABEL
+                : null;
+    }
+
+    /** The friends whose chat is open: on screen, or with messages of mine they have not acknowledged (keys in hex). */
+    private java.util.Set<String> chatting() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (chatOn != null) {
+            out.add(chatOn);
+        }
+        for (byte[] pk : db.waiting()) {
+            out.add(Books.hex(pk));
+        }
+        return out;
     }
 
     /**
@@ -608,8 +664,10 @@ final class Engine {
             return; // before the record is built
         }
         long now = SystemClock.elapsedRealtime();
-        if (DhtClient.publishDue(Dht.changed(db, keys.pk, Project.key()), now, dht.publishedAt, dht.stored)) {
+        dht.message = sync.dhtMessage();
+        if (DhtClient.publishDue(Dht.changed(db, keys, Project.key(), dht.message), now, dht.publishedAt, dht.stored)) {
             dht.publish(network, now);
+            sync.dhtRotate(); // the next chat's MSG goes in the next record
         }
     }
 
@@ -783,13 +841,13 @@ final class Engine {
 
     // ---- actions ----
 
-    void add(String nick, String code, Consumer<Friends.Added> callback) {
+    void add(String nick, String code, String greeting, Consumer<Friends.Added> callback) {
         Friends.Added result = Friends.Added.NOT_FOUND;
         if (sync != null) {
             try {
-                result = Friends.Added.valueOf(sync.add(online() ? relay : OFFLINE, nick, code).name());
+                result = Friends.Added.valueOf(sync.add(online() ? relay : OFFLINE, nick, code, greeting).name());
             } catch (IOException e) {
-                queue(nick, code);
+                queue(nick, code, greeting);
                 result = Friends.Added.QUEUED;
             } catch (RuntimeException e) {
                 Log.w(TAG, "add", e); // the caller hears of it all the same: its button waits for the answer
@@ -802,38 +860,197 @@ final class Engine {
     }
 
     /** An add that found no connection: kept, and tried after the next round that reached the store. */
-    private void queue(String nick, String code) {
-        Map<String, String> adds = adds();
-        adds.put(code.trim(), nick.trim());
-        StringBuilder s = new StringBuilder();
-        for (Map.Entry<String, String> e : adds.entrySet()) {
-            s.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
-        }
-        db.value(ADDS, s.toString().getBytes(StandardCharsets.UTF_8));
+    private void queue(String nick, String code, String greeting) {
+        Map<String, String[]> adds = lines(ADDS);
+        adds.put(code.trim(), new String[] {code.trim(), nick.trim(), greeting.trim(),
+                Long.toString(System.currentTimeMillis())});
+        lines(ADDS, adds.values());
     }
 
-    private Map<String, String> adds() {
-        Map<String, String> adds = new LinkedHashMap<>();
-        byte[] v = db.value(ADDS);
+    /** Pure: "a TAB b …" lines by their first field; a line of one field is none. */
+    static Map<String, String[]> lines(byte[] v) {
+        Map<String, String[]> out = new LinkedHashMap<>();
         for (String line : v == null ? new String[0] : new String(v, StandardCharsets.UTF_8).split("\n")) {
-            int tab = line.indexOf('\t');
-            if (tab > 0) {
-                adds.put(line.substring(0, tab), line.substring(tab + 1));
+            String[] f = line.split("\t", -1);
+            if (f.length > 1 && !f[0].isEmpty()) {
+                out.put(f[0], f);
             }
         }
-        return adds;
+        return out;
     }
 
+    private Map<String, String[]> lines(String key) {
+        return lines(db.value(key));
+    }
+
+    private void lines(String key, Collection<String[]> lines) {
+        StringBuilder s = new StringBuilder();
+        for (String[] f : lines) {
+            for (int i = 0; i < f.length; i++) {
+                s.append(i == 0 ? "" : "\t").append(f[i].replace('\t', ' ').replace('\n', ' '));
+            }
+            s.append('\n');
+        }
+        db.value(key, s.length() == 0 ? null : s.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The adds that waited for a connection, tried again: each one's outcome is kept for the screens
+     * ({@link Friends#addOutcomes}), and it leaves the queue; one the store could not be asked for stays.
+     */
     private void queued() throws IOException {
-        Map<String, String> adds = adds();
+        Map<String, String[]> adds = lines(ADDS);
         if (adds.isEmpty()) {
             return;
         }
-        for (Map.Entry<String, String> e : adds.entrySet()) {
-            sync.add(relay, e.getValue(), e.getKey()); // whatever it finds: the person shows, or nobody does
+        Map<String, String[]> done = lines(ADDED);
+        try {
+            for (String[] f : new ArrayList<>(adds.values())) {
+                Sync.Added a = sync.add(relay, f[1], f[0], f.length > 2 ? f[2] : "");
+                adds.remove(f[0]);
+                done.remove(f[0]);
+                done.put(f[0], new String[] {f[0], f[1], a.name(), Long.toString(System.currentTimeMillis())});
+            }
+        } finally {
+            lines(ADDS, adds.values());
+            List<String[]> kept = new ArrayList<>(done.values());
+            lines(ADDED, kept.subList(Math.max(0, kept.size() - ADDS_KEPT), kept.size()));
+            changed();
         }
-        db.value(ADDS, null);
         wake(0);
+    }
+
+    private static long parse(String n) {
+        try {
+            return Long.parseLong(n);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** The outcome of the add of {@code code} was shown. */
+    void dismissAdd(String code) {
+        if (db != null) {
+            Map<String, String[]> done = lines(ADDED);
+            if (done.remove(code.trim()) != null) {
+                lines(ADDED, done.values());
+                changed();
+            }
+        }
+    }
+
+    // ---- the chats ----
+
+    void send(String id, String text) {
+        act(s -> s.send(Books.bytes(id), text));
+    }
+
+    /** A book's card from {@code book} when it is that book, else as cached; the ref alone otherwise. */
+    void recommend(String id, String url, @Nullable com.fanok.audiobooks.pojo.BookPOJO book, String note) {
+        if (sync == null || url == null || url.trim().isEmpty()) {
+            return;
+        }
+        String key = Books.key(url);
+        byte[] ref = Card.ref(Card.BOOK, key);
+        Card card = Books.card(key, book);
+        if (card == null) {
+            byte[] raw = db.card(ref);
+            try {
+                card = raw == null ? null : Card.parse(raw);
+            } catch (TrException e) {
+                card = null;
+            }
+        }
+        Card c = card;
+        act(s -> s.recommend(Books.bytes(id), ref, c, note));
+    }
+
+    /** A reaction to a message of the chat: theirs or mine, by its number. */
+    void react(String id, long message, String emoji) {
+        Msg.Row r = db == null ? null : db.message(message);
+        if (r != null && Arrays.equals(r.pk, Books.bytes(id)) && r.n != 0) {
+            act(s -> s.react(r.pk, r.mine ? Msg.MINE : Msg.YOURS, r.n, null, emoji));
+        }
+    }
+
+    void reactToBook(String id, String ref, String emoji) {
+        act(s -> s.react(Books.bytes(id), Msg.YOUR_BOOK, 0, Books.bytes(ref), emoji));
+    }
+
+    /** The snapshot holds the chat with {@code id}, {@code pages} pages of it. */
+    void chat(String id, int pages) {
+        if (sync != null && (!id.equals(chatShown) || pages > chatPages)) {
+            chatShown = id;
+            chatPages = Math.max(1, pages);
+            changed();
+        }
+    }
+
+    void chatVisible(@Nullable String id) {
+        chatOn = id;
+        if (id != null && sync != null) {
+            Alerts.cancelChat(app, id); // opened: its notification goes
+            chat(id, id.equals(chatShown) ? chatPages : 1);
+            if (running) {
+                wake(0);
+            }
+        }
+    }
+
+    /** Their messages up to row {@code upTo} (the newest shown) are read; one that came since stays unread. */
+    void markRead(String id, long upTo) {
+        if (db != null) {
+            boolean any = db.read(Books.bytes(id), upTo) > 0;
+            List<Msg.Row> left = db.unreadRows(Books.bytes(id), 1);
+            if (sync != null && Notices.redraw(upTo, left.isEmpty() ? 0 : left.get(left.size() - 1).id)) {
+                chatNotice(id, false); // newer ones came after what was read: drawn again, quietly
+            } else {
+                Alerts.cancelChat(app, id);
+            }
+            if (any) { // a scroll over what was read already changes nothing to show
+                changed();
+            }
+        }
+    }
+
+    void clearChat(String id) {
+        act(s -> s.forget(Books.bytes(id), -1));
+        Alerts.cancelChat(app, id);
+    }
+
+    /** Message {@code message} goes: a text with all its parts. */
+    void deleteLocal(String id, long message) {
+        Msg.Row first = db == null ? null : db.message(message);
+        if (first == null || !Arrays.equals(first.pk, Books.bytes(id))) {
+            return;
+        }
+        List<Long> rows = new ArrayList<>();
+        if (first.kind == Msg.PART || first.kind == Msg.TEXT) {
+            for (Msg.Row r : db.after(first.pk, first.mine, first.id, Msg.PARTS + 1)) {
+                rows.add(r.id);
+                if (r.kind != Msg.PART) {
+                    break;
+                }
+            }
+        } else {
+            rows.add(first.id);
+        }
+        act(s -> {
+            for (long r : rows) {
+                s.forget(first.pk, r);
+            }
+        });
+    }
+
+    void draft(String id, String text) {
+        if (db != null && sync != null) {
+            byte[] pk = Books.bytes(id);
+            String was = db.drafts().get(Books.hex(pk)); // in order with the drafts kept before: a chat left as it was
+            if (!text.equals(was == null ? "" : was)) {
+                db.draft(pk, text);
+                changed();
+            }
+        }
     }
 
     void search(String prefix, Consumer<List<Friends.Person>> callback) {
@@ -990,6 +1207,27 @@ final class Engine {
         }
     }
 
+    /**
+     * A request declined ({@code expected} INCOMING), mine taken back (OUTGOING) or a friend removed (FRIEND), only
+     * while {@code id} still relates to me as {@code expected}: checked here, on the module's thread, with the change
+     * itself. A screen's «Отменить» runs out on a snapshot that may be older: a request accepted meanwhile is a
+     * friend, and stays one.
+     */
+    void end(String id, Friends.Relation expected) {
+        byte[] pk = Books.bytes(id);
+        Peer p = sync == null ? null : db.peer(pk);
+        if (p == null || expected == Friends.Relation.NONE || relation(p.relation()) != expected.ordinal()) {
+            return;
+        }
+        act(s -> {
+            if (expected == Friends.Relation.INCOMING) {
+                s.decline(pk);
+            } else {
+                s.remove(pk);
+            }
+        });
+    }
+
     /** Off: "left" is published once, then nothing goes out and nothing is scheduled; on: as after a start. */
     void enabled(boolean on) {
         if (sync == null || on == running) {
@@ -1137,11 +1375,208 @@ final class Engine {
                         p != null && coded(p, m.id)));
             }
         }
-        return new Friends.State(me, people, new Friends.Net(num(SYNCED, 0),
+        Friends.State out = new Friends.State(me, people, new Friends.Net(num(SYNCED, 0),
                 route == null ? null : new String(route, StandardCharsets.UTF_8), num(MEMBERS, -1), num(ONLINE, -1),
                 sync.unpublished(), num(REACHED, 0) != 0, num(TRIED, 0), reach, checking, num(CHECKED, 0),
                 !unchecked.isEmpty(), around.size()), shelves, feed, Feed.fresh(feed, feedMet, num(SEEN_FEED, 0), wall),
                 around, members);
+        chats(out, friends, now);
+        return out;
+    }
+
+    /** The chats into the snapshot: each friend's, the one on screen, and the adds tried again. */
+    private void chats(Friends.State out, List<Peer> friends, long now) {
+        Map<String, Integer> unread = db.unread();
+        Map<String, String> drafts = db.drafts();
+        Map<String, Friends.Dialog> dialogs = new HashMap<>();
+        int total = 0;
+        for (Peer p : friends) {
+            String id = Books.hex(p.pk);
+            List<Friends.Message> last = Chats.messages(db.page(p.pk, 2 * Msg.PARTS + 4));
+            Integer n = unread.get(id);
+            total += n == null ? 0 : n;
+            boolean old = (sync.features(p.pk) & Msg.FEATURE) == 0 && p.statusVer != 0 && now - p.at < OLD_APP_S;
+            String draft = drafts.get(id);
+            dialogs.put(id, new Friends.Dialog(id, n == null ? 0 : n, last.isEmpty() ? null : last.get(last.size() - 1),
+                    draft == null ? "" : draft, old));
+        }
+        out.dialogs = Collections.unmodifiableMap(dialogs);
+        out.unread = total;
+        if (chatShown != null) {
+            List<Msg.Row> rows = db.page(Books.bytes(chatShown), chatPages * Friends.PAGE);
+            out.chat = new Friends.ChatView(chatShown, chatPages, Chats.messages(rows),
+                    rows.size() >= chatPages * Friends.PAGE);
+        }
+        out.adds = Collections.unmodifiableList(adds());
+        out.held = sync.chatHeld();
+    }
+
+    /** The adds that waited for a connection: those still waiting, then how the others ended, the newest first. */
+    private List<Friends.AddOutcome> adds() {
+        List<Friends.AddOutcome> adds = new ArrayList<>();
+        for (String[] f : lines(ADDS).values()) { // still waiting for a connection
+            adds.add(new Friends.AddOutcome(f[1], f[0], Friends.Added.QUEUED, f.length > 3 ? parse(f[3]) : 0));
+        }
+        for (String[] f : lines(ADDED).values()) {
+            try {
+                adds.add(0, new Friends.AddOutcome(f[1], f[0], Friends.Added.valueOf(f[2]), Long.parseLong(f[3])));
+            } catch (RuntimeException e) {
+                // a damaged line is none
+            }
+        }
+        return adds;
+    }
+
+    // ---- the notifications ----
+
+    /**
+     * After a round (and a notification's action): what is new against the marks ({@link Notices}) is posted, the
+     * marks kept, and what no longer holds taken off ({@link Alerts#reconcile}). Never breaks the round.
+     */
+    private void notices() {
+        if (sync == null) {
+            return;
+        }
+        try {
+            boolean first = db.value(NOTE_MSG) == null; // the first run of 8.7 (or a new member): only the marks
+            long wall = System.currentTimeMillis();
+            long msgMark = num(NOTE_MSG, 0), addMark = num(NOTE_ADD, 0);
+            List<Notices.Seen> people = new ArrayList<>();
+            Map<String, String> names = new HashMap<>();
+            List<String> incoming = new ArrayList<>();
+            for (Peer p : db.peers()) {
+                Identity id = p.relation() == Peer.NONE ? null : db.identity(p.pk);
+                String hex = Books.hex(p.pk);
+                if (id == null) {
+                    continue;
+                }
+                names.put(hex, p.alias.isEmpty() ? id.nick : p.alias);
+                if (p.relation() == Peer.INCOMING) {
+                    incoming.add(hex);
+                }
+                boolean book = p.statusVer != 0 && !Arrays.equals(p.book, new byte[6]);
+                people.add(new Notices.Seen(hex, p.relation(), p.inVer, book ? Books.hex(p.book) : "",
+                        book && p.state == Status.PLAYING && !p.left, p.at * 1000));
+            }
+            Notices.Result r = notices.decide(first, people, db.notes(), first
+                    ? Collections.<Notices.Incoming>emptyList() : db.incoming(msgMark, 500), msgMark,
+                    first ? db.lastRow() : 0, adds(), addMark, chatOn, requestsOn, notifyListening, wall);
+            db.atomically(() -> {
+                for (Map.Entry<String, Notices.Mark> m : r.marks.entrySet()) {
+                    db.note(Books.bytes(m.getKey()), m.getValue());
+                }
+                if (first || r.msg != msgMark) { // written once they move: a round mostly leaves them
+                    put(NOTE_MSG, r.msg);
+                }
+                if (first || r.add != addMark) {
+                    put(NOTE_ADD, r.add);
+                }
+            });
+            Alerts.reconcile(app, incoming, db.unreadChats());
+            if (requestsOn) {
+                Alerts.cancelRequests(app);
+            }
+            for (Notices.Notice n : r.post) {
+                String name = names.get(n.id);
+                switch (n.kind) {
+                    case REQUEST:
+                        Alerts.request(app, n.id, name == null ? "" : name, sync.greeting(Books.bytes(n.id)));
+                        break;
+                    case FRIEND:
+                        Alerts.friend(app, n.id, name == null ? "" : name);
+                        break;
+                    case MESSAGE:
+                        chatNotice(n.id, n.alert);
+                        break;
+                    case LISTENING:
+                        Peer p = db.peer(Books.bytes(n.id));
+                        Friends.Book b = p == null ? null : Friends.book(cardOf(p.book));
+                        Alerts.listening(app, n.id, name == null ? "" : name, b == null ? null : b.title);
+                        break;
+                    default:
+                        Alerts.addFailed(app, n.add);
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "notices", e);
+        }
+    }
+
+    /** The chat with {@code id}'s notification drawn anew from its unread rows (none: it goes). */
+    private void chatNotice(String id, boolean alert) {
+        byte[] pk = Books.bytes(id);
+        Peer p = db.peer(pk);
+        Identity who = db.identity(pk);
+        if (p == null || who == null || p.relation() != Peer.FRIEND) {
+            Alerts.cancelChat(app, id);
+            return;
+        }
+        List<Msg.Row> rows = db.unreadRows(pk, 4 * Msg.PARTS + 20);
+        List<Alerts.Line> lines = Alerts.lines(app, rows, ref -> Friends.book(cardOf(Books.bytes(ref))));
+        long upTo = rows.isEmpty() ? 0 : rows.get(rows.size() - 1).id; // the newest shown: no further is read
+        Alerts.chat(app, id, p.alias.isEmpty() ? who.nick : p.alias, lines, upTo, alert, !sync.passive());
+    }
+
+    @Nullable
+    private Card cardOf(byte[] ref) {
+        byte[] raw = ref == null || ref.length != 6 ? null : db.card(ref);
+        try {
+            return raw == null ? null : Card.parse(raw);
+        } catch (TrException e) {
+            return null;
+        }
+    }
+
+    void requestsVisible(boolean on) {
+        requestsOn = on;
+        if (on && db != null) {
+            Alerts.cancelRequests(app);
+        }
+    }
+
+    void notifyListening(boolean on) {
+        if (db != null) {
+            put(NOTIFY_LISTENING, on ? 1 : 0);
+            notifyListening = on;
+            if (on) {
+                Alerts.channel(app, Alerts.CH_LISTENING); // the quiet channel exists only once it is wanted
+            }
+            changed();
+        }
+    }
+
+    /**
+     * A notification's button: the state checked again, the action written here at once, then one round; {@code
+     * done} (main thread) once it is over, the notifications drawn anew from the database first.
+     */
+    void fromNotification(String action, String id, String text, long upTo, Runnable done) {
+        try {
+            byte[] pk = Books.bytes(id);
+            Peer p = sync == null ? null : db.peer(pk);
+            int relation = p == null ? Peer.NONE : p.relation();
+            if (Alerts.ACTION_ACCEPT.equals(action) && relation == Peer.INCOMING) {
+                act(s -> s.befriend(pk));
+            } else if (Alerts.ACTION_DECLINE.equals(action)) {
+                end(id, Friends.Relation.INCOMING);
+            } else if (Alerts.ACTION_READ.equals(action) && db != null) {
+                markRead(id, upTo);
+            } else if (Alerts.ACTION_REPLY.equals(action) && relation == Peer.FRIEND && !text.isEmpty()
+                    && sync.send(pk, text)) {
+                db.read(pk, upTo); // answered: what it showed is read
+                changed();
+                wake(0);
+            }
+            notices(); // an answered request's notification goes at once
+            if (sync != null && Alerts.ACTION_REPLY.equals(action)) {
+                chatNotice(id, false); // the reply's spinner ends: drawn anew, or gone when all is read
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "notification action", e);
+        }
+        post(() -> { // after the round just asked for (scheduled before this), or at once when none was
+            notices();
+            main.post(done);
+        });
     }
 
     /**
@@ -1184,7 +1619,8 @@ final class Engine {
         Friends.Listening listening = !heard ? Friends.Listening.NONE : Friends.Listening.values()[p.state];
         return new Friends.Person(Books.hex(p.pk), p.alias.isEmpty() ? id.nick : p.alias, Feed.tag(p.pk),
                 Friends.Relation.values()[relation(p.relation())], heard && !p.left && now - p.at < Feed.ONLINE_S,
-                heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1, coded(p, id));
+                heard ? p.at * 1000 : 0, listening, card, book ? Books.percent(p.pos) : -1, coded(p, id),
+                p.relation() == Peer.INCOMING ? sync.greeting(p.pk) : "");
     }
 
     /**

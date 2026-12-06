@@ -20,6 +20,8 @@ public final class Status {
     public static final int FINISHED = 3;
     /** Field: the install number, 4 random bytes the backup does not carry. */
     public static final int INSTALL = 0x01;
+    /** Field: what this app reads, 1 byte; bit 0 messages v1 ({@link Msg#FEATURE}). Advisory: sending never waits. */
+    public static final int FEATURES = 0x02;
     /** The open status (PUBLIC): its type and flags (scope 0, lifetime class 6: 64 minutes); shown 25 minutes. */
     public static final int PUBLIC = 129, PUBLIC_FLAGS = 0x18;
     private static final long SHOWN_MS = 25 * 60_000;
@@ -55,6 +57,10 @@ public final class Status {
     }
 
     public static Status decode(byte[] plain) throws TrException {
+        return TrException.reading(() -> decodeStrictly(plain));
+    }
+
+    private static Status decodeStrictly(byte[] plain) throws TrException {
         Bytes.Reader r = new Bytes.Reader(plain);
         int st = r.u8();
         byte[] book = r.take(6);

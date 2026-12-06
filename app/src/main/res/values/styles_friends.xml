@@ -1,7 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The controls of «Сеть друзей» (buttons, fields, switches) in the link accent of all three themes, as the sleep
          timer has them: colorPrimary is the toolbar colour, near the cards' background (the very same on the black
-         theme), so an outlined button's label would all but vanish. -->
+         theme), so an outlined button's label would all but vanish. The chat's bubbles and its focus ring take the
+         same accent (ChatAdapter): mine a quarter of it over the screen's background, under colorPrimaryText. -->
     <style name="ThemeOverlay.App.Friends" parent="ThemeOverlay.App.SleepTimer" />
+
+    <!-- A tab's text: plain case (a counter follows the name), a size the four fit a narrow phone with. -->
+    <style name="TextAppearance.App.Friends.Tab" parent="TextAppearance.MaterialComponents.Button">
+        <item name="android:textSize">14sp</item>
+        <item name="textAllCaps">false</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <!-- Профиль and «Подробнее»: a group's heading, a switch of 48 dp, the line that says what it means -->
+    <style name="Widget.App.Friends.Group" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">24dp</item>
+        <item name="android:textColor">?attr/hrefColor</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
+    </style>
+
+    <style name="Widget.App.Friends.Switch" parent="Widget.MaterialComponents.CompoundButton.Switch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">?attr/colorPrimaryText</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Widget.App.Friends.Summary" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">?attr/subTextColor</item>
+        <item name="android:textSize">14sp</item>
+    </style>
 </resources>

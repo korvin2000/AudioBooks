@@ -1,7 +1,6 @@
 package com.fanok.audiobooks.friends.ui;
 
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,35 +10,37 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.TooltipCompat;
 import com.fanok.audiobooks.R;
+import com.fanok.audiobooks.activity.MainActivity;
 import com.fanok.audiobooks.databinding.FriendsProfileBinding;
-import com.fanok.audiobooks.fragment.FavoritesSwitcher;
+import com.fanok.audiobooks.friends.Alerts;
 import com.fanok.audiobooks.friends.Friends;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 /**
- * Сеть друзей → Мой профиль: the name (changed in a dialog) and the add code («Скопировать», «Сменить код»),
- * whether the network is on, what friends see (what I listen to, my four lists), and the state of the connection with
- * «Проверить связь».
+ * Сеть друзей → Профиль, in four groups. «Я»: the name (changed in a dialog) and the add code («Скопировать»,
+ * «Поделиться», «Сменить код»). «Что видят друзья»: what I listen to, to friends and to all, and my four lists, each
+ * switch with what it means in a line. «Уведомления»: their state, a tap mends it, and «друг начал слушать». «Сеть»:
+ * the connection in one plain line («Связь есть · обновлено 12:04»); the ways to the network, «Проверить связь», the
+ * spare ways and switching the network off are on «Подробнее» ({@link NetFragment}).
  */
 public final class ProfileFragment extends FriendsScreen {
+
+    /** The notifications' state as {@link Alerts.Permission} orders them. */
+    private static final int[] NOTIFY = {R.string.friends_notify_state_on, R.string.friends_notify_state_ask,
+            R.string.friends_notify_state_denied, R.string.friends_notify_state_channel,
+            R.string.friends_notify_state_app};
 
     @Nullable
     private FriendsProfileBinding binding;
     /** The switches of the lists friends see, by list ({@link Friends#FAVORITES}…). */
     private final CompoundButton[] shares = new CompoundButton[4];
     private final CompoundButton.OnCheckedChangeListener switched = (view, on) -> {
-        if (view.getId() == R.id.enabled) {
-            Friends.setEnabled(on);
-        } else if (view.getId() == R.id.listening) {
+        if (view.getId() == R.id.listening) {
             Friends.setShowListening(on);
         } else if (view.getId() == R.id.openAll) {
             Friends.setOpen(on);
-        } else if (view.getId() == R.id.mirror) {
-            Friends.setMirrored(on);
-        } else if (view.getId() == R.id.dht) {
-            Friends.setDht(on);
+        } else if (view.getId() == R.id.notifyListening) {
+            Friends.setNotifyListening(on);
         } else {
             for (int list = 0; list < shares.length; list++) {
                 if (shares[list] == view) {
@@ -72,7 +73,12 @@ public final class ProfileFragment extends FriendsScreen {
                 .setPositiveButton(R.string.friends_new_code, (d, which) -> Friends.newCode())
                 .setNegativeButton(R.string.cancel, null)
                 .show());
-        b.checkNow.setOnClickListener(v -> Friends.checkNow());
+        b.netMore.setOnClickListener(v -> FriendsSection.showNet(this));
+        b.notifyState.setOnClickListener(v -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).enableNotifications(() -> renderIn(0));
+            }
+        });
         shares[Friends.HISTORY] = b.shareHistory;
         shares[Friends.FAVORITES] = b.shareFavorites;
         shares[Friends.AUTHORS] = b.shareAuthors;
@@ -82,7 +88,6 @@ public final class ProfileFragment extends FriendsScreen {
 
     @Override
     public void onDestroyView() {
-        FavoritesSwitcher.uninstall(this);
         Arrays.fill(shares, null);
         binding = null;
         super.onDestroyView();
@@ -95,55 +100,23 @@ public final class ProfileFragment extends FriendsScreen {
             return;
         }
         Friends.Profile me = Friends.me();
-        Friends.Net net = Friends.net();
         b.me.meName.setText(me.nick);
         b.me.meCode.setText(me.code);
         b.me.meCopy.setEnabled(!me.code.isEmpty());
         b.me.meShare.setEnabled(!me.invite.isEmpty());
-        set(b.enabled, me.enabled);
-        set(b.listening, me.listening);
+        FriendsSection.setQuietly(b.listening, me.listening, switched);
         b.listening.setEnabled(me.enabled);
-        set(b.openAll, me.open);
+        FriendsSection.setQuietly(b.openAll, me.open, switched);
         b.openAll.setEnabled(me.enabled && me.listening);
         for (int list = 0; list < shares.length; list++) {
-            set(shares[list], me.shared(list));
+            FriendsSection.setQuietly(shares[list], me.shared(list), switched);
             shares[list].setEnabled(me.enabled);
         }
-        set(b.mirror, me.mirrored);
-        b.mirror.setEnabled(me.enabled);
-        set(b.dht, me.dht);
-        b.dht.setEnabled(me.enabled);
-        b.checkNow.setEnabled(me.enabled && !net.checking);
-        b.checkNow.setText(net.checking ? R.string.friends_checking : R.string.friends_check_now);
-        String unknown = getString(R.string.friends_net_unknown);
-        List<String> lines = new ArrayList<>();
-        lines.add(getString(R.string.friends_net_members, net.members < 0 ? unknown : String.valueOf(net.members)));
-        lines.add(getString(R.string.friends_net_online, net.online < 0 ? unknown : String.valueOf(net.online)));
-        lines.add(net.synced <= 0 ? getString(R.string.friends_net_never)
-                : getString(R.string.friends_net_synced, FriendsTexts.time(net.synced)));
-        lines.add(net.route == null ? getString(R.string.friends_net_no_route)
-                : getString(R.string.friends_net_route, net.route));
-        if (net.unpublished) {
-            lines.add(getString(R.string.friends_net_unsent));
-        }
-        if (net.checking) {
-            lines.add(getString(R.string.friends_checking));
-        } else {
-            for (Friends.Reach r : net.reach) {
-                lines.add(FriendsTexts.reach(requireContext(), r, System.currentTimeMillis()));
-            }
-            if (net.checked > 0) {
-                lines.add(getString(net.partial ? R.string.friends_reach_checked_partly : R.string.friends_reach_checked,
-                        FriendsTexts.time(net.checked)));
-            }
-        }
-        b.net.setText(TextUtils.join("\n", lines));
-    }
-
-    /** The switch as the network says, without telling it back. */
-    private void set(@NonNull CompoundButton view, boolean on) {
-        view.setOnCheckedChangeListener(null);
-        view.setChecked(on);
-        view.setOnCheckedChangeListener(switched);
+        Alerts.Permission notify = getActivity() instanceof MainActivity
+                ? ((MainActivity) getActivity()).notificationState() : Alerts.Permission.GRANTED;
+        b.notifyState.setText(NOTIFY[notify.ordinal()]);
+        b.notifyState.setClickable(notify != Alerts.Permission.GRANTED);
+        FriendsSection.setQuietly(b.notifyListening, Friends.notifyListening(), switched);
+        b.net.setText(FriendsTexts.net(requireContext(), me, Friends.net()));
     }
 }

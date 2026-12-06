@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A chat with a friend (friends.ui.ChatFragment), over the section: the status strip (no connection: «отправим, когда
+     появится»; another device publishing), the note of a friend whose app does not read messages yet, the messages
+     (friends_bubble, friends_chat_day) or, with none yet, what to do; then the field: «Посоветовать книгу», the text
+     in several lines, how many parts a long one goes in, «Отправить». Every target is 48 dp and takes a remote's
+     focus. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:theme="@style/ThemeOverlay.App.Friends">
+
+    <include
+        android:id="@+id/strip"
+        layout="@layout/friends_status_strip" />
+
+    <TextView
+        android:id="@+id/oldApp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/backgroundItem"
+        android:paddingStart="@dimen/text_margin"
+        android:paddingTop="6dp"
+        android:paddingEnd="@dimen/text_margin"
+        android:paddingBottom="6dp"
+        android:textColor="?attr/colorPrimaryText"
+        android:visibility="gone"
+        tools:text="@string/friends_chat_old_app"
+        tools:visibility="visible" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingTop="4dp"
+            android:paddingBottom="6dp" />
+
+        <LinearLayout
+            android:id="@+id/empty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="@dimen/text_margin"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/friends_chat_empty"
+                android:textColor="?attr/subTextColor"
+                android:textSize="@dimen/titleSize" />
+
+            <Button
+                android:id="@+id/emptyAction"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/text_margin"
+                android:minHeight="48dp"
+                android:text="@string/friends_recommend_book"
+                android:textColor="?attr/hrefColor" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/composer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/backgroundItem"
+        android:gravity="bottom"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/attach"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/friends_recommend_book"
+            app:srcCompat="@drawable/ic_book"
+            app:tint="?attr/hrefColor" />
+
+        <EditText
+            android:id="@+id/input"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="@string/friends_notify_reply_hint"
+            android:imeOptions="flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine|textCapSentences"
+            android:maxLines="5"
+            android:minHeight="48dp"
+            android:paddingStart="8dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="12dp"
+            android:textColor="?attr/colorPrimaryText"
+            android:textColorHint="?attr/subTextColor"
+            android:textSize="16sp" />
+
+        <!-- a long text: how many parts it goes in, or that it is too long -->
+        <TextView
+            android:id="@+id/counter"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:textColor="?attr/subTextColor"
+            android:textSize="@dimen/subTextSize"
+            android:visibility="gone"
+            tools:text="2/4"
+            tools:visibility="visible" />
+
+        <ImageButton
+            android:id="@+id/send"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/friends_chat_send"
+            app:srcCompat="@drawable/ic_friends_send"
+            app:tint="?attr/hrefColor" />
+    </LinearLayout>
+</LinearLayout>

@@ -74,6 +74,8 @@ final class DhtClient {
     long readAt;
     long bridgedAt;
     private final Map<String, Long> renewed = new HashMap<>();
+    /** My MSG my record carries ({@link Sync#dhtMessage}: while the store is out of reach), null for none. */
+    TrObject message;
     private final Map<String, Long> looked = new HashMap<>();
     /** The last lookup: how many nodes answered; the last look for my own record: whether it was there (1 or 0). */
     private Routes.Seen seen;
@@ -128,6 +130,12 @@ final class DhtClient {
      * for a bridge the one whose news is the stalest (heard or looked up), none heard within the hour.
      */
     static List<byte[]> targets(List<Peer> friends, Map<String, Long> looked, long wall, int n, boolean stalest) {
+        return targets(friends, looked, wall, n, stalest, Collections.<String>emptySet());
+    }
+
+    /** The same, the friends of {@code first} (keys in hex: an open chat) ahead of the others. */
+    static List<byte[]> targets(List<Peer> friends, Map<String, Long> looked, long wall, int n, boolean stalest,
+            java.util.Set<String> first) {
         List<Peer> order = new ArrayList<>();
         for (Peer p : friends) {
             if (!stalest || wall - p.at * 1000 >= HOUR) {
@@ -135,6 +143,10 @@ final class DhtClient {
             }
         }
         Collections.sort(order, (a, b) -> {
+            boolean fa = first.contains(Books.hex(a.pk));
+            if (fa != first.contains(Books.hex(b.pk))) {
+                return fa ? -1 : 1;
+            }
             long la = at(looked, a);
             long lb = at(looked, b);
             return stalest ? Long.compare(Math.max(la, a.at * 1000), Math.max(lb, b.at * 1000))
@@ -281,7 +293,8 @@ final class DhtClient {
     /** Puts my record in after lookup {@code l}: the cool-down starts, and whether a node took it is kept. */
     private void put(Lookup l, Udp net, String network, long now) throws IOException {
         publishedAt = now;
-        Dht.Item mine = Dht.mine(db, keys, project, TrObject.minute(System.currentTimeMillis() / 1000), l.item);
+        Dht.Item mine = Dht.mine(db, keys, project, TrObject.minute(System.currentTimeMillis() / 1000), l.item,
+                message);
         int took = l.put(net, id, mine, until);
         stored = took > 0;
         record = new Routes.Seen(network, System.currentTimeMillis(), stored || l.item != null ? 1 : 0, -1);
@@ -294,8 +307,14 @@ final class DhtClient {
      * unchanged once an hour; stops when {@code stop} says something new waits. True when one came.
      */
     boolean read(Sync sync, List<Peer> friends, String network, long now, BooleanSupplier stop) {
-        return lookups(sync, targets(friends, looked, System.currentTimeMillis(), LOOKUPS, false), network, now, stop,
-                false);
+        return read(sync, friends, Collections.<String>emptySet(), network, now, stop);
+    }
+
+    /** The same, the friends of {@code first} (an open chat: keys in hex) looked up first. */
+    boolean read(Sync sync, List<Peer> friends, java.util.Set<String> first, String network, long now,
+            BooleanSupplier stop) {
+        return lookups(sync, targets(friends, looked, System.currentTimeMillis(), LOOKUPS, false, first), network,
+                now, stop, false);
     }
 
     /** One friend's record, the stalest news, read while the relay works, to carry it on. */

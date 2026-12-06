@@ -9,10 +9,13 @@ final class Rhythm {
 
     private static final long MINUTE = 60_000, SMALL = 50, BUSY_REST = MINUTE;
     private static final int BUSY_CALLS = 2;
+    /** A chat is lively this long after its last message on screen; the app in front, after any message. */
+    static final long CHATTING_MS = 2 * MINUTE, TALKING_MS = 10 * MINUTE;
+    private static final long TALK = 30_000;
     static final Rhythm LIVELY = new Rhythm(20_000, 2 * MINUTE, 5 * MINUTE, 5 * MINUTE, 10 * MINUTE, 5 * MINUTE,
-            MINUTE);
+            MINUTE, 10_000);
     static final Rhythm CALM = new Rhythm(30_000, 5 * MINUTE, 5 * MINUTE, 20 * MINUTE, 20 * MINUTE, 10 * MINUTE,
-            2 * MINUTE);
+            2 * MINUTE, 20_000);
 
     /** A round: the section on screen, the app in front elsewhere, a book playing in the background. */
     final long visible;
@@ -25,9 +28,12 @@ final class Rhythm {
     final long listPlaying;
     /** The status said again once the playing book's percent has moved: no sooner after the last one. */
     final long progress;
+    /** A round while a chat on screen had a message within {@link #CHATTING_MS}. */
+    final long chat;
 
     private Rhythm(long visible, long front, long playing, long beatPlaying, long beatFront, long listPlaying,
-            long progress) {
+            long progress, long chat) {
+        this.chat = chat;
         this.visible = visible;
         this.front = front;
         this.playing = playing;
@@ -69,7 +75,22 @@ final class Rhythm {
      * limits.
      */
     long round(boolean visible, boolean front, boolean playing, boolean caughtUp, int calls) {
-        long next = (caughtUp ? this : CALM).round(visible, front, playing);
+        return round(visible, front, playing, caughtUp, calls, false, false);
+    }
+
+    /**
+     * The same with the chats: {@code chatting}, a chat on screen with a message within 2 minutes, goes every 10 s
+     * (20 s calm); {@code talking}, the app in front with a message within 10 minutes, every 30 s at least.
+     */
+    long round(boolean visible, boolean front, boolean playing, boolean caughtUp, int calls, boolean chatting,
+            boolean talking) {
+        Rhythm r = caughtUp ? this : CALM;
+        long next = r.round(visible, front, playing);
+        if (front && chatting) {
+            next = Math.min(next, r.chat);
+        } else if (front && talking) {
+            next = Math.min(next, TALK);
+        }
         return calls > BUSY_CALLS ? Math.max(next, BUSY_REST) : next;
     }
 

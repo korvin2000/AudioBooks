@@ -35,6 +35,10 @@ public final class Card {
     }
 
     public static Card parse(byte[] raw) throws TrException {
+        return TrException.reading(() -> parseStrictly(raw));
+    }
+
+    private static Card parseStrictly(byte[] raw) throws TrException {
         return new Card(raw.clone(), check(raw));
     }
 

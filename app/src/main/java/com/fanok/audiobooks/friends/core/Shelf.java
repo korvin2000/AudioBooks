@@ -70,6 +70,10 @@ public final class Shelf {
 
     /** Read strictly: a multiple of 9 bytes, at most 53 entries, each pct in range. */
     public static List<Entry> decode(byte[] plain) throws TrException {
+        return TrException.reading(() -> decodeStrictly(plain));
+    }
+
+    private static List<Entry> decodeStrictly(byte[] plain) throws TrException {
         if (plain.length % 9 != 0 || plain.length > 9 * ENTRIES) {
             throw new TrException("bad page");
         }

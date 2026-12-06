@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -15,7 +14,6 @@ import com.fanok.audiobooks.adapter.BookMarks;
 import com.fanok.audiobooks.adapter.BooksListAddapter;
 import com.fanok.audiobooks.adapter.ListFocus;
 import com.fanok.audiobooks.databinding.FriendsListBinding;
-import com.fanok.audiobooks.fragment.FavoritesSwitcher;
 import com.fanok.audiobooks.friends.Friends;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import io.reactivex.disposables.CompositeDisposable;
@@ -25,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Сеть друзей → Сейчас в сети: the participants who show it to all, one row each, on the app's own book rows: under
+ * Сеть друзей → В сети: the participants who show it to all, one row each, on the app's own book rows: under
  * the title who and how ("Алиса · ваш друг · слушает, 37 % · как у вас"); how many listen openly over them, and, while
  * I do not show myself, the offer to. A tap opens the book; a long press offers it as a friend's book is offered, and
  * a request to be friends (or the answer to theirs) as long as the network says there is none.
@@ -81,7 +79,6 @@ public final class AroundFragment extends FriendsScreen {
                 FriendsSection.show(this, FriendsSection.PROFILE, false); // where it is switched on
             }
         });
-        b.placeholder.placeholderText.setText(R.string.friends_around_empty);
         return b.getRoot();
     }
 
@@ -110,7 +107,6 @@ public final class AroundFragment extends FriendsScreen {
         if (books != null) {
             books.close();
         }
-        FavoritesSwitcher.uninstall(this);
         books = null;
         rows = null;
         window = null;
@@ -126,6 +122,7 @@ public final class AroundFragment extends FriendsScreen {
         }
         Context context = requireContext();
         Friends.Profile me = Friends.me();
+        StatusStrip.bind(b.strip, false);
         b.status.setText(getString(R.string.friends_around_open, Friends.net().open));
         // the offer to show myself, or what has to be on first
         b.passive.setVisibility(Friends.joined() && !(me.open && me.listening) ? View.VISIBLE : View.GONE);
@@ -140,12 +137,12 @@ public final class AroundFragment extends FriendsScreen {
             }
             String key = a.id + ' ' + a.ref;
             listeners.put(key, a);
-            items.add(MixedRows.Item.book(key, a.book == null ? FriendsSection.placeholder(a.ref)
+            items.add(MixedRows.Item.book(key, a.book == null ? FriendsSection.placeholder(context, a.ref)
                     : FriendsSection.pojo(a.book), FriendsTexts.around(context, a), a.book == null ? a.ref : null, a.id));
         }
         rows.submit(items);
         boolean empty = items.isEmpty() && Friends.joined(); // not before the network has read its data
-        b.placeholder.getRoot().setVisibility(empty ? View.VISIBLE : View.GONE);
+        FriendsSection.empty(b, empty, R.string.friends_around_empty, 0, null, 0, null);
         ListFocus.afterSectionUpdate(b.list, this); // opened from the TV's side menu: its first row
         window.schedule();
     }
@@ -168,7 +165,7 @@ public final class AroundFragment extends FriendsScreen {
         sheet = FriendBooks.sheet(this, item.book, search, work::add, books::reloadStatuses, extra, () -> {
             Friends.request(a.id);
             if (asking) {
-                Toast.makeText(requireContext(), R.string.friends_request_sent, Toast.LENGTH_SHORT).show();
+                FriendsSection.say(this, getString(R.string.friends_request_sent));
             }
         });
     }

@@ -234,9 +234,17 @@ public final class Friends {
         public final int percent;
         /** My request carries their add code: it needs no answer, only their app in the network once. */
         public final boolean coded;
+        /** Their request's greeting («пара слов о себе»), for {@link Relation#INCOMING}; "" for none. */
+        public final String greeting;
 
         Person(String id, String name, String tag, Relation relation, boolean online, long lastSeen,
                 Listening listening, @Nullable Book book, int percent, boolean coded) {
+            this(id, name, tag, relation, online, lastSeen, listening, book, percent, coded, "");
+        }
+
+        Person(String id, String name, String tag, Relation relation, boolean online, long lastSeen,
+                Listening listening, @Nullable Book book, int percent, boolean coded, String greeting) {
+            this.greeting = greeting;
             this.coded = coded;
             this.id = id;
             this.name = name;
@@ -325,6 +333,142 @@ public final class Friends {
         }
     }
 
+    /** How far a message of mine went: ⏱ waiting to go out, ✓ the network took it, ✓✓ the friend's app has it. */
+    public enum Delivery { QUEUED, SENT, DELIVERED }
+
+    /**
+     * What a message is: TEXT; BOOK, a recommended book ({@link Message#ref}, {@link Message#book}, the note in
+     * {@link Message#text}); BOOK_REACTION, a reaction to a book of the feed (the emoji in {@link Message#text}, the
+     * book in {@link Message#ref}: mine to their book, or theirs to mine); UPDATE, something a later app wrote:
+     * «Обновите приложение, чтобы увидеть это сообщение».
+     */
+    public enum Kind { TEXT, BOOK, BOOK_REACTION, UPDATE }
+
+    /** The most parts a text goes in ({@link #textParts}): about 1800 Russian letters. */
+    public static final int MAX_PARTS = com.fanok.audiobooks.friends.core.Msg.PARTS;
+
+    /** Messages in one page of {@link #chat}. */
+    public static final int PAGE = 50;
+
+    /**
+     * One message of a chat ({@link #chat}): {@code id} names it to {@link #react} and {@link #deleteLocal}; mine or
+     * theirs; when (epoch ms: written, for theirs when sent); {@code delivery} for mine only; {@code unread} for theirs
+     * not marked read; {@code partial}: a long text whose last part has not come yet; each side's reaction to it
+     * ("" none); {@code last}: its newest row, what {@link #markRead} is given for the newest message shown.
+     */
+    public static final class Message {
+        public final long id;
+        public final long last;
+        public final boolean mine;
+        public final Kind kind;
+        public final String text;
+        public final long at;
+        @Nullable
+        public final String ref;
+        @Nullable
+        public final Book book;
+        @Nullable
+        public final Delivery delivery;
+        public final boolean unread;
+        public final boolean partial;
+        public final String myReaction;
+        public final String theirReaction;
+        /** Its number in the chat (0 for one of mine not numbered yet): what a reaction names. */
+        final long n;
+
+        Message(long id, long last, long n, boolean mine, Kind kind, String text, long at, @Nullable String ref,
+                @Nullable Book book, @Nullable Delivery delivery, boolean unread, boolean partial, String myReaction,
+                String theirReaction) {
+            this.id = id;
+            this.last = last;
+            this.n = n;
+            this.mine = mine;
+            this.kind = kind;
+            this.text = text;
+            this.at = at;
+            this.ref = ref;
+            this.book = book;
+            this.delivery = delivery;
+            this.unread = unread;
+            this.partial = partial;
+            this.myReaction = myReaction;
+            this.theirReaction = theirReaction;
+        }
+
+        Message with(String mine, String theirs) {
+            return new Message(id, last, n, this.mine, kind, text, at, ref, book, delivery, unread, partial, mine,
+                    theirs);
+        }
+
+        /** With the state of its parts: mine's least ({@code state} ≥ 0), theirs unread when one part is. */
+        Message state(int state, boolean unread) {
+            return new Message(id, last, n, mine, kind, text, at, ref, book, state < 0 ? null : Chats.delivery(state),
+                    unread, partial, myReaction, theirReaction);
+        }
+
+        Message book(@Nullable Book book) {
+            return new Message(id, last, n, mine, kind, text, at, ref, book, delivery, unread, partial, myReaction,
+                    theirReaction);
+        }
+    }
+
+    /**
+     * A friend's chat as the list shows it: unread messages, the last message (null none), the draft, and
+     * {@code oldApp}: their app is known not to read messages yet (a status of the last week without the mark):
+     * «Алиса увидит сообщения после обновления приложения». Advisory only: sending is never held back.
+     */
+    public static final class Dialog {
+        public final String id;
+        public final int unread;
+        @Nullable
+        public final Message last;
+        public final String draft;
+        public final boolean oldApp;
+
+        Dialog(String id, int unread, @Nullable Message last, String draft, boolean oldApp) {
+            this.id = id;
+            this.unread = unread;
+            this.last = last;
+            this.draft = draft;
+            this.oldApp = oldApp;
+        }
+    }
+
+    /**
+     * An add by code that found no connection ({@link #addOutcomes}): QUEUED while it still waits (at: when it was
+     * made), then how it ended once tried again: DONE (found, the request went), NOT_FOUND, BAD_CODE, SELF or
+     * ALREADY (at: when it was tried).
+     */
+    public static final class AddOutcome {
+        public final String nick;
+        public final String code;
+        public final Added added;
+        public final long at;
+
+        AddOutcome(String nick, String code, Added added, long at) {
+            this.nick = nick;
+            this.code = code;
+            this.added = added;
+            this.at = at;
+        }
+    }
+
+    /** The chat on screen as last read: whose, how many pages, its messages (cards not attached). */
+    static final class ChatView {
+        final String id;
+        final int pages;
+        final List<Message> messages;
+        /** The rows read filled the pages: there may be older ones. */
+        final boolean more;
+
+        ChatView(String id, int pages, List<Message> messages, boolean more) {
+            this.id = id;
+            this.pages = pages;
+            this.messages = Collections.unmodifiableList(messages);
+            this.more = more;
+        }
+    }
+
     /** Everything the getters return, replaced as a whole. */
     static final class State {
         static final State NONE = new State(new Profile("", "", "", Phase.NONE, false, true, true, 15, false, true,
@@ -347,6 +491,14 @@ public final class Friends {
         final List<Around> around;
         /** The participants who are no friends of mine, those in the network first. */
         final List<Person> members;
+        /** The friends' chats by id, unread messages in all of them, the chat on screen, the adds tried again. */
+        Map<String, Dialog> dialogs = Collections.emptyMap();
+        int unread;
+        @Nullable
+        ChatView chat;
+        List<AddOutcome> adds = Collections.emptyList();
+        /** My messages wait for the chat fence ({@link #chatHeld}). */
+        boolean held;
 
         State(Profile me, List<Person> people, Net net, Map<String, List<List<Shelf.Entry>>> shelves,
                 List<Event> feed, int fresh, List<Around> around, List<Person> members) {
@@ -562,9 +714,25 @@ public final class Friends {
         run(e -> e.join(nick, open));
     }
 
-    /** Adds the person named {@code nick} whose add code is {@code code}. */
-    public static void add(@NonNull String nick, @NonNull String code, @NonNull Consumer<Added> callback) {
-        run(e -> e.add(nick, code, callback));
+    /**
+     * Adds the person named {@code nick} whose add code is {@code code}, my request carrying {@code greeting} («пара
+     * слов о себе», 64 bytes of UTF-8 at most, cut there). A QUEUED add is tried again by itself: how it ended comes
+     * in {@link #addOutcomes}.
+     */
+    public static void add(@NonNull String nick, @NonNull String code, @NonNull String greeting,
+            @NonNull Consumer<Added> callback) {
+        run(e -> e.add(nick, code, greeting, callback));
+    }
+
+    /** The adds that waited for a connection: those still waiting, then how the others ended, the newest first. */
+    @NonNull
+    public static List<AddOutcome> addOutcomes() {
+        return state().adds;
+    }
+
+    /** The outcome of the add of {@code code} was shown: it goes from {@link #addOutcomes}. */
+    public static void dismissAddOutcome(@NonNull String code) {
+        run(e -> e.dismissAdd(code));
     }
 
     /** People whose name starts with {@code prefix}; null when the network could not be asked. */
@@ -577,19 +745,168 @@ public final class Friends {
      * already or a friend does nothing, a request of theirs is accepted; the relation comes with the next change.
      */
     public static void request(@NonNull String id) {
-        run(e -> e.act(s -> s.request(Books.bytes(id))));
+        request(id, "");
+    }
+
+    /** The same, a new request carrying {@code greeting} (64 bytes of UTF-8 at most); theirs: Person#greeting. */
+    public static void request(@NonNull String id, @NonNull String greeting) {
+        run(e -> e.act(s -> s.request(Books.bytes(id), greeting)));
+    }
+
+    // ---- the chats (friends only; the passive install only reads) ----
+
+    /**
+     * Writes {@code text} to the friend {@code id}: it shows at once as ⏱, then ✓ and ✓✓; a long one goes in parts,
+     * {@link #MAX_PARTS} at most (check {@link #textParts} first: what is beyond is left out). Nothing happens for
+     * someone who is no friend, or on an install that only reads ({@link Profile#passive}).
+     */
+    public static void send(@NonNull String id, @NonNull String text) {
+        run(e -> e.send(id, text));
+    }
+
+    /** How many parts {@code text} goes in: over {@link #MAX_PARTS} is too long. Any thread; costs a little. */
+    public static int textParts(@NonNull String text) {
+        return com.fanok.audiobooks.friends.core.Msg.split(text.trim(), MAX_PARTS + 1).size();
+    }
+
+    /**
+     * Recommends the book at {@code bookUrl} to the friend {@code id} with a {@code note} (may be empty); {@code book},
+     * when the screen has it, makes its card, which goes to the network before the message so the friend sees it.
+     */
+    public static void recommend(@NonNull String id, @NonNull String bookUrl,
+            @Nullable com.fanok.audiobooks.pojo.BookPOJO book, @NonNull String note) {
+        run(e -> e.recommend(id, bookUrl, book, note));
+    }
+
+    /** A reaction ({@code emoji}, "" takes it back) to message {@code messageId} of the chat with {@code id}. */
+    public static void react(@NonNull String id, long messageId, @NonNull String emoji) {
+        run(e -> e.react(id, messageId, emoji));
+    }
+
+    /** A reaction to the friend {@code id}'s book {@code ref} of the feed ({@link Event#ref}); "" takes it back. */
+    public static void reactToBook(@NonNull String id, @NonNull String ref, @NonNull String emoji) {
+        run(e -> e.reactToBook(id, ref, emoji));
+    }
+
+    /**
+     * The chat with {@code id}: its newest {@code pages} × {@link #PAGE} messages in the order they came (the store's
+     * own, which {@link #markRead} goes by; a message sent long ago that comes only now is the last), cards resolved
+     * so far ({@link #resolve} the rest). Read on the module's thread: until it is, this gives what the snapshot
+     * holds (maybe nothing, or fewer pages), and the listeners hear when it is in. Any thread.
+     */
+    @NonNull
+    public static List<Message> chat(@NonNull String id, int pages) {
+        ChatView v = state().chat;
+        Engine e = engine;
+        if (e != null && (v == null || !v.id.equals(id) || v.pages < pages)) {
+            e.post(() -> e.chat(id, Math.max(1, pages)));
+        }
+        List<Message> out = new ArrayList<>();
+        for (Message m : v == null || !v.id.equals(id) ? Collections.<Message>emptyList() : v.messages) {
+            out.add(m.ref == null ? m : m.book(book(card(m.ref))));
+        }
+        return out;
+    }
+
+    /** The chat with {@code id} on screen ({@code null}: none): it goes lively, and its messages stay read. */
+    public static void setChatVisible(@Nullable String id) {
+        run(e -> e.chatVisible(id));
+    }
+
+    /**
+     * Their messages in the chat with {@code id} were seen, up to row {@code upTo}: the {@link Message#last} of the
+     * newest message shown. One that came after it stays unread.
+     */
+    public static void markRead(@NonNull String id, long upTo) {
+        Engine e = engine;
+        if (e != null) {
+            e.post(() -> e.markRead(id, upTo)); // no user action: a fallback under way goes on
+        }
+    }
+
+    /**
+     * «Очистить переписку»: every message of the chat goes from this phone; what the friend has not received yet is
+     * withdrawn from the network too. The numbering goes on.
+     */
+    public static void clearChat(@NonNull String id) {
+        run(e -> e.clearChat(id));
+    }
+
+    /** «Удалить у себя»: message {@code messageId} goes from this phone (not yet received: withdrawn too). */
+    public static void deleteLocal(@NonNull String id, long messageId) {
+        run(e -> e.deleteLocal(id, messageId));
+    }
+
+    /** Keeps the chat's draft: call it when the chat is left, not for every key. */
+    public static void setDraft(@NonNull String id, @NonNull String text) {
+        Engine e = engine;
+        if (e != null) {
+            e.post(() -> e.draft(id, text));
+        }
+    }
+
+    /**
+     * The friends list, with the requests on top, is on screen or left: while it is, a new request is not notified
+     * (the list shows it) and the requests' notifications go.
+     */
+    public static void setRequestsVisible(boolean visible) {
+        Engine e = engine;
+        if (e != null) {
+            e.post(() -> e.requestsVisible(visible));
+        }
+    }
+
+    /** «Сообщать, когда друг начинает слушать»: off unless switched on. */
+    public static boolean notifyListening() {
+        Engine e = engine;
+        return e != null && e.notifyListening;
+    }
+
+    public static void setNotifyListening(boolean on) {
+        Engine e = engine;
+        if (e != null) {
+            e.post(() -> e.notifyListening(on));
+        }
+    }
+
+    /**
+     * A notification's button ({@link FriendsReceiver}): {@code action} on {@code id} ({@code text}: the reply), the
+     * state checked again on the module's thread; {@code done} on the main thread once the round it asks for is over.
+     */
+    static void fromNotification(String action, String id, String text, long upTo, Runnable done) {
+        Engine e = engine;
+        if (e == null) {
+            done.run();
+            return;
+        }
+        e.nudge(); // a user's action: a fallback under way gives way to a round
+        e.post(() -> e.fromNotification(action, id, text, upTo, done));
+    }
+
+    /** Unread messages of all the friends' chats: the badge's count. */
+    public static int unread() {
+        return state().unread;
+    }
+
+    /** The friend {@code id}'s chat as the list shows it; an empty one when there is none. */
+    @NonNull
+    public static Dialog dialog(@NonNull String id) {
+        Dialog d = state().dialogs.get(id);
+        return d == null ? new Dialog(id, 0, null, "", false) : d;
     }
 
     public static void accept(@NonNull String id) {
         run(e -> e.act(s -> s.befriend(Books.bytes(id))));
     }
 
-    public static void decline(@NonNull String id) {
-        run(e -> e.act(s -> s.decline(Books.bytes(id))));
-    }
-
-    public static void remove(@NonNull String id) {
-        run(e -> e.act(s -> s.remove(Books.bytes(id))));
+    /**
+     * Declines (for {@code expected} INCOMING) or removes (OUTGOING: my request taken back; FRIEND) {@code id}, only
+     * while {@code id} still relates to me as {@code expected}: checked on the module's thread together with the
+     * change, so what was decided on an older snapshot does nothing once the relation is another (my request accepted
+     * meanwhile is not a friendship ended).
+     */
+    public static void end(@NonNull String id, @NonNull Relation expected) {
+        run(e -> e.end(id, expected));
     }
 
     /** A name of my own for {@code id}; empty for theirs. */
@@ -611,9 +928,32 @@ public final class Friends {
         run(e -> e.enabled(enabled));
     }
 
-    /** This install publishes again, after another one of mine did. */
+    /**
+     * «Использовать здесь»: this install publishes again, after another one of mine did; my messages that waited go
+     * once its own stream has been read anew. The other install, on reading this one's status, waits in turn.
+     */
     public static void takeOver() {
         run(Engine::takeOver);
+    }
+
+    /**
+     * Whether my messages wait (the chat fence, the owner's «Ждать подтверждения»): this install is passive (another
+     * of mine publishes; {@link Profile#passive}), or another install of mine was there within the last 30 minutes
+     * (a restore, say). What is written here stays ⏱ until {@link #takeOver}, or, when not passive, until that one has
+     * been quiet for 30 minutes and this one has read its own messages anew. Receiving goes on. «Сообщения ждут: сеть
+     * была активна на другом устройстве · Использовать здесь».
+     */
+    public static boolean chatHeld() {
+        return state().held;
+    }
+
+    /**
+     * Whether the chat with {@code id} has older rows than the {@code pages} pages read: the snapshot holds those
+     * pages and they came full. Ask for one more page then, even if the last added no message to show (reactions).
+     */
+    public static boolean chatHasMore(@NonNull String id, int pages) {
+        ChatView v = state().chat;
+        return v != null && v.id.equals(id) && v.pages >= pages && v.more;
     }
 
     /** The section is on screen (sync every 30 s) or left. */

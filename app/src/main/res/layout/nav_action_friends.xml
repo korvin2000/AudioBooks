@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The end of the drawer's «Сеть друзей» entry: the friend requests to answer, hidden while there are none
-     (MainActivity.updateFriendsEntry); the badge of nav_action_catalog, on a frame for the same reason. -->
+<!-- The end of the drawer's «Сеть друзей» entry (MainActivity.updateFriendsEntry, friends.ui.FriendsBadge): the
+     requests and unread messages counted in the accent, or a dot for news of the feed alone, hidden while there is
+     nothing; the entry's own description speaks them. On a frame, as nav_action_catalog. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
     android:layout_height="match_parent"
+    android:importantForAccessibility="noHideDescendants"
     tools:viewBindingIgnore="true">
 
     <TextView
@@ -12,15 +14,27 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
-        android:background="@drawable/bg_source_badge"
+        android:background="@drawable/bg_friends_badge"
         android:maxLines="1"
-        android:paddingStart="8dp"
-        android:paddingTop="2dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="2dp"
-        android:textColor="?attr/colorPrimaryText"
+        android:minWidth="20dp"
+        android:gravity="center"
+        android:paddingStart="6dp"
+        android:paddingTop="1dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="1dp"
+        android:textColor="@android:color/black"
         android:textSize="12sp"
+        android:textStyle="bold"
         android:visibility="gone"
         tools:text="2"
         tools:visibility="visible" />
+
+    <View
+        android:id="@+id/navFriendsDot"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
+        android:layout_gravity="center_vertical|end"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_friends_dot"
+        android:visibility="gone" />
 </FrameLayout>

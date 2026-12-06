@@ -27,6 +27,8 @@ final class FriendsTexts {
     static final long DAY_MS = 24L * 60 * 60_000;
     /** A name of the network: 1…48 bytes of UTF-8 (Identity.MAX_NICK), 24 Cyrillic letters. */
     static final int NAME_BYTES = 48;
+    /** «Пара слов о себе» of a request: 64 bytes of UTF-8 at most (Link.MAX_GREETING). */
+    static final int GREETING_BYTES = 64;
     private static final String SEP = " · ";
     private static final Locale RUSSIAN = new Locale("ru");
 
@@ -109,7 +111,7 @@ final class FriendsTexts {
      * other time as it is in {@code zone}.
      */
     static long dayOf(long at, @NonNull TimeZone zone) {
-        return at % DAY_MS == 0 ? at / DAY_MS : Math.floorDiv(at + zone.getOffset(at), DAY_MS);
+        return at % DAY_MS == 0 ? at / DAY_MS : ChatRows.day(at, zone);
     }
 
     /**
@@ -120,8 +122,15 @@ final class FriendsTexts {
     @NonNull
     static String day(long at, long now, @NonNull TimeZone zone, @NonNull String[] words, @NonNull String[] months,
             boolean relative) {
-        long day = dayOf(at, zone);
-        long today = Math.floorDiv(now + zone.getOffset(now), DAY_MS);
+        return dayName(dayOf(at, zone), ChatRows.day(now, zone), words, months, relative);
+    }
+
+    /**
+     * Pure: the calendar day {@code day} told on the day {@code today} (both in days since 1970, of one zone), as
+     * {@link #day(long, long, TimeZone, String[], String[], boolean)} tells it.
+     */
+    @NonNull
+    static String dayName(long day, long today, @NonNull String[] words, @NonNull String[] months, boolean relative) {
         if (relative && day >= today) {
             return words[0];
         }
@@ -233,6 +242,123 @@ final class FriendsTexts {
     @NonNull
     static String unread(int n) {
         return n <= 0 ? "" : n > 9 ? "9+" : String.valueOf(n);
+    }
+
+    /** What the status strip tells ({@link #strip}); NONE: all is well, no strip. */
+    enum Strip { NONE, OFF, OTHER_DEVICE, OFFLINE, RECEIVE_ONLY }
+
+    /**
+     * Pure: what is wrong with the connection, the first that holds: the network switched off; another install of
+     * mine publishing ({@code passive}); the last round ({@code tried}: when, 0 never) did not reach the network
+     * ({@code reached}), and then whether a way that only reads still answers ({@code window}: «только приём»).
+     */
+    @NonNull
+    static Strip strip(boolean enabled, boolean passive, boolean reached, long tried, boolean window) {
+        if (!enabled) {
+            return Strip.OFF;
+        }
+        if (passive) {
+            return Strip.OTHER_DEVICE;
+        }
+        return reached || tried <= 0 ? Strip.NONE : window ? Strip.RECEIVE_ONLY : Strip.OFFLINE;
+    }
+
+    /**
+     * Pure: the connection in one plain line of the profile: «Сеть друзей выключена», «Ещё не обновлялось», «Связь
+     * есть · обновлено 12:04», «Нет связи · обновлено 12:04», and with no exchange ever, «Нет связи — подключимся
+     * автоматически»; {@code time} is when it last synced, {@code w} the words of friends_net_line.
+     */
+    @NonNull
+    static String net(boolean enabled, boolean reached, long tried, long synced, @NonNull String time,
+            @NonNull String[] w) {
+        if (!enabled) {
+            return w[0];
+        }
+        boolean lost = tried > 0 && !reached;
+        return synced <= 0 ? (lost ? w[4] : w[1]) : format(lost ? w[3] : w[2], time);
+    }
+
+    /** Pure: how many bytes of UTF-8 {@code text} takes: what «пара слов о себе» counts. */
+    static int bytes(@NonNull String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    /**
+     * Pure: the longest start of {@code text} within {@code limit} bytes of UTF-8, never half a character (a pair of
+     * surrogates stays whole or goes).
+     */
+    @NonNull
+    static String fit(@NonNull String text, int limit) {
+        int used = 0;
+        int i = 0;
+        while (i < text.length()) {
+            int c = text.codePointAt(i);
+            int size = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+            if (used + size > limit) {
+                break;
+            }
+            used += size;
+            i += Character.charCount(c);
+        }
+        return text.substring(0, i);
+    }
+
+    /** Pure: {@code text} in one line of {@code max} characters at most: its line breaks and runs of spaces as one space. */
+    @NonNull
+    static String oneLine(@NonNull String text, int max) {
+        String line = text.trim().replaceAll("\\s+", " ");
+        if (line.codePointCount(0, line.length()) <= max) {
+            return line;
+        }
+        return line.substring(0, line.offsetByCodePoints(0, max - 1)).trim() + "…";
+    }
+
+    /** A chat's line under a friend is cut here; the row's ellipsis does the rest. */
+    static final int PREVIEW = 80;
+
+    /**
+     * Pure: a chat's line under a friend: my draft first («Черновик: …»), else the last message: its text, «совет:
+     * «Дюна»» (the card not here: «совет книги»), «👍 на книгу «Дюна»», or «сообщение для новой версии приложения»;
+     * mine after «Вы: ». {@code kind} null: no message; nothing to tell is "". {@code w} are the words of
+     * friends_preview.
+     */
+    @NonNull
+    static String preview(@Nullable Friends.Kind kind, boolean mine, @NonNull String text, @Nullable String title,
+            @NonNull String draft, @NonNull String[] w) {
+        if (!draft.trim().isEmpty()) {
+            return format(w[0], oneLine(draft, PREVIEW));
+        }
+        if (kind == null) {
+            return "";
+        }
+        boolean titled = title != null && !title.isEmpty();
+        String body;
+        switch (kind) {
+            case BOOK:
+                body = titled ? format(w[2], title) : w[3];
+                break;
+            case BOOK_REACTION:
+                body = titled ? format(w[4], text, title) : format(w[5], text);
+                break;
+            case UPDATE:
+                body = w[6];
+                break;
+            default:
+                body = oneLine(text, PREVIEW);
+        }
+        return mine ? format(w[1], body) : body;
+    }
+
+    /**
+     * Pure: where a friend is, under the chat's title: «слушает «Дюна»» while they play a book whose card is here
+     * ({@code title}), else as {@link #presence}: «слушает книгу» has no place in it, so playing without a card is
+     * «в сети».
+     */
+    @NonNull
+    static String chatPresence(@NonNull Line line, @Nullable String title, @NonNull String ago, @NonNull String[] w,
+            @NonNull String listening) {
+        return line == Line.PLAYING && title != null && !title.isEmpty() ? format(listening, title)
+                : presence(line, ago, w);
     }
 
     /** Pure: {@code text} with its percent through {@code pattern} ("%1$s, %2$d %"), or alone when it is unknown. */
@@ -390,7 +516,7 @@ final class FriendsTexts {
     }
 
     /**
-     * The status line: "В сети сейчас 12 · обновлено 12:04 · через узел", "Нет связи · обновлено 12:04" (the last
+     * The status line: "В сети сейчас 12 · обновлено 12:04" (the way it went is on «Подробнее»), "Нет связи · обновлено 12:04" (the last
      * round did not reach the network), "Ещё не обновлялось", each with "есть неотправленное" when something of mine
      * has not gone out.
      */
@@ -406,11 +532,11 @@ final class FriendsTexts {
             String updated = context.getString(R.string.friends_status_updated, time(net.synced));
             text = net.reached || net.tried <= 0
                     ? join(net.online >= 0 ? context.getString(R.string.friends_status_online, (int) net.online) : null,
-                    updated, net.route == null ? null : context.getString(R.string.friends_status_route, net.route))
+                    updated)
                     : join(context.getString(R.string.friends_status_offline), updated);
         }
         text = net.unpublished ? join(text, context.getString(R.string.friends_status_unsent)) : text;
-        return text.substring(0, 1).toUpperCase(RUSSIAN) + text.substring(1);
+        return sentence(text);
     }
 
     /**
@@ -458,6 +584,58 @@ final class FriendsTexts {
     @NonNull
     static String seconds(long ms) {
         return String.format(Locale.ROOT, "%.2f", ms / 1000.0).replaceAll("\\.?0+$", "").replace('.', ',');
+    }
+
+    /** The connection in one plain line of the profile ({@link #net(boolean, boolean, long, long, String, String[])}). */
+    @NonNull
+    static String net(@NonNull Context context, @NonNull Friends.Profile me, @NonNull Friends.Net net) {
+        return net(me.enabled, net.reached, net.tried, net.synced, net.synced <= 0 ? "" : time(net.synced),
+                context.getResources().getStringArray(R.array.friends_net_line));
+    }
+
+    /** A chat's line under a friend ({@link #preview(Friends.Kind, boolean, String, String, String, String[])}). */
+    @NonNull
+    static String preview(@NonNull Context context, @NonNull Friends.Dialog dialog) {
+        Friends.Message last = dialog.last;
+        return preview(last == null ? null : last.kind, last != null && last.mine, last == null ? "" : last.text,
+                last == null || last.book == null || !FriendsSection.visible(context, last.book) ? null
+                        : last.book.title, dialog.draft,
+                context.getResources().getStringArray(R.array.friends_preview));
+    }
+
+    /** Where a friend is, under the chat's title: «слушает «Дюна»», «в сети», «был(а) 2 ч назад». */
+    @NonNull
+    static String chatPresence(@NonNull Context context, @NonNull Friends.Person p, @Nullable Friends.Book book,
+            long now) {
+        return chatPresence(line(p.listening, p.online, p.lastSeen, book != null, now),
+                book == null ? null : book.title, ago(context, p.lastSeen, now),
+                context.getResources().getStringArray(R.array.friends_presence),
+                context.getString(R.string.friends_chat_listening));
+    }
+
+    /** A day over a chat's messages: «Сегодня», «Вчера», «12 мар». */
+    @NonNull
+    static String chatDay(@NonNull Context context, long at, long now) {
+        Resources res = context.getResources();
+        return chatDay(at, now, TimeZone.getDefault(), res.getStringArray(R.array.friends_day),
+                res.getStringArray(R.array.friends_months));
+    }
+
+    /**
+     * Pure: the heading of the day of a message written at {@code at}: the very day the messages are grouped by
+     * ({@link ChatRows#day}: the calendar day in {@code zone}, whatever the time; a list's day is a UTC midnight, a
+     * message's time is a moment), with a capital.
+     */
+    @NonNull
+    static String chatDay(long at, long now, @NonNull TimeZone zone, @NonNull String[] words,
+            @NonNull String[] months) {
+        return sentence(dayName(ChatRows.day(at, zone), ChatRows.day(now, zone), words, months, true));
+    }
+
+    /** {@code s} with a capital. */
+    @NonNull
+    private static String sentence(@NonNull String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(RUSSIAN) + s.substring(1);
     }
 
     /** "12:04" today, "11 мар., 12:04" before. */

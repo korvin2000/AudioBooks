@@ -42,6 +42,10 @@ public final class Manifest {
 
     /** The entries of a manifest's body, read strictly; a {@link TrException} when it is not one. */
     public static List<Entry> parse(byte[] body) throws TrException {
+        return TrException.reading(() -> parseStrictly(body));
+    }
+
+    private static List<Entry> parseStrictly(byte[] body) throws TrException {
         Bytes.Reader r = new Bytes.Reader(body);
         if (r.u8() != 1) {
             throw new TrException("another manifest version");

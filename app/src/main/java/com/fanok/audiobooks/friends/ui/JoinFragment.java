@@ -1,8 +1,6 @@
 package com.fanok.audiobooks.friends.ui;
 
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,20 +33,7 @@ public final class JoinFragment extends FriendsScreen {
         binding = b;
         leaving = false;
         requireActivity().setTitle(R.string.menu_friends);
-        b.name.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                check();
-            }
-        });
+        b.name.addTextChangedListener(FriendsSection.afterText(s -> check()));
         b.name.setOnEditorActionListener((v, action, event) -> {
             if (action == EditorInfo.IME_ACTION_DONE && b.join.isEnabled()) {
                 join();
@@ -91,10 +76,11 @@ public final class JoinFragment extends FriendsScreen {
             return;
         }
         if (phase == Friends.Phase.READY) {
-            // the first time on Добавить друга; posted: this may run inside the fragment manager's own work
+            // the first time on Друзья, whose empty list offers «Добавить друга» and «Поделиться кодом»; posted:
+            // this may run inside the fragment manager's own work
             leaving = true;
             boolean first = !FriendsSection.joinedHere(requireContext());
-            int section = first ? FriendsSection.ADD : FriendsSection.remembered(requireContext());
+            int section = first ? FriendsSection.FRIENDS : FriendsSection.remembered(requireContext());
             if (first) {
                 FriendsSection.remember(requireContext(), FriendsSection.FRIENDS); // the drawer's default from now on
             }

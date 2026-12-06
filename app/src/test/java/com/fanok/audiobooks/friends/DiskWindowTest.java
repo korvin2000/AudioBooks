@@ -46,6 +46,22 @@ public class DiskWindowTest {
         assertFalse(DhtClient.readDue(true, true, now, 0)); // a window that helped
     }
 
+    /** An unchanged mirror file is no inbox: when my p-shard failed, the DHT still has its turn for my messages. */
+    @Test
+    public void aFailedInboxShardLeavesTheDhtItsTurnThoughTheWindowHelped() {
+        long now = 3_600_000;
+        boolean useful = DiskWindow.useful(Arrays.asList(DiskWindow.Fate.UNCHANGED, DiskWindow.Fate.UNCHANGED,
+                DiskWindow.Fate.FAILED)); // base.bin, now.bin unchanged; p*.bin failed
+        assertTrue(useful);
+        assertFalse(DiskWindow.inbox(DiskWindow.Fate.FAILED));
+        assertFalse(DiskWindow.enough(useful, DiskWindow.inbox(DiskWindow.Fate.FAILED)));
+        assertTrue(DhtClient.readDue(DiskWindow.enough(useful, false), true, now, 0)); // the DHT is read
+        for (DiskWindow.Fate f : new DiskWindow.Fate[] {DiskWindow.Fate.APPLIED, DiskWindow.Fate.UNCHANGED,
+                DiskWindow.Fate.MISSING}) {
+            assertTrue(DiskWindow.enough(useful, DiskWindow.inbox(f))); // read, the same, or nothing for me there
+        }
+    }
+
     @Test
     public void eachReadsItsShardByTheFirstDigit() {
         assertEquals("pa.bin", DiskWindow.shard('p', new byte[] {(byte) 0xa1, (byte) 0xb2, 0, 0, 0, 0}));
