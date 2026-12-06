@@ -61,7 +61,24 @@ public final class Keys {
         return pair(xpk, pk, this.pk);
     }
 
+    /**
+     * The message key from this identity to the one of {@code pk} and {@code xpk} ({@link Msg}): the pair's secret
+     * under a label of its own, so MSG and LINK never share a nonce space.
+     */
+    public byte[] msgTo(byte[] pk, byte[] xpk) throws TrException {
+        return pair(xpk, this.pk, pk, "TR1 msg");
+    }
+
+    /** The message key from the identity of {@code pk} and {@code xpk} to this one: opens what it sent us. */
+    public byte[] msgFrom(byte[] pk, byte[] xpk) throws TrException {
+        return pair(xpk, pk, this.pk, "TR1 msg");
+    }
+
     private byte[] pair(byte[] xpk, byte[] from, byte[] to) throws TrException {
+        return pair(xpk, from, to, "TR1 pair");
+    }
+
+    private byte[] pair(byte[] xpk, byte[] from, byte[] to, String label) throws TrException {
         if (xpk.length != 32) { // the key parameters would read 32 bytes of a longer array and ignore the rest
             throw new TrException("bad exchange key");
         }
@@ -73,7 +90,7 @@ public final class Keys {
         } catch (RuntimeException e) { // BouncyCastle refuses an all-zero secret (a low-order key), and a wrong size
             throw new TrException("bad exchange key");
         }
-        return hkdf(shared, Bytes.cat(ascii("TR1 pair"), from, to));
+        return hkdf(shared, Bytes.cat(ascii(label), from, to));
     }
 
     /** The secret of add code number {@code n} (0…255): the first 20 bits of its HKDF output. */

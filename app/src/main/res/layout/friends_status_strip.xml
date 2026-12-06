@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one status strip of «Сеть друзей» (friends.ui.StatusStrip): no connection, only receiving, another device
+     publishing, the network switched off, each with the button that mends it; gone while all is well. A change is
+     read aloud (a polite live region). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/stripRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityLiveRegion="polite"
+    android:background="?attr/backgroundItem"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/text_margin"
+    android:paddingEnd="4dp"
+    android:theme="@style/ThemeOverlay.App.Friends"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <TextView
+        android:id="@+id/stripText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="3"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:textColor="?attr/colorPrimaryText"
+        tools:text="@string/friends_strip_offline" />
+
+    <Button
+        android:id="@+id/stripAction"
+        style="@style/Widget.MaterialComponents.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:textColor="?attr/hrefColor"
+        tools:text="@string/friends_strip_retry" />
+</LinearLayout>

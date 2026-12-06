@@ -82,6 +82,8 @@ public class DhtClientTest {
             looked.put(Books.hex(new byte[] {i}), wall);
         }
         assertEquals(Arrays.asList(4, 1, 3), ids(DhtClient.targets(friends, looked, wall, 3, false))); // rotated
+        java.util.Set<String> chats = new java.util.HashSet<>(Arrays.asList(Books.hex(new byte[] {2})));
+        assertEquals(Arrays.asList(2, 4, 1), ids(DhtClient.targets(friends, looked, wall, 3, false, chats))); // open
     }
 
     @Test

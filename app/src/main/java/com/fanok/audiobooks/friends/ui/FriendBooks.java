@@ -7,7 +7,6 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -105,7 +104,7 @@ final class FriendBooks {
                         return;
                     }
                     if (missing.isEmpty()) {
-                        Toast.makeText(context, R.string.friends_add_all_none, Toast.LENGTH_SHORT).show();
+                        FriendsSection.say(owner, context.getString(R.string.friends_add_all_none));
                         return;
                     }
                     int n = missing.size();
@@ -118,8 +117,9 @@ final class FriendBooks {
                                     .subscribeOn(Schedulers.io())
                                     .observeOn(AndroidSchedulers.mainThread())
                                     .subscribe(() -> {
-                                        Toast.makeText(app, app.getString(R.string.friends_add_all_done, n),
-                                                Toast.LENGTH_SHORT).show();
+                                        if (owner.getView() != null) {
+                                            FriendsSection.say(owner, app.getString(R.string.friends_add_all_done, n));
+                                        }
                                         added.run();
                                     }, e -> Log.w(TAG, "favourites not added", e)))
                             .setNegativeButton(R.string.cancel, null)

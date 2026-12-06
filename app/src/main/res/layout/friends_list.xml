@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Сеть друзей → Друзья (friends.ui.FriendsListFragment): the status line, the banner of a passive install, then the
-     requests, the friends and my requests; empty, the list's placeholder. Сейчас в сети (AroundFragment) has the same
-     parts: how many listen openly, the offer to show oneself, the books. -->
+<!-- A list of «Сеть друзей» under its tabs: Друзья (friends.ui.FriendsListFragment), Лента (FeedFragment), В сети
+     (AroundFragment). The status strip (StatusStrip) while something is wrong with the connection; a quiet line (who
+     is in the network, how many listen openly); В сети's offer to show oneself; the notifications card; the rows; and,
+     empty, a text with what to do about it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
+
+    <include
+        android:id="@+id/strip"
+        layout="@layout/friends_status_strip" />
 
     <TextView
         android:id="@+id/status"
@@ -20,8 +25,9 @@
         android:paddingBottom="6dp"
         android:textColor="?attr/subTextColor"
         android:textSize="@dimen/subTextSize"
-        tools:text="В сети сейчас 12 · обновлено 12:04 · через узел" />
+        tools:text="В сети сейчас 12 · обновлено 12:04" />
 
+    <!-- В сети: the offer to show oneself, or what has to be on first -->
     <LinearLayout
         android:id="@+id/passive"
         android:layout_width="match_parent"
@@ -43,7 +49,7 @@
             android:maxLines="2"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
-            android:text="@string/friends_passive"
+            android:text="@string/friends_around_invite"
             android:textColor="?attr/colorPrimaryText" />
 
         <Button
@@ -51,9 +57,15 @@
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/friends_take_over"
+            android:minHeight="48dp"
+            android:text="@string/friends_around_show_me"
             android:textColor="?attr/hrefColor" />
     </LinearLayout>
+
+    <!-- notifications off after a first request or message (NotifyCard) -->
+    <include
+        android:id="@+id/notifyCard"
+        layout="@layout/friends_notify_card" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -65,11 +77,48 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <include
-            android:id="@+id/placeholder"
-            layout="@layout/list_placeholder"
+        <!-- nothing to show: why, and up to two things to do about it (FriendsSection.empty) -->
+        <LinearLayout
+            android:id="@+id/empty"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center" />
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="@dimen/text_margin"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/emptyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="?attr/subTextColor"
+                android:textSize="@dimen/titleSize"
+                tools:text="@string/friends_empty" />
+
+            <Button
+                android:id="@+id/emptyAction"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/text_margin"
+                android:minHeight="48dp"
+                android:textColor="?attr/hrefColor"
+                android:visibility="gone"
+                tools:text="@string/friends_section_add"
+                tools:visibility="visible" />
+
+            <Button
+                android:id="@+id/emptyAction2"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:textColor="?attr/hrefColor"
+                android:visibility="gone"
+                tools:text="@string/friends_share_code"
+                tools:visibility="visible" />
+        </LinearLayout>
     </FrameLayout>
 </LinearLayout>

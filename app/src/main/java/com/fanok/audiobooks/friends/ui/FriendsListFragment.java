@@ -1,6 +1,7 @@
 package com.fanok.audiobooks.friends.ui;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -11,22 +12,26 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.core.view.MenuProvider;
 import androidx.lifecycle.Lifecycle;
+import androidx.recyclerview.widget.RecyclerView;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.adapter.ListFocus;
 import com.fanok.audiobooks.databinding.FriendsListBinding;
-import com.fanok.audiobooks.fragment.FavoritesSwitcher;
 import com.fanok.audiobooks.friends.Friends;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Сеть друзей → Друзья: the status line, the banner of an install that only reads, then the requests to answer, the
- * friends (in the network first, then the most recently seen), my requests, and the friends long silent last. A tap
- * opens a friend, a long press (or a TV remote's menu key) offers to rename or remove; «+» adds a friend.
+ * Сеть друзей → Друзья: the status strip while something is wrong with the connection, else who is in the network;
+ * then the requests to answer (the greeting under the name; a tap tells more), the friends whose chats have something
+ * unread, those listening now, those with a chat (the newest first), the rest, my requests, and the friends long
+ * silent last ({@link FriendsOrder}). A tap opens a friend, «Написать» their chat; «⋮», a long press or a TV remote's
+ * menu key offer to write, rename, remove; «+» adds a friend. A request declined or taken back and a friend removed go
+ * at once, with «Отменить» for a few seconds.
  */
 public final class FriendsListFragment extends FriendsScreen {
 
@@ -36,6 +41,8 @@ public final class FriendsListFragment extends FriendsScreen {
     private FriendsAdapter adapter;
     @Nullable
     private BottomSheetDialog sheet;
+    @Nullable
+    private PopupMenu popup;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -48,7 +55,7 @@ public final class FriendsListFragment extends FriendsScreen {
             public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
                 MenuItem add = menu.add(Menu.NONE, R.id.friends_add, Menu.NONE, R.string.friends_section_add)
                         .setIcon(R.drawable.ic_account_plus);
-                add.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+                add.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
                 Consts.setColorPrimeriTextInIconItemMenu(add, requireContext());
             }
 
@@ -57,32 +64,27 @@ public final class FriendsListFragment extends FriendsScreen {
                 if (item.getItemId() != R.id.friends_add) {
                     return false;
                 }
-                FriendsSection.show(FriendsListFragment.this, FriendsSection.ADD, false);
+                FriendsSection.showAdd(FriendsListFragment.this);
                 return true;
             }
         }, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
-        adapter = new FriendsAdapter((person, action) -> {
-            switch (action) {
-                case OPEN:
-                    FriendsSection.showFriend(this, person.id);
-                    break;
-                case ACCEPT:
-                    Friends.accept(person.id);
-                    break;
-                case DECLINE:
-                    Friends.decline(person.id);
-                    break;
-                default:
-                    showSheet(person);
-            }
-        });
+        adapter = new FriendsAdapter(this::onRow);
         b.list.setAdapter(adapter);
         FriendsSection.columns(b.list);
-        b.takeOver.setOnClickListener(v -> Friends.takeOver());
-        b.placeholder.placeholderText.setText(R.string.friends_empty);
-        b.placeholder.placeholderRetry.setText(R.string.friends_section_add);
-        b.placeholder.placeholderRetry.setOnClickListener(v -> FriendsSection.show(this, FriendsSection.ADD, false));
+        b.passive.setVisibility(View.GONE); // В сети's offer; another device publishing is the strip's to tell
         return b.getRoot();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        Friends.setRequestsVisible(true); // the requests are on screen: none is notified meanwhile
+    }
+
+    @Override
+    public void onStop() {
+        Friends.setRequestsVisible(false);
+        super.onStop();
     }
 
     @Override
@@ -91,10 +93,51 @@ public final class FriendsListFragment extends FriendsScreen {
             sheet.dismiss();
             sheet = null;
         }
-        FavoritesSwitcher.uninstall(this);
+        if (popup != null) {
+            popup.dismiss();
+            popup = null;
+        }
+        FriendsSection.uninstall(this);
         adapter = null;
         binding = null;
         super.onDestroyView();
+    }
+
+    private void onRow(@NonNull Friends.Person person, @NonNull FriendsAdapter.Action action, @NonNull View anchor) {
+        switch (action) {
+            case OPEN:
+                FriendsSection.showFriend(this, person.id);
+                break;
+            case CHAT:
+                FriendsSection.showChat(this, person.id);
+                break;
+            case ACCEPT:
+                Friends.accept(person.id); // «Алиса теперь ваш друг · Написать» comes with the friendship
+                break;
+            case DECLINE:
+                FriendsSection.later(this, person, getString(R.string.friends_declined, person.name));
+                break;
+            case DETAILS:
+                showRequest(person);
+                break;
+            case RENAME:
+                FriendsSection.rename(requireContext(), person);
+                break;
+            case REMOVE:
+                remove(person);
+                break;
+            default:
+                showMenu(person, anchor);
+        }
+    }
+
+    /** A friend goes from the friends, my request is taken back: at once, with «Отменить». */
+    private void remove(@NonNull Friends.Person person) {
+        if (person.relation == Friends.Relation.FRIEND) {
+            FriendsSection.remove(this, person);
+        } else if (person.relation == Friends.Relation.OUTGOING) {
+            FriendsSection.later(this, person, getString(R.string.friends_request_cancelled, person.name));
+        }
     }
 
     @Override
@@ -103,37 +146,102 @@ public final class FriendsListFragment extends FriendsScreen {
         if (b == null || adapter == null) {
             return;
         }
+        Context context = requireContext();
         long now = System.currentTimeMillis();
-        Friends.Profile me = Friends.me();
-        b.status.setText(FriendsTexts.status(requireContext(), me, Friends.net()));
-        b.passive.setVisibility(me.passive ? View.VISIBLE : View.GONE);
-        // as the network orders them (requests, friends in the network first, mine), but the friends listening now
-        // right after the requests, and those long silent at the end
+        FriendsSection.counters(this);
+        StatusStrip.bind(b.strip, false);
+        b.status.setText(FriendsTexts.status(context, Friends.me(), Friends.net()));
+        b.status.setVisibility(b.strip.getRoot().getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        NotifyCard.bind(this, b.notifyCard, () -> renderIn(0));
+        List<Friends.Person> all = FriendsSection.people();
+        int[] group = new int[all.size()];
+        long[] at = new long[all.size()];
+        for (int i = 0; i < group.length; i++) {
+            Friends.Person p = all.get(i);
+            boolean friend = p.relation == Friends.Relation.FRIEND;
+            Friends.Dialog dialog = friend ? Friends.dialog(p.id) : null;
+            group[i] = FriendsOrder.group(p.relation == Friends.Relation.INCOMING, friend,
+                    dialog == null ? 0 : dialog.unread, FriendsTexts.playing(p),
+                    dialog != null && (dialog.last != null || !dialog.draft.trim().isEmpty()),
+                    FriendsTexts.silent(p, now));
+            at[i] = dialog == null || dialog.last == null ? 0 : dialog.last.at;
+        }
         List<Friends.Person> people = new ArrayList<>();
-        List<Friends.Person> playing = new ArrayList<>();
-        List<Friends.Person> silent = new ArrayList<>();
-        for (Friends.Person p : Friends.people()) {
-            (FriendsTexts.silent(p, now) ? silent : FriendsTexts.playing(p) ? playing : people).add(p);
+        for (int position : FriendsOrder.order(group, at)) {
+            people.add(all.get(position));
         }
-        int requests = 0;
-        while (requests < people.size() && people.get(requests).relation == Friends.Relation.INCOMING) {
-            requests++;
-        }
-        people.addAll(requests, playing);
-        people.addAll(silent);
+        // a remote's focus stays on its row, and on its button there, wherever the new order puts it
+        View focused = b.list.getFocusedChild();
+        long focusedRow = focused == null ? RecyclerView.NO_ID : b.list.getChildItemId(focused);
+        View inRow = focused == null ? null : focused.findFocus();
+        int focusedView = inRow == null ? View.NO_ID : inRow.getId();
         adapter.setItems(people, now);
+        if (focusedRow != RecyclerView.NO_ID) {
+            b.list.post(() -> refocus(b, focusedRow, focusedView));
+        }
         boolean empty = people.isEmpty() && Friends.joined(); // not before the network has read its data
-        b.placeholder.getRoot().setVisibility(empty ? View.VISIBLE : View.GONE);
-        b.placeholder.placeholderRetry.setVisibility(empty ? View.VISIBLE : View.GONE);
+        FriendsSection.empty(b, empty, R.string.friends_empty, R.string.friends_section_add,
+                () -> FriendsSection.showAdd(this), R.string.friends_share_code,
+                () -> FriendsSection.share(requireContext()));
         ListFocus.afterSectionUpdate(b.list, this); // opened from the TV's side menu: its first row
     }
 
-    /** A friend's menu: rename, remove; my request's: take it back. */
-    @SuppressLint("InflateParams")
-    private void showSheet(@NonNull Friends.Person person) {
-        if (person.relation == Friends.Relation.INCOMING) {
+    /** The row {@code id} takes the focus back, on the view it had, if the redraw dropped it. */
+    private void refocus(@NonNull FriendsListBinding b, long id, int viewId) {
+        if (binding != b || b.list.getFocusedChild() != null || sheet != null) {
+            return;
+        }
+        View current = requireActivity().getCurrentFocus();
+        RecyclerView.ViewHolder row = b.list.findViewHolderForItemId(id);
+        if (row == null || current != null && current != b.list) {
+            return; // the remote moved on meanwhile
+        }
+        View view = viewId == View.NO_ID ? null : row.itemView.findViewById(viewId);
+        if (view == null || !view.isShown() || !view.isFocusable()) {
+            view = row.itemView.findViewById(R.id.row);
+        }
+        view.requestFocus();
+    }
+
+    /** «⋮» of a friend: write, open, rename, remove; of my request: take it back. */
+    private void showMenu(@NonNull Friends.Person person, @NonNull View anchor) {
+        if (person.relation == Friends.Relation.INCOMING || !anchor.isAttachedToWindow()) {
             return; // answered by its buttons
         }
+        if (popup != null) {
+            popup.dismiss();
+        }
+        PopupMenu menu = new PopupMenu(requireContext(), anchor);
+        popup = menu;
+        if (person.relation == Friends.Relation.FRIEND) {
+            menu.getMenu().add(Menu.NONE, R.id.friends_write, Menu.NONE, R.string.friends_write);
+            menu.getMenu().add(Menu.NONE, R.id.friends_open_friend, Menu.NONE, R.string.friends_open_page);
+            menu.getMenu().add(Menu.NONE, R.id.friends_rename, Menu.NONE, R.string.friends_rename);
+            menu.getMenu().add(Menu.NONE, R.id.friends_remove, Menu.NONE, R.string.friends_remove);
+        } else {
+            menu.getMenu().add(Menu.NONE, R.id.friends_remove, Menu.NONE, R.string.friends_cancel_request);
+        }
+        menu.setOnMenuItemClickListener(item -> {
+            if (binding == null) {
+                return false;
+            }
+            int id = item.getItemId();
+            onRow(person, id == R.id.friends_write ? FriendsAdapter.Action.CHAT
+                    : id == R.id.friends_open_friend ? FriendsAdapter.Action.OPEN
+                    : id == R.id.friends_rename ? FriendsAdapter.Action.RENAME : FriendsAdapter.Action.REMOVE, anchor);
+            return true;
+        });
+        menu.setOnDismissListener(m -> {
+            if (popup == m) {
+                popup = null;
+            }
+        });
+        menu.show();
+    }
+
+    /** A request in full: who, the greeting whole, and the two answers. */
+    @SuppressLint("InflateParams")
+    private void showRequest(@NonNull Friends.Person person) {
         if (sheet != null) {
             sheet.dismiss();
         }
@@ -146,19 +254,18 @@ public final class FriendsListFragment extends FriendsScreen {
                 sheet = null;
             }
         });
-        ((TextView) layout.findViewById(R.id.personName)).setText(person.name);
-        ((TextView) layout.findViewById(R.id.personDesc)).setText(
-                getString(R.string.friends_tag, person.tag));
+        ((TextView) layout.findViewById(R.id.personName)).setText(
+                FriendsTexts.join(person.name, getString(R.string.friends_tag, person.tag)));
+        TextView about = layout.findViewById(R.id.personDesc);
+        String greeting = person.greeting.trim();
+        about.setMaxLines(6);
+        about.setText(greeting.isEmpty() ? getString(R.string.friends_incoming)
+                : getString(R.string.friends_incoming) + "\n" + getString(R.string.friends_notify_greeting, greeting));
         ViewGroup actions = layout.findViewById(R.id.personActions);
-        if (person.relation == Friends.Relation.FRIEND) {
-            FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_menu_autor,
-                    getString(R.string.friends_rename), () -> FriendsSection.rename(requireContext(), person));
-            FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_minus_circle,
-                    getString(R.string.friends_remove), () -> FriendsSection.remove(requireContext(), person, null));
-        } else {
-            FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_minus_circle,
-                    getString(R.string.friends_cancel_request), () -> Friends.remove(person.id));
-        }
+        FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_check_circle_outline,
+                getString(R.string.friends_accept), () -> Friends.accept(person.id));
+        FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_close, getString(R.string.friends_decline),
+                () -> FriendsSection.later(this, person, getString(R.string.friends_declined, person.name)));
         dialog.show();
     }
 }

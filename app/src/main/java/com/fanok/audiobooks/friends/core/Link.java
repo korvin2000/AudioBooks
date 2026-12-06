@@ -50,6 +50,10 @@ public final class Link {
     }
 
     public static Link decode(byte[] plain) throws TrException {
+        return TrException.reading(() -> decodeStrictly(plain));
+    }
+
+    private static Link decodeStrictly(byte[] plain) throws TrException {
         Bytes.Reader r = new Bytes.Reader(plain);
         int state = r.u8();
         Link link = NO;

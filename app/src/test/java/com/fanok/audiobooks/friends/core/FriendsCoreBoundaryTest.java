@@ -45,4 +45,26 @@ public class FriendsCoreBoundaryTest {
         }
         assertEquals(new ArrayList<String>(), found);
     }
+
+    /**
+     * Release shrinks and renames the core (no keep rules): nothing in it may find a method or class by its name, as
+     * a reflective proxy over Sync.Local once did.
+     */
+    @Test
+    public void coreFindsNothingByName() throws IOException {
+        Path core = Paths.get("src/main/java").resolve(CORE.replace('.', '/'));
+        List<String> found = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(core)) {
+            for (Path f : walk.filter(x -> x.toString().endsWith(".java")).collect(Collectors.toList())) {
+                String text = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+                for (String banned : new String[] {"java.lang.reflect", "Proxy.newProxyInstance", "getMethod(",
+                        "getDeclaredMethod(", "Class.forName("}) {
+                    if (text.contains(banned)) {
+                        found.add(f.getFileName() + ": " + banned);
+                    }
+                }
+            }
+        }
+        assertEquals(new ArrayList<String>(), found);
+    }
 }

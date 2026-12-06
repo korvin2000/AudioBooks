@@ -29,6 +29,10 @@ final class FakeRelay implements Sync.Transport {
     int room = 8192 - 24;
     /** Objects to refuse, as a full stream quota would. */
     Predicate<TrObject> refuse = o -> false;
+    /** Streams an owner may hold, as the node's quota: only live ones count (8.7), a stream replaced always goes. */
+    int quota = Integer.MAX_VALUE;
+    /** How far this store's clock runs ahead (ms). */
+    long skew;
     /** Every object the phones sent, in order; the subscriptions of every SYNC. */
     final List<TrObject> received = new ArrayList<>();
     final List<List<Wire.Sub>> asked = new ArrayList<>();
@@ -73,6 +77,26 @@ final class FakeRelay implements Sync.Transport {
         cards.clear();
     }
 
+    /** What the store holds now, for {@link #restore}. */
+    Object[] save() {
+        return new Object[] {seq, new LinkedHashMap<>(pks), new LinkedHashMap<>(streams)};
+    }
+
+    /** The store went back to what {@link #save} gave, under the same id: what came after is lost. */
+    @SuppressWarnings("unchecked")
+    void restore(Object[] state) {
+        seq = (Long) state[0];
+        pks.clear();
+        pks.putAll((Map<String, byte[]>) state[1]);
+        streams.clear();
+        streams.putAll((Map<String, Row>) state[2]);
+    }
+
+    /** The store lost a stream. */
+    void forget(String stream) {
+        streams.remove(stream);
+    }
+
     /** The store lost one owner's IDENTITY (a rollback under the same id), keeping the rest. */
     void forgetIdentity(byte[] pk) {
         pks.remove(Bytes.hex(pk));
@@ -107,15 +131,25 @@ final class FakeRelay implements Sync.Transport {
     }
 
     private Bytes.Writer head() {
-        return new Bytes.Writer().put(id).uint(System.currentTimeMillis() / 1000, 4);
+        return new Bytes.Writer().put(id).uint((System.currentTimeMillis() + skew) / 1000, 4);
     }
 
     private long now() {
-        return TrObject.minute(System.currentTimeMillis() / 1000);
+        return TrObject.minute((System.currentTimeMillis() + skew) / 1000);
+    }
+
+    /** The live streams of {@code pk} held, IDENTITY aside. */
+    private int live(byte[] pk) {
+        int n = 0;
+        for (Row r : streams.values()) {
+            n += Arrays.equals(r.pk, pk) && r.o.type != Identity.TYPE && !r.o.expired(now()) ? 1 : 0;
+        }
+        return n;
     }
 
     private boolean accept(TrObject o, Set<String> want, Set<Long> fresh) throws TrException {
-        if (refuse.test(o) || o.ver > now() + 60) {
+        if (refuse.test(o) || o.ver > now() + 60
+                || o.type == Msg.TYPE && (o.flags != Msg.FLAGS || o.key.length != 6)) { // a message's frame is fixed
             return false;
         }
         if (o.expired(now())) {
@@ -147,6 +181,9 @@ final class FakeRelay implements Sync.Transport {
         Row have = streams.get(o.stream(pk));
         if (have != null && !o.newerThan(have.o)) {
             return true;
+        }
+        if (have == null && o.type != Identity.TYPE && live(pk) >= quota) {
+            return false;
         }
         streams.remove(o.stream(pk));
         streams.put(o.stream(pk), new Row(++seq, pk, o));
@@ -203,7 +240,7 @@ final class FakeRelay implements Sync.Transport {
                 TrObject o = row.o;
                 boolean match = sub.kind == Wire.Sub.OWNER ? Arrays.equals(o.owner, sub.sid)
                         : sub.kind == Wire.Sub.INBOX ? o.scope() == 2 && Arrays.equals(o.key, sub.sid)
-                        : o.scope() != 3;
+                        : o.scope() != 3 && o.type != Msg.TYPE; // the open feed carries no one's messages
                 if (!match) {
                     continue;
                 }

@@ -9,14 +9,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.widget.TooltipCompat;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.databinding.FriendsAddBinding;
 import com.fanok.audiobooks.databinding.FriendsItemBinding;
-import com.fanok.audiobooks.fragment.FavoritesSwitcher;
+import com.fanok.audiobooks.databinding.FriendsOutcomeBinding;
 import com.fanok.audiobooks.friends.Friends;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,9 +25,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Сеть друзей → Добавить друга: one's own name and code to tell; a friend's name and code under one button (with a
- * code it adds them, and says what came of it in plain words; without one it searches by the name, and the people
- * found get a request they decide on); then the participants who are no friends yet, those in the network first,
+ * Сеть друзей → Добавить друга, over the section («+» of Друзья, the empty lists' button): the adds that waited for a
+ * connection, each a line to put away; one's own name and code to tell; a friend's name and code under one button
+ * (with a code it adds them, and says what came of it in plain words; without one it searches by the name, and the
+ * people found get a request they decide on), and «пара слов о себе» that goes with every request sent from here (64
+ * bytes of UTF-8, counted as it is typed); then the participants who are no friends yet, those in the network first,
  * each with a request to send: "в сети", "был(а) 2 ч назад", or what they listen to when they show it to all.
  */
 public final class AddFragment extends FriendsScreen {
@@ -39,6 +40,11 @@ public final class AddFragment extends FriendsScreen {
     private boolean busy;
     /** What the participants' rows were built from: built again only when it changes, so a row keeps its focus. */
     private String membersShown = "";
+    /** What the lines of the adds that waited were built from. */
+    private String outcomesShown = "";
+    /** The people found, with their rows: each row follows its person's relation as it changes ({@link #answers}). */
+    private final List<Friends.Person> asking = new ArrayList<>();
+    private final List<FriendsItemBinding> askingRows = new ArrayList<>();
     /** When each card was last asked for (epoch ms): one that did not come is asked for again a minute later. */
     private final Map<String, Long> asked = new HashMap<>();
 
@@ -49,7 +55,10 @@ public final class AddFragment extends FriendsScreen {
         binding = b;
         busy = false;
         membersShown = "";
-        FriendsSection.install(this, FriendsSection.ADD);
+        outcomesShown = "";
+        asking.clear();
+        askingRows.clear();
+        requireActivity().setTitle(R.string.friends_section_add);
         b.meCopy.setOnClickListener(v -> FriendsSection.copyMe(requireContext()));
         b.meShare.setOnClickListener(v -> FriendsSection.share(requireContext()));
         TooltipCompat.setTooltipText(b.meCopy, getText(R.string.friends_copy));
@@ -72,10 +81,33 @@ public final class AddFragment extends FriendsScreen {
         };
         b.friendName.addTextChangedListener(typed);
         b.code.addTextChangedListener(typed);
-        b.code.setOnEditorActionListener((v, action, event) -> action == EditorInfo.IME_ACTION_DONE && submit());
+        b.greetingLayout.setLengthCounter(text -> text == null ? 0 : FriendsTexts.bytes(text.toString()));
+        b.greeting.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) { // no further than the request carries
+                int fits = FriendsTexts.fit(s.toString(), FriendsTexts.GREETING_BYTES).length();
+                if (fits < s.length()) {
+                    s.delete(fits, s.length());
+                }
+            }
+        });
+        b.greeting.setOnEditorActionListener((v, action, event) -> action == EditorInfo.IME_ACTION_DONE && submit());
         b.add.setOnClickListener(v -> submit());
         updateAdd();
         return b.getRoot();
+    }
+
+    @Override
+    boolean pushed() {
+        return true;
     }
 
     @Override
@@ -92,7 +124,6 @@ public final class AddFragment extends FriendsScreen {
 
     @Override
     public void onDestroyView() {
-        FavoritesSwitcher.uninstall(this);
         binding = null;
         super.onDestroyView();
     }
@@ -103,6 +134,8 @@ public final class AddFragment extends FriendsScreen {
         if (b == null) {
             return;
         }
+        outcomes(b);
+        answers();
         Friends.Profile me = Friends.me();
         b.meName.setText(me.nick);
         b.meCode.setText(me.code);
@@ -130,6 +163,7 @@ public final class AddFragment extends FriendsScreen {
             lines.add(a == null || p.relation != Friends.Relation.NONE // a request says what it waits for
                     ? FriendsTexts.state(context, p, null, now) : FriendsTexts.listener(context, a, book));
             shown.append(p.id).append(p.name).append(p.relation).append(lines.get(lines.size() - 1))
+                    .append(FriendsSection.hidden(p.id)) // a request just declined: its buttons go
                     .append(book == null ? "" : book.url).append('\n'); // the book a tap opens, too
             Long last = a == null || a.book != null ? null : asked.get(a.ref);
             if (a != null && a.book == null && (last == null || now - last > 60_000)) {
@@ -151,6 +185,38 @@ public final class AddFragment extends FriendsScreen {
                 showMember(p, listening.get(p.id), lines.get(i), now, shared.contains(p.name));
             }
         }
+    }
+
+    /**
+     * The adds by code that waited for a connection, each in a line: one still waiting says so, one that ended says
+     * how, and has «Скрыть». Built again only when they change, so a line keeps its focus.
+     */
+    private void outcomes(@NonNull FriendsAddBinding b) {
+        List<Friends.AddOutcome> outcomes = Friends.addOutcomes();
+        StringBuilder shown = new StringBuilder();
+        for (Friends.AddOutcome o : outcomes) {
+            shown.append(o.code).append(o.added).append(o.nick).append('\n');
+        }
+        if (shown.toString().equals(outcomesShown)) {
+            return;
+        }
+        outcomesShown = shown.toString();
+        b.outcomes.removeAllViews();
+        String[] words = getResources().getStringArray(R.array.friends_outcome);
+        for (Friends.AddOutcome o : outcomes) {
+            FriendsOutcomeBinding row = FriendsOutcomeBinding.inflate(getLayoutInflater(), b.outcomes, true);
+            row.outcomeText.setText(String.format(java.util.Locale.ROOT, words[o.added.ordinal()], o.nick, o.code));
+            // one still waiting is tried again by itself: nothing to put away yet
+            row.outcomeDismiss.setVisibility(o.added == Friends.Added.QUEUED ? View.GONE : View.VISIBLE);
+            TooltipCompat.setTooltipText(row.outcomeDismiss, getText(R.string.friends_outcome_dismiss));
+            row.outcomeDismiss.setOnClickListener(v -> Friends.dismissAddOutcome(o.code));
+        }
+    }
+
+    /** «Пара слов о себе» as typed: what every request sent from here carries. */
+    @NonNull
+    private String greeting() {
+        return binding == null ? "" : text(binding.greeting.getText());
     }
 
     /** The card of {@code a}'s book to show: none while it is on its way, or parental control keeps it back. */
@@ -179,11 +245,13 @@ public final class AddFragment extends FriendsScreen {
         updateAdd();
         b.result.setVisibility(View.GONE);
         b.found.removeAllViews();
+        asking.clear();
+        askingRows.clear();
         if (code.isEmpty()) {
             Friends.search(name, people -> done(b, people == null ? R.string.friends_find_offline
                     : binding == b && showFound(people) ? 0 : R.string.friends_find_nobody, false));
         } else {
-            Friends.add(name, code, added -> done(b, said(added),
+            Friends.add(name, code, greeting(), added -> done(b, said(added),
                     added == Friends.Added.DONE || added == Friends.Added.QUEUED));
         }
         return true;
@@ -250,21 +318,50 @@ public final class AddFragment extends FriendsScreen {
                 FriendsAdapter.action(row.first, R.drawable.ic_account_plus, R.string.friends_request);
                 row.first.setVisibility(View.VISIBLE);
                 row.first.setOnClickListener(v -> {
-                    Friends.request(p.id);
+                    Friends.request(p.id, greeting());
                     asked(row, R.string.friends_outgoing);
                 });
             } else if (p.relation == Friends.Relation.INCOMING) {
                 row.first.setOnClickListener(v -> {
                     Friends.accept(p.id);
-                    asked(row, R.string.friends_already);
+                    row.state.setText(R.string.friends_already); // its buttons go with the request
                 });
-                row.second.setOnClickListener(v -> {
-                    Friends.decline(p.id);
-                    found.removeView(row.getRoot());
-                });
+                row.second.setOnClickListener(v -> FriendsSection.later(this, p,
+                        getString(R.string.friends_declined, p.name)));
+            }
+            asking.add(p);
+            askingRows.add(row);
+        }
+        answers();
+        return found.getChildCount() > 0;
+    }
+
+    /**
+     * The rows of the people found, as things are now: a friend already (the request accepted, here or anywhere) or
+     * a request of mine on its way says so; the answers («Принять», «Отклонить») of one who asked are there while
+     * their request still waits and nothing was done about it, gone while a decline of it may still be taken back
+     * (wherever it was tapped: here, among the participants, in Друзья) and once it is answered. The participants'
+     * rows go by the same state ({@link FriendsSection#hidden}). One this phone knows nothing of stays as drawn.
+     */
+    private void answers() {
+        Map<String, Friends.Relation> now = new HashMap<>();
+        for (Friends.Person p : Friends.people()) {
+            now.put(p.id, p.relation);
+        }
+        for (int i = 0; i < asking.size(); i++) {
+            Friends.Person found = asking.get(i);
+            FriendsItemBinding row = askingRows.get(i);
+            Friends.Relation relation = now.get(found.id);
+            if (relation == Friends.Relation.FRIEND) {
+                asked(row, R.string.friends_already);
+            } else if (relation == Friends.Relation.OUTGOING) {
+                asked(row, R.string.friends_outgoing);
+            } else if (found.relation == Friends.Relation.INCOMING) { // drawn with its answers
+                boolean waits = relation == Friends.Relation.INCOMING && !FriendsSection.hidden(found.id);
+                row.first.setVisibility(waits ? View.VISIBLE : View.GONE);
+                row.second.setVisibility(waits ? View.VISIBLE : View.GONE);
             }
         }
-        return found.getChildCount() > 0;
     }
 
     /**
@@ -288,13 +385,17 @@ public final class AddFragment extends FriendsScreen {
             FriendsAdapter.action(row.first, R.drawable.ic_account_plus, R.string.friends_request);
             row.first.setVisibility(View.VISIBLE);
             row.first.setOnClickListener(v -> {
-                Friends.request(p.id);
+                Friends.request(p.id, greeting());
                 row.first.setVisibility(View.GONE);
-                Toast.makeText(requireContext(), R.string.friends_request_sent, Toast.LENGTH_SHORT).show();
+                FriendsSection.say(this, getString(R.string.friends_request_sent));
             });
         } else if (p.relation == Friends.Relation.INCOMING) {
+            boolean answered = FriendsSection.hidden(p.id); // declined a moment ago: «Отменить» is still offered
+            row.first.setVisibility(answered ? View.GONE : View.VISIBLE);
+            row.second.setVisibility(answered ? View.GONE : View.VISIBLE);
             row.first.setOnClickListener(v -> Friends.accept(p.id));
-            row.second.setOnClickListener(v -> Friends.decline(p.id));
+            row.second.setOnClickListener(v -> FriendsSection.later(this, p,
+                    getString(R.string.friends_declined, p.name)));
         }
     }
 

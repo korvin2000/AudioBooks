@@ -292,6 +292,28 @@ public class SyncTest {
         }
     }
 
+    /** What «Участники сети» rests on: a full re-read leaves marked as the store's only what it still gives. */
+    @Test
+    public void afterAFullReReadOnlyWhatTheStoreStillGivesIsKnownToIt() throws Exception {
+        Phone a = new Phone("Алиса");
+        Phone b = new Phone("Борис"); // no friends of hers: read with the open network
+        Phone c = new Phone("Вера");
+        rounds(b);
+        rounds(c);
+        rounds(a);
+        String stays = TrObject.stream(b.keys.pk, Identity.TYPE, Bytes.NONE);
+        String goes = TrObject.stream(c.keys.pk, Identity.TYPE, Bytes.NONE);
+        assertEquals(a.local.object(stays).ver, (long) a.local.known.get(stays));
+        assertEquals(a.local.object(goes).ver, (long) a.local.known.get(goes));
+
+        relay.forgetIdentity(c.keys.pk); // removed from the store
+        a.sync.put(Sync.REREAD, 1); // the last full re-read: long ago
+        rounds(a);
+        assertEquals(a.local.object(stays).ver, (long) a.local.known.get(stays));
+        assertNotNull(a.local.object(goes)); // still in this phone's catalogue
+        assertEquals(-1L, (long) a.local.known.get(goes)); // but no participant any more
+    }
+
     @Test
     public void aRefusalForAMissingIdentityIsRetriedOnceWithItElseRests() throws Exception {
         Phone a = new Phone("Алиса");
@@ -375,7 +397,7 @@ public class SyncTest {
         TrObject draft; // the backup's: sealed, never sent, of the same version, winning the tie-break
         int salt = 0;
         do {
-            draft = playing(new byte[6], 99).seal(again.keys, published.ver, new byte[] {9, 9, 9, (byte) salt++});
+            draft = playing(new byte[6], 99).seal(again.keys, published.ver, new byte[] {9, (byte) (salt >>> 16), (byte) (salt >>> 8), (byte) salt++});
         } while (published.newerThan(draft));
         again.local.object(status(a), a.keys.pk, draft, false);
         again.sync.restored();
@@ -455,7 +477,7 @@ public class SyncTest {
         TrObject other; // the same version, other bytes, losing the tie-break: the store holds it instead
         int salt = 0;
         do {
-            other = playing(new byte[6], 2).seal(a.keys, mine.ver, new byte[] {0, 0, 0, (byte) salt++});
+            other = playing(new byte[6], 2).seal(a.keys, mine.ver, new byte[] {0, (byte) (salt >>> 16), (byte) (salt >>> 8), (byte) salt++});
         } while (other.newerThan(mine));
         relay.inject(other, a.keys.pk);
         rounds(a);

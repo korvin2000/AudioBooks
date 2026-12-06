@@ -45,6 +45,16 @@
             app:iconTint="?attr/colorItemMenu"
             app:showAsAction="ifRoom" />
 
+        <!-- «Посоветовать другу»: the book into friends' chats (friends.ui.RecommendSheet); shown to a member of
+             «Сеть друзей» only (BookActivity), always in the overflow menu -->
+        <item
+            android:id="@+id/recommendFriend"
+            android:icon="@drawable/ic_menu_friends"
+            android:title="@string/friends_recommend_friend"
+            android:visible="false"
+            app:iconTint="?attr/colorItemMenu"
+            app:showAsAction="never" />
+
         <!-- the live speed dialog; on the toolbar the value as text (actionLayout), in the overflow "Скорость · 1,5×" -->
         <item
             android:id="@+id/playbackSpeed"

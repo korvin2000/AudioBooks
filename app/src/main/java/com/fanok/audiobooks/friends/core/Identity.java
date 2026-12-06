@@ -55,6 +55,10 @@ public final class Identity {
     }
 
     public static Identity decode(byte[] body) throws TrException {
+        return TrException.reading(() -> decodeStrictly(body));
+    }
+
+    private static Identity decodeStrictly(byte[] body) throws TrException {
         Bytes.Reader r = new Bytes.Reader(body);
         byte[] pk = r.take(32);
         byte[] xpk = r.take(32);

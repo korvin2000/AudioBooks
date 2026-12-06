@@ -165,13 +165,13 @@ public class DhtTest {
         MemoryLocal local = new MemoryLocal();
         Keys me = new Keys(FakeRelay.random(32));
         List<TrObject> expected = fill(local, me, 1);
-        byte[] v = Dht.record(local, me.pk, null);
+        byte[] v = Dht.record(local, me, null, null);
         assertEquals(1, v[0]);
         assertEquals(hexes(expected), hexes(Dht.objects(v)));
 
         MemoryLocal big = new MemoryLocal();
         expected = fill(big, me, 100); // objects of some 180 bytes: the first five fit
-        v = Dht.record(big, me.pk, null);
+        v = Dht.record(big, me, null, null);
         assertTrue(v.length <= Dht.RECORD);
         assertEquals(hexes(expected.subList(0, 5)), hexes(Dht.objects(v)));
         assertTrue(Dht.Item.sign(me, Dht.SALT, 1, v).valid());
@@ -199,16 +199,16 @@ public class DhtTest {
         MemoryLocal local = new MemoryLocal();
         Keys me = new Keys(FakeRelay.random(32));
         fill(local, me, 1);
-        assertTrue(Dht.changed(local, me.pk, null));
+        assertTrue(Dht.changed(local, me, null, null));
         Dht.Item first = Dht.mine(local, me, null,482000, null);
         assertEquals(482000, first.seq);
-        assertFalse(Dht.changed(local, me.pk, null));
+        assertFalse(Dht.changed(local, me, null, null));
         Dht.Item again = Dht.mine(local, me, null,482005, null);
         assertEquals(first.seq, again.seq);
         assertArrayEquals(first.sig, again.sig);
 
         hold(local, me, object(me, Status.TYPE, Status.FLAGS, Bytes.NONE, 104, 1));
-        assertTrue(Dht.changed(local, me.pk, null));
+        assertTrue(Dht.changed(local, me, null, null));
         assertEquals(482001, Dht.mine(local, me, null,482000, null).seq);
         Dht.Item held = Dht.Item.sign(me, Dht.SALT, 490000, new byte[] {1});
         assertEquals(490001, Dht.mine(local, me, null,482000, held).seq); // another install of mine went further
@@ -227,7 +227,7 @@ public class DhtTest {
         assertEquals(0, a.sync.num(Sync.CATCHUP, 0)); // and held nothing back: no catch-up
         TrObject status = relay.object(a.keys.pk, Status.TYPE, Bytes.NONE);
         assertNotNull(status); // sealed and sent in the same round
-        assertEquals(Hex.of(status.raw), Hex.of(Dht.objects(Dht.record(a.local, a.keys.pk, null)).get(0).raw));
+        assertEquals(Hex.of(status.raw), Hex.of(Dht.objects(Dht.record(a.local, a.keys, null, null)).get(0).raw));
     }
 
     // ---- a record read ----

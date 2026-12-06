@@ -73,6 +73,8 @@ final class DiskWindow {
     private final BooleanSupplier allowed;
     /** When a run last went out (elapsedRealtime), 0 never. */
     long readAt;
+    /** Whether my inbox shard came in the last run ({@link #inbox(Fate)}); false before any. */
+    boolean inbox;
     /** The last listing, as it ended (epoch ms); whether a download on its network came (1), failed (0), or none (-1). */
     private Routes.Seen listing;
     private int fetched = -1;
@@ -131,6 +133,19 @@ final class DiskWindow {
         return fates.contains(Fate.APPLIED) || fates.contains(Fate.UNCHANGED);
     }
 
+    /** Pure: my inbox shard is as it should be: read, unchanged, or no such file (nothing for me there). */
+    static boolean inbox(Fate fate) {
+        return fate != Fate.FAILED;
+    }
+
+    /**
+     * Pure: whether the window is all a fallback needs: it helped ({@code useful}) and my inbox shard came
+     * ({@code inbox}); an unchanged mirror file says nothing of the messages my inbox holds.
+     */
+    static boolean enough(boolean useful, boolean inbox) {
+        return useful && inbox;
+    }
+
     /**
      * Reads the window at {@code now} on {@code network}: {@code base.bin}, {@code now.bin} and my inbox shard
      * ({@code me}: my ShortID), then the list shards of my friends and the card shards of the refs wanted, as they are
@@ -160,6 +175,7 @@ final class DiskWindow {
             for (String name : new String[] {"base.bin", "now.bin", shard('p', me)}) { // the identities first
                 fates.add(apply(sync, files, name, stop));
             }
+            inbox = inbox(fates.get(2));
             Set<String> shards = new LinkedHashSet<>();
             for (byte[] sid : needs.friends()) { // new friends may have come with those
                 shards.add(shard('l', sid));

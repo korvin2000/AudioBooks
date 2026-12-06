@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -100,6 +101,47 @@ public final class Sync {
 
         /** Takes back the orphans of {@code shortId}. */
         List<TrObject> orphans(byte[] shortId);
+
+        // ---- the chats ({@link Msg}) ----
+
+        /** The numbers of the chat with {@code pk}; null before anything of it. */
+        Msg.Counters counters(byte[] pk);
+
+        void counters(byte[] pk, Msg.Counters c);
+
+        /** The keys of every chat that has numbers. */
+        List<byte[]> chats();
+
+        /** My messages to {@code pk} still to be acknowledged (a state below DELIVERED), by number. */
+        List<Msg.Row> outbox(byte[] pk);
+
+        /** The message of the chat with {@code pk}, of my side or theirs, numbered {@code n}; null for none. */
+        Msg.Row message(byte[] pk, boolean mine, long n);
+
+        /**
+         * Keeps {@code r}, its id set; false, and nothing kept, when a message of that chat, side and number is held
+         * already. A failure of the storage is thrown, never taken for "held already".
+         */
+        boolean message(Msg.Row r);
+
+        /** Message {@code r.id} now has {@code r}'s number, state and version. */
+        void update(Msg.Row r);
+
+        /** My messages to {@code pk} that version {@code ver} carried, still queued: the store took them (SENT). */
+        void accepted(byte[] pk, long ver);
+
+        /**
+         * My numbered messages to {@code pk} up to {@code n}: acknowledged (DELIVERED), but a WITHDRAWN or RETIRED one,
+         * which stays so for good (idempotent: called on every read and sealing).
+         */
+        void delivered(byte[] pk, long n);
+
+        /**
+         * Forgets message {@code id} of the chat with {@code pk}, or every message of it for a negative id: one of mine
+         * not acknowledged yet stays as WITHDRAWN (unseen, never sent, never brought back), a RETIRED one stays, the
+         * rest go.
+         */
+        void forget(byte[] pk, long id);
     }
 
     /** What {@link #add} did; a request that could not reach the store is the caller's to queue. */
@@ -125,6 +167,28 @@ public final class Sync {
     static final String WINDOW = "w:", MIRROR = "mirror";
     /** My status goes out open as well (0/1); one open "left" is still to go after it was switched off (0/1). */
     static final String PUBLIC = "public", PUBLIC_LEFT = "public_left";
+    /**
+     * By "greet:" and a key in hex: the greeting my next LINK to them carries. By "refused:" and a stream of mine:
+     * the version the store refused for a day (it no longer counts as waiting; a newer one does). The friends'
+     * stored messages were read once by an app that reads them (0/1, up to the first 8.7 builds: replaced by
+     * {@link ChatSync#SEEN}). Armed (1): nothing of the chats goes out until my own stream has been read again
+     * (a takeover, a restore, a store that went back).
+     */
+    static final String GREET = "greet:", REFUSED = "refused:", MSG_GATE = "msg_gate";
+    /**
+     * The chat fence, apart from {@link #PASSIVE} (which keeps its 8.6 meaning): the minute of the newest event of a
+     * STATUS of another install of mine seen after the last «Использовать здесь»; whether my chats are held for it
+     * (1, until 30 minutes after it, then my own stream is read again); the minute of that takeover (-1 none).
+     * The SHA-256 of objects that could not be understood, 32 bytes each, the newest last (the quarantine: kept,
+     * passed on, never read; a hint, a read in progress has its own); those an older app quarantined, to read again
+     * once; the app's version.
+     */
+    static final String OTHER_AT = "other_at", HELD = "chat_held", TAKEN = "taken_at", QUARANTINE = "quarantine",
+            REVISIT = "revisit", APP = "app_version";
+    /** My chats are held this long (minutes) after another install of mine was last there. */
+    static final long FENCE = 30;
+    /** The quarantine kept at most (the persisted hint only); a test may set it lower. */
+    int quarantineCap = 128;
 
     private static final int CALLS = 8;
     private static final int SEEKS = 64;
@@ -152,8 +216,19 @@ public final class Sync {
     private boolean around;
     /** The store's last answer had more to give. */
     private boolean more;
+    /**
+     * An answer of this round came from the store known before, gone back nowhere: only then may a request carry my
+     * MSG (a store reset is seen only in its answer). The stored chats were reconciled since this started.
+     */
+    private boolean confirmed;
+    private boolean reconciled;
+    /** The quarantine as stored ({@link #QUARANTINE}), hex hashes; null until read. */
+    private Set<String> quarantine;
+    /** The objects the read in progress found it cannot understand: skipped through to its commit. */
+    private Set<String> skipping = Collections.emptySet();
     private final CardSync cards;
     private final ShelfSync shelves;
+    final ChatSync chats; // package-private: tests look at what waits for the clock
     private final Friendships friends;
 
     /**
@@ -162,14 +237,147 @@ public final class Sync {
      * repeats). A restored install keeps its new number there.
      */
     public Sync(Local local, Keys keys, byte[] install, LongSupplier clock, Runnable caughtUp) {
-        this.local = local;
+        this.local = local; // its failures come typed (StorageException), told from an object's own
         this.keys = keys;
         this.install = install.clone();
         this.clock = clock;
         this.caughtUp = caughtUp;
-        cards = new CardSync(local, clock);
-        shelves = new ShelfSync(local, keys, clock);
-        friends = new Friendships(local, keys, shelves);
+        cards = new CardSync(this.local, clock);
+        shelves = new ShelfSync(this.local, keys, clock);
+        chats = new ChatSync(this.local, keys, clock, this::now, this::chatOpen, this::quarantined);
+        friends = new Friendships(this.local, keys, shelves, chats);
+    }
+
+    // ---- the quarantine ----
+
+    /**
+     * One object of an answer (or of a window file, a DHT record, a stored MSG read again) could not be understood:
+     * what was written for the answer is undone, the object quarantined in a transaction of its own, and the answer
+     * read again without it ({@link #applying}).
+     */
+    static final class Poisoned extends RuntimeException {
+        final byte[] raw;
+
+        Poisoned(byte[] raw, Throwable cause) {
+            super(cause);
+            this.raw = raw;
+        }
+    }
+
+    /**
+     * Runs {@code body} as one transaction. When an object in it cannot be understood ({@link Poisoned}), all of it
+     * is undone, the object is skipped from then on in this read (and kept in the quarantine as a hint for later
+     * ones), and {@code body} runs again: once more per distinct object that fails, never twice for one. Whenever a
+     * run fails (a poisoned object, the storage), {@code undo} puts back the attempt's own memory first.
+     */
+    private void applying(Runnable body, Runnable undo) {
+        Set<String> outer = skipping;
+        skipping = new HashSet<>(outer);
+        try {
+            while (true) {
+                boolean done = false;
+                try {
+                    local.atomically(body);
+                    done = true;
+                    return;
+                } catch (Poisoned p) {
+                    byte[] hash = Bytes.sha256(p.raw);
+                    if (!skipping.add(Bytes.hex(hash))) {
+                        throw p; // the same one again: no way forward
+                    }
+                    java.util.logging.Logger.getLogger("Friends").warning("quarantined: " + p.getCause());
+                    local.atomically(() -> quarantine(hash));
+                } finally {
+                    if (!done) {
+                        undo.run();
+                    }
+                }
+            }
+        } finally {
+            skipping = outer;
+        }
+    }
+
+    private static final Runnable NOTHING = () -> {
+    };
+
+    private Set<String> quarantine() {
+        if (quarantine == null) {
+            quarantine = new LinkedHashSet<>();
+            byte[] q = value(QUARANTINE);
+            for (int i = 0; i + 32 <= q.length; i += 32) {
+                quarantine.add(Bytes.hex(Arrays.copyOfRange(q, i, i + 32)));
+            }
+        }
+        return quarantine;
+    }
+
+    /** Whether {@code raw} is quarantined: kept and passed on, never read. */
+    boolean quarantined(byte[] raw) {
+        if (skipping.isEmpty() && quarantine().isEmpty()) {
+            return false;
+        }
+        String h = Bytes.hex(Bytes.sha256(raw));
+        return skipping.contains(h) || quarantine().contains(h);
+    }
+
+    private void quarantine(byte[] hash) {
+        byte[] q = Bytes.cat(value(QUARANTINE), hash);
+        local.value(QUARANTINE, Arrays.copyOfRange(q, Math.max(0, q.length - 32 * quarantineCap), q.length));
+        quarantine = null;
+        revisited(Bytes.hex(hash));
+    }
+
+    /** Whether {@code raw} was quarantined by an older app: read again once, the store's copy being the same. */
+    private boolean revisit(byte[] raw) {
+        byte[] r = local.value(REVISIT);
+        if (r == null) {
+            return false;
+        }
+        byte[] h = Bytes.sha256(raw);
+        for (int i = 0; i + 32 <= r.length; i += 32) {
+            if (Arrays.equals(h, Arrays.copyOfRange(r, i, i + 32))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code hash} was read again (or quarantined anew): no more to revisit. */
+    private void revisited(String hash) {
+        byte[] r = local.value(REVISIT);
+        if (r == null) {
+            return;
+        }
+        Bytes.Writer rest = new Bytes.Writer();
+        for (int i = 0; i + 32 <= r.length; i += 32) {
+            byte[] h = Arrays.copyOfRange(r, i, i + 32);
+            if (!Bytes.hex(h).equals(hash)) {
+                rest.put(h);
+            }
+        }
+        local.value(REVISIT, rest.size() == 0 ? null : rest.toByteArray());
+    }
+
+    /**
+     * This app is of version {@code code}: on a change (an update) the quarantine goes and its objects, of any type,
+     * are read again: every subscription from 0 (not a catch-up), the store's copy of each read past the equality
+     * that would skip it; a stored MSG by the next reconciling.
+     */
+    public void app(long code) {
+        if (num(APP, -1) != code) {
+            local.atomically(() -> {
+                byte[] q = local.value(QUARANTINE);
+                if (q != null && q.length > 0) {
+                    local.value(REVISIT, Bytes.cat(value(REVISIT), q));
+                    rewind(false, false);
+                }
+                local.value(QUARANTINE, null);
+                put(APP, code);
+            });
+            quarantine = null;
+            reconciled = false;
+        }
     }
 
     /**
@@ -219,6 +427,7 @@ public final class Sync {
     /** Asks {@code pk} to be friends, or accepts their request. */
     public void befriend(byte[] pk) {
         friends.befriend(pk);
+        reread(pk);
     }
 
     /**
@@ -226,11 +435,148 @@ public final class Sync {
      * waiting, it accepts; mine sent already or friends, nothing at all (no LINK sealed again).
      */
     public void request(byte[] pk) {
+        request(pk, "");
+    }
+
+    /** The same with a greeting ({@link Link#MAX_GREETING} bytes at most), which a new request carries. */
+    public void request(byte[] pk, String greeting) {
         Peer p = local.peer(pk);
         int relation = p == null ? Peer.NONE : p.relation();
         if (relation == Peer.NONE || relation == Peer.INCOMING) {
-            friends.befriend(pk);
+            if (relation == Peer.NONE && local.identity(pk) != null) {
+                friends.greet(pk, greeting);
+            }
+            befriend(pk);
         }
+    }
+
+    /** Their stored MSG to me is read again once {@code pk} is a friend: what came before the friendship. */
+    private void reread(byte[] pk) {
+        Peer p = local.peer(pk);
+        if (p != null && p.relation() == Peer.FRIEND) {
+            applying(() -> chats.reread(pk), NOTHING);
+        }
+    }
+
+    // ---- the chats ----
+
+    /**
+     * Writes {@code text} to the friend {@code pk}: in parts when long, {@link Msg#PARTS} at most (the rest is left
+     * out); sealed by the next batch. While the writer fence is closed ({@link #chatOpen}: another install of mine was
+     * active lately, or the store is being read again) it waits unnumbered, ⏱. False when nothing is queued: no
+     * friend, or nothing to say.
+     */
+    public boolean send(byte[] pk, String text) {
+        List<String> parts = Msg.split(text.trim(), Msg.PARTS);
+        if (parts.isEmpty() || !writer(pk)) {
+            return false;
+        }
+        chats.send(pk, parts);
+        return true;
+    }
+
+    /**
+     * Recommends book {@code card} to the friend {@code pk} with {@code note}: the card goes to the store before the
+     * message, as a status's does. {@code ref} alone when there is no card here.
+     */
+    public boolean recommend(byte[] pk, byte[] ref, Card card, String note) {
+        if (!writer(pk) || ref.length != 6) {
+            return false;
+        }
+        local.atomically(() -> {
+            if (card != null && Arrays.equals(card.ref(), ref)) {
+                cards.keep(card, false);
+            }
+            List<String> cut = Msg.split(note.trim(), 1, Msg.ITEM - 6); // within one item, its ref with it
+            chats.queue(pk, Msg.BOOK, Msg.book(ref, cut.isEmpty() ? "" : cut.get(0)));
+        });
+        return true;
+    }
+
+    /**
+     * A reaction to the friend {@code pk}: {@code target} {@link Msg#YOURS} (their message {@code n}), {@link Msg#MINE}
+     * (my message {@code n}) or {@link Msg#YOUR_BOOK} (their book {@code ref} from the feed); an empty {@code emoji}
+     * takes it back. The latest per target counts.
+     */
+    public boolean react(byte[] pk, int target, long n, byte[] ref, String emoji) {
+        if (!writer(pk) || (target == Msg.YOUR_BOOK ? ref == null || ref.length != 6 : n < 1)) {
+            return false;
+        }
+        chats.queue(pk, Msg.REACTION, Msg.reaction(target, n, ref, emoji.trim()));
+        return true;
+    }
+
+    /**
+     * «Удалить у себя» (message row {@code id}), or with a negative id «Очистить переписку»: the rows go, the numbers
+     * stay; what was not acknowledged yet is withdrawn too, so the next batch takes it off the store.
+     */
+    public void forget(byte[] pk, long id) {
+        local.atomically(() -> local.forget(pk, id));
+    }
+
+    /** What {@code pk}'s app is known to read: {@link Msg#FEATURE} from a status or a message of theirs; 0 unknown. */
+    public int features(byte[] pk) {
+        return chats.features(pk);
+    }
+
+    /** When something last went to or came from {@code pk} (Unix ms, 0 not since start); any friend for null. */
+    public long talked(byte[] pk) {
+        return chats.talked(pk);
+    }
+
+    /** The greeting of {@code pk}'s LINK to me as stored; "" for none, or one that does not open. */
+    public String greeting(byte[] pk) {
+        TrObject theirs = local.object(TrObject.stream(pk, Link.TYPE, keys.shortId));
+        Identity from = local.identity(pk);
+        try {
+            return theirs == null || from == null ? "" : Link.open(theirs, keys, from).greeting;
+        } catch (TrException e) {
+            return "";
+        }
+    }
+
+    /**
+     * Whether the store answered the last round: while it does not, a chat's window is cut to what a DHT record
+     * carries ({@link #dhtMessage}), the record then being the only way out.
+     */
+    public void reachable(boolean reached) {
+        chats.offline = !reached;
+    }
+
+    /**
+     * The MSG my DHT record carries while the store is out of reach (320 bytes at most, the chats in turn), never
+     * from an install that only reads or before my own stream was read again; null otherwise.
+     */
+    public TrObject dhtMessage() {
+        return chatOpen() ? chats.forDht() : null;
+    }
+
+    /** My DHT record went out: the next chat's MSG goes in it next time. */
+    public void dhtRotate() {
+        chats.dhtNext();
+    }
+
+    private boolean writer(byte[] pk) {
+        Peer p = local.peer(pk);
+        return p != null && p.relation() == Peer.FRIEND && local.identity(pk) != null;
+    }
+
+    /**
+     * The chat fence (the owner's choice, «Ждать подтверждения»), apart from {@link #passive}: my messages are
+     * numbered,
+     * sealed and put in my DHT record only by an install that is not passive, is not held ({@link #HELD}: no status
+     * of another install of mine with an event within 30 minutes, after the last «Использовать здесь»), has caught
+     * up, and has read its own stream anew since the gate was armed. When the 30 minutes are over, the fence opens
+     * only through that read (persisted, done by a round). Two installs can both write only in a genuine overlap
+     * within those 30 minutes; then a message may be lost or sent twice (the friend keeps one per number).
+     */
+    boolean chatOpen() {
+        return num(PASSIVE, 0) == 0 && num(HELD, 0) == 0 && num(CATCHUP, 0) == 0 && num(MSG_GATE, 0) == 0;
+    }
+
+    /** Whether my messages wait for the fence: this install passive, or held after another install was there. */
+    public boolean chatHeld() {
+        return num(PASSIVE, 0) != 0 || num(HELD, 0) != 0;
     }
 
     /** Hides their request as it stands; a newer one shows again. */
@@ -310,14 +656,61 @@ public final class Sync {
         put(CODE, keys.codeNumber(code() + 1));
     }
 
-    /** Leaves the passive mode another install's newer status put this one in. */
+    /**
+     * «Использовать здесь»: leaves the passive mode another install's newer status put this one in. Its status goes at
+     * once, but nothing of the chats until my own stream has been read again ({@link #MSG_GATE}): what the other
+     * install wrote is merged first, never overwritten from this one's older view. A status of the other one after
+     * this makes this one passive again.
+     */
     public void takeOver() {
-        put(PASSIVE, 0);
+        local.atomically(() -> {
+            put(PASSIVE, 0);
+            put(HELD, 0);
+            put(TAKEN, minute()); // what the other install did up to now holds nothing any more
+            gate();
+        });
     }
 
-    /** This install was restored from a backup: read the store before publishing anything. */
+    /** Nothing of the chats goes out until my own stream is read from 0 again, in an answer the store finished. */
+    private void gate() {
+        put(MSG_GATE, 1);
+        local.cursor(Wire.Sub.OWNER, keys.shortId, 0);
+    }
+
+    /**
+     * This install was restored from a backup: read the store before publishing anything. The status the backup holds
+     * is looked at too: the store may give the very same, which then is never read as new.
+     */
     public void restored() {
-        local.atomically(() -> rewind(true, true));
+        local.atomically(() -> {
+            rewind(true, true);
+            TrObject status = local.object(TrObject.stream(keys.pk, Status.TYPE, Bytes.NONE));
+            if (status != null) {
+                observe(status);
+            }
+        });
+    }
+
+    /**
+     * A status of mine, verified, whatever its version and whether it replaces the one held: from another install
+     * (another number), with an event after my last takeover, it holds my chats while that event is under 30 minutes
+     * old ({@link #HELD}). It never makes this install passive by itself: that is {@link #PASSIVE}'s, as in 8.6.
+     */
+    private void observe(TrObject o) {
+        try {
+            Status st = Status.open(o, Keys.GROUP_EPOCH, keys.group(Keys.GROUP_EPOCH));
+            byte[] at = Field.find(st.fields, Status.INSTALL);
+            long event = o.ver - st.dt;
+            if (at == null || Arrays.equals(at, install) || event <= num(TAKEN, -1)) {
+                return;
+            }
+            put(OTHER_AT, Math.max(num(OTHER_AT, 0), event));
+            if (minute() - event < FENCE) {
+                put(HELD, 1);
+            }
+        } catch (TrException e) {
+            // not a status of this app's
+        }
     }
 
     /**
@@ -338,6 +731,7 @@ public final class Sync {
         }
         if (catchUp) {
             put(CATCHUP, 1);
+            put(MSG_GATE, 1);
         }
         holds.clear();
     }
@@ -369,6 +763,10 @@ public final class Sync {
         return (int) num(CODE, 0);
     }
 
+    /**
+     * Whether this install only reads (8.6's meaning, unchanged): another install of mine published a newer status;
+     * only «Использовать здесь» ({@link #takeOver}) ends it.
+     */
     public boolean passive() {
         return num(PASSIVE, 0) != 0;
     }
@@ -384,18 +782,27 @@ public final class Sync {
         return !more && !unpublished();
     }
 
-    /** Whether something of mine waits to be published or to reach the store. */
+    /**
+     * Whether something of mine waits to be published or to reach the store; an object the store refused for a day
+     * ({@link #REFUSED}) no longer counts, a newer version of it does.
+     */
     public boolean unpublished() {
-        if (local.value(STATUS) != null || num(RENAMED, 0) != 0 || shelves.pending() || !local.unknownCards().isEmpty()
-                || !local.unknown(Collections.singletonList(keys.pk)).isEmpty()) {
+        if (local.value(STATUS) != null || num(RENAMED, 0) != 0 || shelves.pending()
+                || !local.unknownCards().isEmpty()) {
             return true;
+        }
+        long minute = minute();
+        for (Map.Entry<String, TrObject> e : local.unknown(Collections.singletonList(keys.pk)).entrySet()) {
+            if (!e.getValue().expired(minute) && num(REFUSED + e.getKey(), -1) != e.getValue().ver) {
+                return true; // an expired one goes nowhere any more
+            }
         }
         for (Peer p : local.peers()) {
             if (p.dirty) {
                 return true;
             }
         }
-        return false;
+        return chats.pending();
     }
 
     // ---- the store ----
@@ -422,6 +829,11 @@ public final class Sync {
                     put(FULL_AT, wall);
                     rewind(false, false);
                 });
+            }
+            confirmed = false; // no answer of this round yet: nothing of the chats in the first request
+            if (!reconciled) { // what was kept while this one did not read, before anything is sealed
+                applying(chats::reconcile, NOTHING);
+                reconciled = true;
             }
             Exchange x = new Exchange();
             if (writable()) {
@@ -475,7 +887,20 @@ public final class Sync {
             List<TrObject> objects = new ArrayList<>(send.values());
             Wire.Synced a = Wire.parseSync(t.call(Wire.sync(objects, subs)), subs.size());
             more = a.more;
-            local.atomically(() -> absorb(a, subs, new ArrayList<>(send.keySet()), objects, x.sent, x.retried));
+            Set<String> sent = new HashSet<>(x.sent); // what an attempt changes in memory, put back for the next
+            Set<String> retried = new HashSet<>(x.retried);
+            Map<String, long[]> held = holds();
+            applying(() -> absorb(a, subs, new ArrayList<>(send.keySet()), objects, x.sent,
+                    x.retried), () -> {
+                        x.sent.clear();
+                        x.sent.addAll(sent);
+                        x.retried.clear();
+                        x.retried.addAll(retried);
+                        holds.clear();
+                        for (Map.Entry<String, long[]> e : held.entrySet()) {
+                            holds.put(e.getKey(), e.getValue().clone()); // the next attempt may change them
+                        }
+                    });
             x.wanted = a.wanted;
             x.behind = a.more ? behind(a, subs) : Collections.<String>emptySet();
             if (writable()) {
@@ -494,11 +919,18 @@ public final class Sync {
     private boolean statusCard(Transport t) {
         try {
             byte[] draft = local.value(STATUS);
-            byte[] card = draft == null ? null : local.card(Status.decode(draft).book);
-            for (byte[] unknown : card == null ? Collections.<byte[]>emptyList() : local.unknownCards()) {
-                if (Arrays.equals(unknown, card)) {
-                    cards.put(t, Collections.singletonList(card));
+            Set<String> named = chats.recommended(); // a recommendation's card goes first too
+            if (draft != null) {
+                named.add(Bytes.hex(Status.decode(draft).book));
+            }
+            List<byte[]> put = new ArrayList<>();
+            for (byte[] unknown : named.isEmpty() ? Collections.<byte[]>emptyList() : local.unknownCards()) {
+                if (named.contains(Bytes.hex(Card.parse(unknown).ref()))) {
+                    put.add(unknown);
                 }
+            }
+            if (!put.isEmpty()) {
+                cards.put(t, put);
             }
             statusWaited = false;
             return true;
@@ -550,6 +982,11 @@ public final class Sync {
      * the code's secret; ALREADY only for a friend (my pending request goes again, with this code).
      */
     public Added add(Transport t, String nick, String code) throws IOException {
+        return add(t, nick, code, "");
+    }
+
+    /** The same, my request carrying {@code greeting} ({@link Link#MAX_GREETING} bytes at most). */
+    public Added add(Transport t, String nick, String code, String greeting) throws IOException {
         AddCode c;
         try {
             c = AddCode.parse(code);
@@ -581,9 +1018,14 @@ public final class Sync {
         TrObject found = match;
         byte[] pk = id.pk;
         Added[] out = {Added.DONE};
-        local.atomically(() -> {
+        applying(() -> {
             accept(found);
             out[0] = friends.ask(pk, c.secret);
+            if (out[0] == Added.DONE && !greeting.trim().isEmpty()) {
+                friends.greet(pk, greeting);
+            }
+            chats.reread(pk);
+        }, () -> {
         });
         return out[0];
     }
@@ -596,7 +1038,8 @@ public final class Sync {
             return out;
         }
         List<TrObject> found = find(t, Wire.BY_NICK, q);
-        local.atomically(() -> {
+        applying(() -> {
+            out.clear();
             for (TrObject o : found) {
                 Identity id = identityOf(o);
                 if (id != null && !Arrays.equals(id.pk, keys.pk)) {
@@ -604,6 +1047,7 @@ public final class Sync {
                     out.add(id);
                 }
             }
+        }, () -> {
         });
         return out;
     }
@@ -631,7 +1075,7 @@ public final class Sync {
         }
         boolean mine = Arrays.equals(w.relay, local.value(RELAY));
         int digit = name.matches("c[0-9a-f]\\.bin") ? Character.digit(name.charAt(1), 16) : -1;
-        local.atomically(() -> {
+        applying(() -> {
             copies(w.objects, mine);
             for (Card card : w.cards) {
                 if ((card.ref()[0] >> 4 & 15) == digit) {
@@ -639,6 +1083,7 @@ public final class Sync {
                 }
             }
             local.value(WINDOW + name, Bytes.utf8(md5.toLowerCase(java.util.Locale.ROOT)));
+        }, () -> {
         });
         return true;
     }
@@ -655,7 +1100,7 @@ public final class Sync {
         } catch (TrException e) {
             return false;
         }
-        local.atomically(() -> copies(objects, false));
+        applying(() -> copies(objects, false), NOTHING);
         return true;
     }
 
@@ -663,16 +1108,28 @@ public final class Sync {
     private void copies(List<TrObject> objects, boolean known) {
         copy = !known;
         try {
-            for (boolean identities : new boolean[] {true, false}) {
-                for (TrObject o : objects) {
-                    if ((o.type == Identity.TYPE) == identities) {
-                        accept(o);
-                    }
-                }
+            for (TrObject o : ordered(objects)) {
+                accept(o);
             }
         } finally {
             copy = false;
         }
+    }
+
+    /**
+     * IDENTITY first (the keys), then LINK (who is a friend), then the rest: a message never comes before the
+     * friendship of the same answer that lets it be read, nor after the withdrawal that forbids it.
+     */
+    private static List<TrObject> ordered(List<TrObject> objects) {
+        List<TrObject> out = new ArrayList<>();
+        for (int rank = 0; rank < 3; rank++) {
+            for (TrObject o : objects) {
+                if ((o.type == Identity.TYPE ? 0 : o.type == Link.TYPE ? 1 : 2) == rank) {
+                    out.add(o);
+                }
+            }
+        }
+        return out;
     }
 
     private List<TrObject> find(Transport t, int mode, byte[] query) throws IOException {
@@ -746,6 +1203,7 @@ public final class Sync {
             TrObject o = e.getValue();
             if (e.getKey().startsWith(me) || o.type == Identity.TYPE || o.type == Status.TYPE
                     || o.type == Link.TYPE && Arrays.equals(o.key, keys.shortId)
+                    || o.type == Msg.TYPE // a friend's message to anyone, as their DHT record had it
                     || o.type == Manifest.TYPE && e.getKey().startsWith(Bytes.hex(project))) {
                 order.add(e);
             }
@@ -758,7 +1216,8 @@ public final class Sync {
             String s = e.getKey();
             TrObject o = e.getValue();
             if (out.size() == Wire.MAX_OBJECTS || out.containsKey(s) || sent.contains(s + ' ' + o.ver)
-                    || held(s, now) || o.expired(minute) || !pages && o.type == Shelf.TYPE && s.startsWith(me)) {
+                    || held(s, o.ver, now) || o.expired(minute) || !pages && o.type == Shelf.TYPE && s.startsWith(me)
+                    || o.type == Msg.TYPE && s.startsWith(me) && (!confirmed || !chatOpen())) {
                 continue; // my pages go after their cards
             }
             if (base == 0 || size + o.raw.length <= Wire.MAX_REQUEST) {
@@ -774,17 +1233,30 @@ public final class Sync {
         return (e.getKey().startsWith(me) ? 0 : 2) + (e.getValue().type == Identity.TYPE ? 0 : 1);
     }
 
-    private boolean held(String stream, long now) {
-        long[] h = holds.get(stream);
-        long[] owner = holds.get(stream.substring(0, 64));
-        return h != null && h[0] > now || owner != null && owner[0] > now;
+    /** Whether {@code stream} at {@code ver}, or its owner, rests after a refusal; a newer version never does. */
+    /** The refusals' rests as they are, copied. */
+    private Map<String, long[]> holds() {
+        Map<String, long[]> out = new HashMap<>();
+        for (Map.Entry<String, long[]> e : holds.entrySet()) {
+            out.put(e.getKey(), e.getValue().clone());
+        }
+        return out;
     }
 
-    private void hold(String key) {
+    private boolean held(String stream, long ver, long now) {
+        long[] h = holds.get(stream);
+        long[] owner = holds.get(stream.substring(0, 64));
+        return h != null && h[0] > now && ver <= h[2] || owner != null && owner[0] > now;
+    }
+
+    /** {@code key} at {@code ver} rests after a refusal: an hour, six, then a day; true once it is the day. */
+    private boolean hold(String key, long ver) {
         long[] h = holds.get(key);
-        h = h == null ? new long[2] : h;
-        h[0] = now() + HOLDS[(int) Math.min(h[1]++, HOLDS.length - 1)];
+        h = h == null || h[2] < ver ? new long[] {0, 0, ver} : h;
+        int step = (int) Math.min(h[1]++, HOLDS.length - 1);
+        h[0] = now() + HOLDS[step];
         holds.put(key, h);
+        return step == HOLDS.length - 1;
     }
 
     /** Applies one SYNC answer; in the caller's transaction, so objects and cursors are stored together. */
@@ -821,32 +1293,52 @@ public final class Sync {
                 local.known(s, o.ver);
                 if (mine) {
                     put(ACKED, Math.max(num(ACKED, 0), o.ver));
+                    if (local.value(REFUSED + s) != null) {
+                        local.value(REFUSED + s, null);
+                    }
+                    if (o.type == Msg.TYPE) {
+                        chats.accepted(o); // ✓
+                    }
                 }
             } else if (mine && o.ver > storeMinute + 60) {
                 ahead = true; // refused as from the future: my counter ran ahead of the store's clock
             } else if (asked.contains(Bytes.hex(o.owner)) && !carried.contains(Bytes.hex(o.owner)) && retried.add(s)) {
                 sent.remove(s + ' ' + o.ver); // once more, after its owner's IDENTITY
-            } else {
-                hold(o.type == Identity.TYPE ? s.substring(0, 64) : s); // a refused IDENTITY holds all its owner's
+            } else if (hold(o.type == Identity.TYPE ? s.substring(0, 64) : s, o.ver) && mine) {
+                put(REFUSED + s, o.ver); // refused for a day now (a quota): it no longer counts as waiting
             }
         }
         if (ahead) {
             rebase(storeMinute);
         }
-        for (boolean identities : new boolean[] {true, false}) {
-            for (TrObject o : a.objects) {
-                if ((o.type == Identity.TYPE) == identities) {
-                    accept(o);
-                }
-            }
+        for (TrObject o : ordered(a.objects)) {
+            accept(o);
         }
         if (!reset) {
+            confirmed = true; // the store this round talks to is the one known: my messages may go to it
+            boolean own = !a.more; // whether this answer read my own stream to its end, whatever else it holds
+            boolean past = false;
             for (int i = 0; i < subs.size(); i++) {
-                local.cursor(subs.get(i).kind, subs.get(i).sid, a.cursors.get(i));
+                Wire.Sub s = subs.get(i);
+                local.cursor(s.kind, s.sid, a.cursors.get(i));
+                if (past && a.cursors.get(i) > s.cursor) {
+                    own = true; // the store serves in order: one after mine was reached, so mine was served in full
+                }
+                past |= s.kind == Wire.Sub.OWNER && Arrays.equals(s.sid, keys.shortId);
             }
             if (!a.more && num(CATCHUP, 0) != 0) {
                 caughtUp.run(); // first: if it fails, the catch-up repeats
                 put(CATCHUP, 0);
+            }
+            if (own && num(CATCHUP, 0) == 0 && num(MSG_GATE, 0) != 0) { // my own stream read in full again
+                put(MSG_GATE, 0);
+                chats.reconcile(); // what it holds, before anything of the chats is sealed
+            } else if (chats.late) { // a message that looked too far ahead on an unconfirmed clock: judged again now
+                chats.reconcile();
+            }
+            if (num(HELD, 0) != 0 && minute() - num(OTHER_AT, 0) >= FENCE) {
+                put(HELD, 0); // 30 quiet minutes, on the store's clock: my own stream is read anew before any chat
+                gate();
             }
         }
     }
@@ -859,10 +1351,13 @@ public final class Sync {
         put(VER, Math.max(storeMinute, num(ACKED, 0)));
         String me = Bytes.hex(keys.pk);
         holds.keySet().removeIf(k -> k.startsWith(me));
-        for (TrObject o : local.unknown(Collections.singletonList(keys.pk)).values()) {
+        for (Map.Entry<String, TrObject> e : local.unknown(Collections.singletonList(keys.pk)).entrySet()) {
+            TrObject o = e.getValue();
             try {
                 if (o.ver <= num(VER, 0)) {
                     continue; // within reach: it goes as it is
+                } else if (o.type == Msg.TYPE) {
+                    chats.reseal(e.getKey()); // its window as it now is
                 } else if (o.type == Identity.TYPE) {
                     put(RENAMED, 1);
                 } else if (o.type == Status.TYPE && local.value(STATUS) == null) {
@@ -877,7 +1372,7 @@ public final class Sync {
                 } else if (o.type == Shelf.TYPE) {
                     shelves.reseal(o);
                 }
-            } catch (TrException e) {
+            } catch (TrException refused) {
                 // not one this app sealed: it stays refused
             }
         }
@@ -905,19 +1400,47 @@ public final class Sync {
         }
         String s = o.stream(pk);
         TrObject have = local.object(s);
-        if (have != null && !o.newerThan(have) && !draftOfMine(s, have, o)) {
+        boolean mine = Arrays.equals(pk, keys.pk);
+        if (mine && o.type == Status.TYPE) {
+            observe(o); // another install's, whatever replaces what: its event may hold my chats
+        }
+        boolean again = have != null && Arrays.equals(o.raw, have.raw) && revisit(o.raw); // an older app's quarantine
+        if (have != null && !o.newerThan(have) && !draftOfMine(s, have, o) && !again) {
             if (!copy && (o.ver < have.ver || Arrays.equals(o.raw, have.raw))) {
                 local.known(s, o.ver);
             } else if (!copy) {
                 local.object(s, pk, have, false); // the same version, other bytes: the store does not have mine
             }
+            if (mine && o.type == Msg.TYPE && !Arrays.equals(o.raw, have.raw) && !quarantined(o.raw)) {
+                understood(o, () -> chats.adoptOlder(o, o.ver == have.ver)); // what an older window holds is kept
+            }
             return;
         }
         local.object(s, pk, o, !copy);
+        if (!quarantined(o.raw)) { // a quarantined one is kept and passed on, never read
+            understood(o, () -> interpret(o, pk));
+            if (again) {
+                revisited(Bytes.hex(Bytes.sha256(o.raw)));
+            }
+        }
+    }
+
+    /** One step of reading what may be someone's {@code o}. */
+    private interface Reading {
+        void read() throws TrException;
+    }
+
+    /**
+     * Reads {@code o} by {@code r}: what it cannot understand (a TrException, or anything else not of the storage)
+     * makes it {@link Poisoned}, so its answer is undone, it is quarantined and the answer read again without it.
+     */
+    private void understood(TrObject o, Reading r) {
         try {
-            interpret(o, pk);
-        } catch (TrException e) {
-            // stored and passed on, not understood: someone else's garbage, or a newer format
+            r.read();
+        } catch (StorageException | Poisoned e) {
+            throw e;
+        } catch (TrException | RuntimeException e) {
+            throw new Poisoned(o.raw, e);
         }
     }
 
@@ -964,7 +1487,9 @@ public final class Sync {
                 TrObject sent = local.object(TrObject.stream(keys.pk, Link.TYPE, o.owner));
                 if (sent != null && unseek(o.owner)) {
                     friends.adopt(sent, id);
+                    chats.reread(id.pk);
                 }
+                chats.adoptStored(id); // my message to them, from the store before their key
             }
         } else if (o.type == Link.TYPE && mine) {
             List<Identity> to = local.identities(o.key);
@@ -973,14 +1498,20 @@ public final class Sync {
             }
             for (Identity id : to) {
                 friends.adopt(o, id);
+                chats.reread(id.pk);
             }
         } else if (o.type == Link.TYPE && Arrays.equals(o.key, keys.shortId) && local.identity(pk) != null) {
             friends.incoming(o, local.identity(pk));
+            chats.reread(pk); // a friend now: what they wrote before is read
+        } else if (o.type == Msg.TYPE && mine) {
+            chats.adopt(o); // another install's, or what a backup missed: merged before anything is sealed
+        } else if (o.type == Msg.TYPE && Arrays.equals(o.key, keys.shortId)) {
+            chats.receive(o, pk);
         } else if (o.type == Status.TYPE && mine) {
             byte[] at = Field.find(Status.open(o, Keys.GROUP_EPOCH, keys.group(Keys.GROUP_EPOCH)).fields,
                     Status.INSTALL);
             if (at != null && !Arrays.equals(at, install)) {
-                put(PASSIVE, 1); // another install of mine published after this one: it alone writes
+                put(PASSIVE, 1); // another install of mine published after this one: it alone writes (8.6)
             }
         } else if (o.type == Status.TYPE) {
             Peer p = local.peer(pk);
@@ -1013,7 +1544,9 @@ public final class Sync {
 
     /**
      * Seals what waits to be published as one batch: one version, distinct salts. IDENTITY when new or renamed,
-     * my LINKs that changed, the status unless it waits for its card ({@code status} false).
+     * my LINKs that changed (a request with its greeting), the status unless it waits for its card ({@code status}
+     * false), and the chats that are due ({@link ChatSync}). Chats alone wait for their turn
+     * ({@link ChatSync#mayAlone}); with anything else they always ride along, and they never hold anything else back.
      */
     private void seal(boolean status) throws TrException {
         long ver = version();
@@ -1034,7 +1567,8 @@ public final class Sync {
         for (Peer p : local.peers()) {
             Identity to = p.dirty ? local.identity(p.pk) : null;
             if (to != null) {
-                Link link = p.out ? new Link(Keys.GROUP_EPOCH, keys.group(Keys.GROUP_EPOCH), p.code, "") : Link.NO;
+                Link link = p.out ? new Link(Keys.GROUP_EPOCH, keys.group(Keys.GROUP_EPOCH), p.code,
+                        friends.greeting(p.pk)) : Link.NO;
                 batch.put(TrObject.stream(keys.pk, Link.TYPE, TrObject.shortId(p.pk)),
                         link.seal(keys, to, ver, salt(salts)));
                 links.add(p);
@@ -1042,7 +1576,8 @@ public final class Sync {
         }
         byte[] draft = status ? local.value(STATUS) : null;
         String open = TrObject.stream(keys.pk, Status.PUBLIC, Bytes.NONE);
-        List<Field> install = Collections.singletonList(new Field(Status.INSTALL, this.install));
+        List<Field> install = Arrays.asList(new Field(Status.INSTALL, this.install),
+                new Field(Status.FEATURES, new byte[] {Msg.FEATURE})); // what this app reads, in every status
         if (draft != null) {
             try {
                 Status d = Status.decode(draft);
@@ -1061,6 +1596,10 @@ public final class Sync {
         if (left) { // switched off: one open status saying "left", then nothing; it expires by itself
             batch.put(open, new Status(Status.IDLE, 5, true, new byte[6], 0, 0, install).open(keys, ver));
         }
+        boolean alone = batch.isEmpty();
+        ChatSync.Batch chat = !chatOpen() || alone && !chats.mayAlone(num(VER, 0)) ? new ChatSync.Batch()
+                : chats.seal(ver, () -> salt(salts), alone); // the chat fence closed: none sealed, none numbered
+        batch.putAll(chat.objects);
         if (batch.isEmpty()) {
             return;
         }
@@ -1073,6 +1612,10 @@ public final class Sync {
                 p.outVer = ver;
                 p.code = 0;
                 local.peer(p);
+                friends.greet(p.pk, ""); // said: a later LINK to them is an answer, not this request
+            }
+            for (Runnable w : chat.writes) {
+                w.run();
             }
             if (identity != null) {
                 local.identity(identity);

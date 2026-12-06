@@ -1211,6 +1211,18 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         }
     }
 
+    /** «Посоветовать другу» as the options menu was built with it (a member of «Сеть друзей» or not). */
+    private boolean mRecommendShown;
+    /**
+     * The friends network changed while this screen shows: its snapshot may only now be read (the app opened on a
+     * book), or the user joined. The menu is built anew when that changes whether «Посоветовать другу» is offered.
+     */
+    private final Runnable mFriendsChanged = () -> {
+        if (com.fanok.audiobooks.friends.ui.RecommendSheet.available() != mRecommendShown) {
+            rebuildMenu();
+        }
+    };
+
     /** invalidateOptionsMenu; a remote's focus on the toolbar's speed text goes to the rebuilt menu's new one. */
     private void rebuildMenu() {
         // left on the old view, the focus would drop to the toolbar's Up arrow
@@ -1393,6 +1405,10 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
             //the player's own speed button is the dialog's anchor: a view of this screen's theme, not the toolbar's
             mPresenter.buttonSpeedClick(mSpeed);
             return true;
+        } else if (id == R.id.recommendFriend) {
+            // «Посоветовать другу»: the friends to tick and a note; the line at the bottom says to whom it went
+            com.fanok.audiobooks.friends.ui.RecommendSheet.friends(this, findViewById(R.id.view_pager), mBookPOJO);
+            return true;
         } else if (id == R.id.bookmarks) {
             if (mBookmarks == null && mBookPOJO.getUrl() != null) {
                 mBookmarks = new BookmarkSheet(mBookPOJO.getUrl(), mBookPOJO.getName(), mPresenter::goToBookmark);
@@ -1436,6 +1452,8 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         registerInternalReceiver(updateAdapter, Broadcast_UPDATE_ADAPTER);
         registerInternalReceiver(showEqualizer, Broadcast_SHOW_EQUALIZER);
         broadcastSend(new Intent(Broadcast_SHOW_TITLE));
+        com.fanok.audiobooks.friends.Friends.addListener(mFriendsChanged);
+        mFriendsChanged.run(); // what changed while this screen was away
         if (mAudioAdapter != null) mAudioAdapter.startLive();
         if (mBookPOJO.getUrl() != null) { // the cover player shows it on every layout
             mCheckpoint = new StorageUtil(this).loadCheckpoint(mBookPOJO.getUrl());
@@ -1450,6 +1468,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
 
     @Override
     protected void onStop() {
+        com.fanok.audiobooks.friends.Friends.removeListener(mFriendsChanged);
         BookProgress.removeListener(mBookProgress);
         EmbeddedCover.unlisten(mEmbeddedCover);
         if (mAudioAdapter != null) mAudioAdapter.stopLive();
@@ -1506,6 +1525,9 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
             menu.findItem(R.id.addMainScreen).setVisible(false);
         }
         bindFavoriteItems(menu);
+        // only a member of «Сеть друзей» has friends to advise a book to
+        mRecommendShown = com.fanok.audiobooks.friends.ui.RecommendSheet.available();
+        menu.findItem(R.id.recommendFriend).setVisible(mRecommendShown);
         bindSpeedItem(menu);
         View speed = menu.findItem(R.id.playbackSpeed).getActionView();
         if (mSpeedFocused && speed != null) {
@@ -1526,7 +1548,8 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
      */
     private void layoutToolbar(@NonNull Menu menu) {
         int wanted = 0;
-        boolean others = false;
+        MenuItem recommend = menu.findItem(R.id.recommendFriend); // never an icon: the overflow menu has it
+        boolean others = recommend != null && recommend.isVisible();
         for (int i = 0; i < TOOLBAR_ITEMS.length; i++) {
             MenuItem item = menu.findItem(TOOLBAR_ITEMS[i]);
             //one of the favourite pair is visible, whichever it is

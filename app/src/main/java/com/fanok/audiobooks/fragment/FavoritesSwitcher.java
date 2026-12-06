@@ -116,6 +116,7 @@ public final class FavoritesSwitcher {
         view.findViewById(R.id.favoritesSwitcherSubtitle).setVisibility(View.GONE);
         View arrow = view.findViewById(R.id.favoritesSwitcherArrow);
         arrow.setRotation(0);
+        arrow.setVisibility(View.VISIBLE); // a chat's title (a link, not a menu) hides it on a switcher it takes over
         final View anchor = view;
         view.setOnClickListener(v -> opener.open(activity, anchor, arrow));
     }

@@ -25,6 +25,10 @@ public final class Cipher {
 
     /** The plaintext of {@code body} of version {@code ver}, sealed with {@code key} of {@code epoch}. */
     public static byte[] open(byte[] key, int epoch, long ver, byte[] body) throws TrException {
+        return TrException.reading(() -> openStrictly(key, epoch, ver, body));
+    }
+
+    private static byte[] openStrictly(byte[] key, int epoch, long ver, byte[] body) throws TrException {
         if (body.length < 5) {
             throw new TrException("truncated");
         }

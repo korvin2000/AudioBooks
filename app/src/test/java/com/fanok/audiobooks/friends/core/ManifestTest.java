@@ -184,9 +184,9 @@ public class ManifestTest {
         local.object(status.stream(me.pk), me.pk, status, true);
         TrObject m = TrObject.parse(Hex.bytes(PY_OBJECT));
         local.object(m.stream(project.pk), project.pk, m, true);
-        List<TrObject> inside = Dht.objects(Dht.record(local, me.pk, project.pk));
+        List<TrObject> inside = Dht.objects(Dht.record(local, me, project.pk, null));
         assertEquals(2, inside.size());
         assertEquals(PY_OBJECT, Hex.of(inside.get(1).raw));
-        assertEquals(1, Dht.objects(Dht.record(local, me.pk, null)).size());
+        assertEquals(1, Dht.objects(Dht.record(local, me, null, null)).size());
     }
 }

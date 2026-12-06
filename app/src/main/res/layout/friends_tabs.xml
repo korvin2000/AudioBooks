@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tabs of «Сеть друзей» (friends.ui.FriendsSection): Друзья · Лента · В сети · Профиль, put under the toolbar in
+     the activity's app bar while a screen of the four shows; their texts and counters are set in code. The toolbar's
+     colours of every theme: its background, its white texts, a white line under the tab chosen. -->
+<com.google.android.material.tabs.TabLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/friendsTabs"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:background="?attr/colorPrimary"
+    app:tabBackground="@drawable/bg_friends_tab"
+    app:tabGravity="fill"
+    app:tabIndicatorColor="?attr/colorItemMenu"
+    app:tabMaxWidth="0dp"
+    app:tabMode="fixed"
+    app:tabPaddingEnd="4dp"
+    app:tabPaddingStart="4dp"
+    app:tabSelectedTextColor="?attr/colorItemMenu"
+    app:tabTextAppearance="@style/TextAppearance.App.Friends.Tab"
+    tools:viewBindingIgnore="true" />

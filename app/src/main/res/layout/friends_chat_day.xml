@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The day over a chat's messages of that day (friends.ui.ChatAdapter): «Сегодня», «Вчера», «12 мар». -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:maxLines="1"
+    android:paddingTop="10dp"
+    android:paddingBottom="4dp"
+    android:textColor="?attr/subTextColor"
+    android:textSize="@dimen/subTextSize"
+    tools:text="Сегодня"
+    tools:viewBindingIgnore="true" />

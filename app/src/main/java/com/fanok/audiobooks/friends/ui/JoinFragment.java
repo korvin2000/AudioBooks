@@ -91,10 +91,11 @@ public final class JoinFragment extends FriendsScreen {
             return;
         }
         if (phase == Friends.Phase.READY) {
-            // the first time on Добавить друга; posted: this may run inside the fragment manager's own work
+            // the first time on Друзья, whose empty list offers «Добавить друга» and «Поделиться кодом»; posted:
+            // this may run inside the fragment manager's own work
             leaving = true;
             boolean first = !FriendsSection.joinedHere(requireContext());
-            int section = first ? FriendsSection.ADD : FriendsSection.remembered(requireContext());
+            int section = first ? FriendsSection.FRIENDS : FriendsSection.remembered(requireContext());
             if (first) {
                 FriendsSection.remember(requireContext(), FriendsSection.FRIENDS); // the drawer's default from now on
             }

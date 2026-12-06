@@ -40,4 +40,8 @@
     <item name="friends_rename" type="id" />
     <item name="friends_remove" type="id" />
     <item name="friends_add_all" type="id" />
+    <!-- 8.7: «Написать», and the chat's menu (friends.ui) -->
+    <item name="friends_write" type="id" />
+    <item name="friends_open_friend" type="id" />
+    <item name="friends_chat_clear" type="id" />
 </resources>
