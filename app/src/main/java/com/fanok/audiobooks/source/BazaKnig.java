@@ -26,6 +26,7 @@ import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.Url;
+import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.model.ComentsModel;
 import com.fanok.audiobooks.model.OtherArtistModel;
 import com.fanok.audiobooks.model.OtherSourceModel;
@@ -104,6 +105,8 @@ public final class BazaKnig implements SourceParser {
     private static final String BASE64 = "Z83UhncLHApBrM7GvdqT4tNWRjemgak9oVzwK1PXDfY5bQOSlsF26yi0JCIuxE+/";
     private static final Pattern STR_DECODE = Pattern.compile("strDecode\\(\\s*([\"'])");
     private static final Pattern VOICE = Pattern.compile("[?&]sorce=(\\d{1,3})");
+    /** A {@code #fr} frame of a book the site tells only as a video. */
+    private static final Pattern YOUTUBE = Pattern.compile("(?i)^https?://([a-z0-9-]+\\.)*(youtube\\.com|youtu\\.be)/");
     private static final Pattern NEWS_ID = Pattern.compile("/(\\d+)[^/]*/?$");
 
     /** Category roots as linked → {the root they lead to (a renamed one redirects), the DLE category id}. */
@@ -812,10 +815,13 @@ public final class BazaKnig implements SourceParser {
         if (frame == null) {
             return chapters.done("baza-knig player");
         }
+        if (YOUTUBE.matcher(frame).find()) {
+            throw new VideoOnlyException(base, frame);
+        }
         String bookName = bookName(doc);
         if (frame.contains("archive.org")) {
             String metadata = frame.replace("/embed/", "/metadata/").replaceFirst("[?&#].*$", "");
-            return parseArchiveOrgMetadata(SiteHttp.body(SiteHttp.connect(metadata)), bookName);
+            return Bookish.parseArchiveItem(SiteHttp.body(SiteHttp.connect(metadata).timeout(40_000)), bookName, base);
         }
         return parsePlay8(SiteHttp.get(frame), bookName);
     }

@@ -8,6 +8,7 @@ import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookPageFixtures;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.net.JsonPage;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -389,8 +390,8 @@ public class KnizhinTest {
         try {
             Lis10book.parseTracks(json("playlist-litres.json", API + "p/chetvertoe-krylo"), trial);
             fail("a LitRes trial is not the book");
-        } catch (BookRemovedException expected) {
-            assertEquals(trial, expected.getMessage());
+        } catch (FragmentOnlyException expected) {
+            assertEquals(new FragmentOnlyException(trial).getMessage(), expected.getMessage());
         }
         String takedown = S + "/book/vozdushnyj-strelok-1-boyarich/";
         try {

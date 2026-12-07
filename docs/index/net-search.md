@@ -35,11 +35,12 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    `AppProxy.reportConnectFailure`/`reportTransportFailure`, `fastFallback(false)`, proxy login kept on the proxy.
    Users: media (`AppProxy.mediaClient`), Picasso, `EmbeddedCover`, `Updater`. Glide gets `Covers.glide`.
 3. **Proxy.** `App.onCreate` → `Sources.load` → `AppProxy.install` (`ProxySelector.setDefault(new Selector)` +
-   `Authenticator`). A change of `PREF_MODE` or `PREF_DIRECT` → `applyMode` → `App.evictConnections` +
-   `installSelector`. `Selector.select` (`AppProxy.isProxied`): a web host follows the mode (the proxy route) **unless**
+   `Authenticator`). A change of `PREF_MODE`, `PREF_DIRECT`, the built-in server, the automatic proxy in use or the
+   default network (`App`) → `AppProxy.routeChanged` (`App.evictConnections` + `installSelector` +
+   `SiteHttp.clearLimits`). `Selector.select` (`AppProxy.isProxied`): a web host follows the mode (the proxy route) **unless**
    `Provider.ofNetworkHost` maps it to a source in the direct set (`PREF_DIRECT`; covers the site's subdomains and
-   `SourceParser.hosts()`); an unknown host, e.g. a shared CDN, follows the mode too. If the mode supplies no route,
-   the captured system selector or a direct connection is used. A source's route is the user's (`PREF_MANUAL`) or
+   `SourceParser.hosts()`); an unknown host, e.g. a shared CDN, follows the mode too. The mode's proxies are followed by the
+   captured system selector's route (a dead proxy falls back to it); if the mode supplies no route, that route alone. A source's route is the user's (`PREF_MANUAL`) or
    else the region default. Media of a book follow the **book's** source (`AppProxy.mediaClient`), even when the
    audio host is a CDN shared with another site — do not reclassify media by CDN host. Auto mode: `ProxyFinder.proxiesForRequest` (current + 2 spares);
    a scan = `fetchAll` (direct) → `ProxySources.select` → `discover` (against `CONTROLS`) → `siteCheck`.
@@ -52,7 +53,8 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    (score, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` → `SearchSnapshot.Store`.
 5. **Region → routes.** `MainActivity` → `AppRegion.start` → after 5 s `RegionCheck.run` (country services → IP table
    by device address/STUN/IP echo → telephony/time zone) → region prefs → `AppProxy.applyRegionDefaults`
-   (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. A failed listing →
+   (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again when a VPN comes or goes
+   (`App`'s network callback → `AppRegion.vpnChanged`). A failed listing →
    `BooksPresenter.offerRoute` → `RouteOffer`.
 6. **Policy.** `ParentalControl.isAllowed`: `Genre.allOf(book.getGenre()) ⊆ allowedGenres`. Covers: `OwnCover` →
    `DefaultCover.replaces` → `EmbeddedCover.cached`, else the gradient.
@@ -66,7 +68,7 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   host only; page vs XHR is decided per request by `X-Requested-With`; `Accept-Encoding` is never set. Change the
   fingerprint only in `Consts.USER_AGENT` and `net/BrowserHeaders`, and only when the owner asks (CLAUDE.md).
 - Cookies: no jar write after a cross-host redirect; two separate jars (jsoup `JAR`, `MemoryCookieJar`); both are
-  process-static, as are `LIMITED_UNTIL`, `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
+  process-static, as are `LIMITED_UNTIL` (cleared on a route change), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
 - No cut pages: an oversized body is refused, an interrupted thread raises `InterruptedIOException`, a 503
   `Retry-After` is not stored.
 - Audioboo: pages are POST only (the finder's site check POSTs too); its images are never requested with GET
@@ -74,7 +76,8 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
 - Routes of the special clients differ on purpose — keep each as it is: `region/DirectNet` and the cloud-sync client
   are direct and cookie-free; `ProxyFinder` fetches its lists and the comparison probe directly, but a candidate's
   control check must cross the candidate proxy; the updater starts with the shared app client and can fall back to
-  a configured proxy and a device route (its forum client uses WebView cookies).
+  a configured proxy and a device route (its forum client uses WebView cookies); the friends network builds its own
+  clients on `AppProxy.inUse` (the mode's proxy now: built-in, or the automatic mode's verified one), never the selector.
 - A site's `"blocked"` in `info.json` has three states: missing = unknown, `[]` = clear everywhere, a listed region =
   blocked there. Treating unknown as clear changes users' routes.
 - `SearchSession` runs wholly on the main scheduler with a generation counter; `merge` subscribes lazily, so a

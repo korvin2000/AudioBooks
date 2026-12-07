@@ -232,6 +232,20 @@ public class SlushkinTest {
         assertTrue("no series", parser.series(page, VIJ).isEmpty());
     }
 
+    /** The site's «audiobook-player» (2026-12) replaced Playerjs: the same chapters from its {@code data-tracks}. */
+    @Test
+    public void theNewPlayerKeepsTheBookAndItsChapters() throws IOException {
+        Document page = fixture("book-abp.html", VIJ);
+        DescriptionPOJO d = parser.description(page, VIJ);
+        assertEquals("Вий 2.0", d.getTitle());
+        assertEquals("Юрий Молчан", d.getAutor());
+        assertEquals("Юрий Гуржий, Дамир Мударисов, Паль Городенский", d.getArtist());
+        ArrayList<AudioPOJO> tracks = parser.tracks(page, VIJ);
+        assertEquals(4, tracks.size());
+        assertEquals("https://bookis.shop/1/audio/64604/vijj-20-0.mp3", tracks.get(0).getUrl());
+        assertEquals("https://bookis.shop/1/audio/64604/vijj-20-3.mp3", tracks.get(3).getUrl());
+    }
+
     @Test
     public void aBookOfASeriesListsItsBooks() throws IOException {
         String url = S + "/70931-skazanija-o-pastuhe-bogov-18.html";

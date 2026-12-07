@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class SiteHttp {
 
-    public static final int TIMEOUT_MS = 10_000;
+    public static final int TIMEOUT_MS = 20_000;
     static final int MAX_REDIRECTS = 5;
     public static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
     private static final String REFERRER = "https://www.google.com/";
@@ -388,6 +388,11 @@ public final class SiteHttp {
      */
     public static boolean isUnavailable(int status) {
         return status == 502 || status == 503 || status == 504 || status >= 521 && status <= 524;
+    }
+
+    /** The route changed ({@link AppProxy#routeChanged}): a 429 given to the old address may not hold for the new. */
+    public static void clearLimits() {
+        LIMITED_UNTIL.clear();
     }
 
     /** Throws for an HTTP error: 429 → {@link RateLimitedException} with its wait, other ≥ 400 → {@link HttpStatusException}. */

@@ -5,7 +5,7 @@ import static com.fanok.audiobooks.source.Html.href;
 import static com.fanok.audiobooks.source.Html.labelled;
 import static com.fanok.audiobooks.source.Html.text;
 
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.OtherArtistModel;
 import com.fanok.audiobooks.model.OtherSourceModel;
 import com.fanok.audiobooks.pojo.AudioPOJO;
@@ -217,16 +217,16 @@ public final class Golosom implements SourceParser {
     }
 
     /**
-     * The {@code App.playerInit} playlist. A LitRes trial (its buy item, or a {@code litres.ru} chapter) is a
-     * {@link BookRemovedException}: the card does not tell it, and {@code "blocked"} stays false.
+     * The {@code App.playerInit} playlist. A LitRes trial (its buy item, or a {@code litres.ru} chapter, which
+     * {@link Players#xsPlaylist} tells) is a {@link FragmentOnlyException}: the card does not tell it, and
+     * {@code "blocked"} stays false.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
-        ArrayList<AudioPOJO> tracks = Players.xsPlaylist(Json.object(Players.playerScript(doc, "App.playerInit(", '{')),
-                bookUrl, text(doc, "h1[itemprop=name]"), "golosom player");
-        if (doc.selectFirst(".PlayerPlaylistBuyItem") != null || tracks.get(0).getUrl().contains("litres.ru/")) {
-            throw new BookRemovedException(bookUrl);
+        if (doc.selectFirst(".PlayerPlaylistBuyItem") != null) {
+            throw new FragmentOnlyException(bookUrl);
         }
-        return tracks;
+        return Players.xsPlaylist(Json.object(Players.playerScript(doc, "App.playerInit(", '{')),
+                bookUrl, text(doc, "h1[itemprop=name]"), "golosom player");
     }
 
     /** The "Цикл" tab: every book of the series with its number, the open one included. */

@@ -4,8 +4,8 @@ import java.util.regex.Pattern;
 
 /**
  * The source has nothing of the book to play, and says so: taken down at a rights holder's request (its page is there,
- * the player is not), sold elsewhere (a LitRes fragment, a premium-only book) or told only as a video
- * ({@link VideoOnlyException}). Not repeated; downloaded chapters still play.
+ * the player is not), sold elsewhere (a LitRes fragment, a premium-only book: {@link FragmentOnlyException}) or
+ * told only as a video ({@link VideoOnlyException}). Not repeated; downloaded chapters still play.
  */
 public class BookRemovedException extends IllegalStateException {
 

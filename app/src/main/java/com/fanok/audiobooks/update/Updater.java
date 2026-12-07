@@ -25,6 +25,7 @@ import androidx.preference.PreferenceManager;
 
 import com.fanok.audiobooks.App;
 import com.fanok.audiobooks.BuildConfig;
+import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.net.AppProxy;
 import com.fanok.audiobooks.region.AppRegion;
@@ -63,10 +64,11 @@ import okhttp3.ResponseBody;
 /**
  * "Автообновление": finds a newer version of the app, downloads it and offers to install it. A check runs
  * {@link #START_DELAY_S} after the app starts and then every {@link #PERIOD_MS} while the process lives (time asleep
- * counts); "О программе" runs one by hand. The places are asked in order: GitHub, the mirror and its copy on Yandex
- * Disk through the settings' route (Yandex Disk first when the region is Russia, {@link UpdateSources#routeOrder}), all
- * again through the other routes ({@link AppProxy#updateRoutes}), then 4pda. The first that answers decides
- * whether there is a newer version; its APK, or failing that the next place's, is downloaded, checked (hash, package,
+ * counts; a check that found no place answering once more {@link #RETRY_MS} later; none while offline), and at once
+ * when a screen of the app comes back to the front with one due; "О программе" runs one by hand. The places are asked in order: GitHub, the
+ * mirror and its copy on Yandex Disk through the settings' route (Yandex Disk first when the region is Russia,
+ * {@link UpdateSources#routeOrder}), all again through the other routes ({@link AppProxy#updateRoutes}), then 4pda.
+ * The first that answers decides whether there is a newer version; its APK, or failing that the next place's, is downloaded, checked (hash, package,
  * version code, signature) and offered. 4pda's files need a forum login: without one the offer is to log in.
  * All work runs on one background thread, one check at a time.
  */
@@ -80,6 +82,8 @@ public final class Updater {
     private static final long START_DELAY_S = 15;
     private static final long TICK_S = 15 * 60;
     static final long PERIOD_MS = TimeUnit.MINUTES.toMillis(90);
+    /** A check that no place answered (no network yet, a route down) is due again this soon, not a period later. */
+    static final long RETRY_MS = TimeUnit.MINUTES.toMillis(10);
     /** An offer the user has seen comes back by itself after this long. */
     private static final long SNOOZE_MS = TimeUnit.DAYS.toMillis(1);
     private static final long MAX_APK_BYTES = 100L << 20;
@@ -121,26 +125,41 @@ public final class Updater {
     private static Runnable listener; // main thread
     /** {@link SystemClock#elapsedRealtime} of the last automatic check; the first one is due at once. */
     private static long lastCheck = -PERIOD_MS; // worker thread
+    /** The last check was the one quick repeat of a failed one: a failure now waits the period. Worker thread. */
+    private static boolean retried;
     private static volatile Offer offer;
 
     private Updater() {
     }
 
-    /** Starts the periodic checks, once per process; each runs only while the setting is on. */
+    /**
+     * Starts the periodic checks, once per process; each runs only while the setting is on. A later call (the app is in
+     * front again) runs a due check now: the ticks count awake time only, and a phone that slept for hours would
+     * otherwise wait for the next one.
+     */
     public static void start(@NonNull Context context) {
+        Context app = context.getApplicationContext();
         if (started) {
+            WORKER.execute(() -> tick(app));
             return;
         }
         started = true;
-        Context app = context.getApplicationContext();
         // a short tick, so a check that came due while the device slept runs soon after it wakes
-        WORKER.scheduleWithFixedDelay(() -> {
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastCheck >= PERIOD_MS && prefs(app).getBoolean(PREF, true)) {
-                lastCheck = now;
-                run(app);
+        WORKER.scheduleWithFixedDelay(() -> tick(app), START_DELAY_S, TICK_S, TimeUnit.SECONDS);
+    }
+
+    /** The automatic check, when it is due, the setting is on and there is a network; the worker thread. */
+    private static void tick(@NonNull Context app) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastCheck >= PERIOD_MS && prefs(app).getBoolean(PREF, true) && Consts.isNetworkAvailable(app)) {
+            lastCheck = now;
+            boolean failed = run(app) == Result.FAILED;
+            if (failed && !retried) { // nothing answered (a network not up yet): once more soon, not in 1.5 h
+                lastCheck = now - PERIOD_MS + RETRY_MS;
+                WORKER.schedule(() -> tick(app), RETRY_MS, TimeUnit.MILLISECONDS);
             }
-        }, START_DELAY_S, TICK_S, TimeUnit.SECONDS);
+            retried = failed && !retried;
+        }
     }
 
     /** A check now, whatever the setting; its offer is shown even if the user put it off. {@code done} on main. */

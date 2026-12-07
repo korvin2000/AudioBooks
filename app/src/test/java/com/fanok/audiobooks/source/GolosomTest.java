@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.OtherArtistModel;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -279,8 +280,8 @@ public class GolosomTest {
             try {
                 GOLOSOM.tracks(page(name, url), url);
                 fail(name + ": a LitRes trial is no book");
-            } catch (BookRemovedException expected) {
-                assertEquals(url, expected.getMessage());
+            } catch (FragmentOnlyException expected) {
+                assertEquals(new FragmentOnlyException(url).getMessage(), expected.getMessage());
             }
         }
     }

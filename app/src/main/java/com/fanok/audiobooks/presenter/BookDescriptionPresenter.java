@@ -10,6 +10,7 @@ import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.BookUnavailableException;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.CookesExeption;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.net.RateLimitedException;
 import com.fanok.audiobooks.net.SiteHttp;
@@ -157,11 +158,11 @@ public class BookDescriptionPresenter extends MvpPresenter<Description> implemen
 
     /**
      * The message for a failed load, shared with the chapter-load dialog: no network ({@code null}: nothing was asked),
-     * a site challenge ({@link CookesExeption}), a rate limit, a book taken down, told only as a video or not played
-     * now, no answer in time, a site down for a while (502/503/504), another HTTP error ({@code HttpStatusException})
-     * or other network failure ({@link IOException}), an unsupported source, a page that is not what the site served
-     * before ({@link IllegalStateException}). jsoup's {@link UncheckedIOException} is
-     * told by its cause.
+     * a site challenge ({@link CookesExeption}), a rate limit, a book taken down, told only as a video or a sold
+     * fragment or not played now, no answer in time, a site down for a while (502/503/504), a book page that is no more
+     * (404/410), another HTTP error ({@code HttpStatusException}) or other network failure ({@link IOException}), an
+     * unsupported source, a page that is not what the site served before ({@link IllegalStateException}). jsoup's
+     * {@link UncheckedIOException} is told by its cause.
      */
     public static int errorMessage(Throwable error) {
         Throwable e = error instanceof UncheckedIOException && error.getCause() != null ? error.getCause() : error;
@@ -180,6 +181,9 @@ public class BookDescriptionPresenter extends MvpPresenter<Description> implemen
         if (e instanceof VideoOnlyException) {
             return R.string.book_video_only;
         }
+        if (e instanceof FragmentOnlyException) {
+            return R.string.book_fragment_only;
+        }
         if (e instanceof BookRemovedException) {
             return R.string.book_taken_down;
         }
@@ -191,6 +195,10 @@ public class BookDescriptionPresenter extends MvpPresenter<Description> implemen
         }
         if (e instanceof HttpStatusException && SiteHttp.isUnavailable(((HttpStatusException) e).getStatusCode())) {
             return R.string.error_site_unavailable; // 502/503/504: down or overloaded for a while
+        }
+        int status = e instanceof HttpStatusException ? ((HttpStatusException) e).getStatusCode() : 0;
+        if (status == 404 || status == 410) {
+            return R.string.error_book_gone; // the book's page or its audio list is no more (aknigi24 deletes so)
         }
         if (e instanceof IOException) {
             return R.string.error_load_data;

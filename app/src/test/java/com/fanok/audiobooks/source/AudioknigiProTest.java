@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.ComentsPOJO;
@@ -518,8 +519,8 @@ public class AudioknigiProTest {
         try {
             AudioknigiPro.playlistUrl(fixture("book-fragment.html", fragment), fragment);
             fail("a LitRes fragment is no book of the site");
-        } catch (BookRemovedException expected) {
-            assertEquals(fragment, expected.getMessage());
+        } catch (FragmentOnlyException expected) {
+            assertEquals(new FragmentOnlyException(fragment).getMessage(), expected.getMessage());
         }
         try {
             AudioknigiPro.playlistUrl(Jsoup.parse("<h1 class=title>x</h1>", S), BOOK);
@@ -550,13 +551,16 @@ public class AudioknigiProTest {
     public void aValidPlaylistKeepsItsEscapesAndSkipsAnOddItem() {
         ArrayList<AudioPOJO> tracks = AudioknigiPro.parsePlaylist("[{\"title\":\"Глава \\\"Начало\\\"\","
                 + "\"file\":\"https://s5.vozknig.com/files/a/01.mp3\"},null,{\"title\":\"2\",\"file\":"
-                + "\"https://s5.vozknig.com/files/a/02.mp3\"}]", "Книга");
+                + "\"https://s5.vozknig.com/files/a/02.mp3\"}]", AudioknigiPro.SERVER, "Книга");
         assertEquals(2, tracks.size());
         assertEquals("Глава \"Начало\"", tracks.get(0).getName());
         assertEquals("Глава 2", tracks.get(1).getName());
         assertEquals("https://s5.vozknig.com/files/a/02.mp3", tracks.get(1).getUrl());
         // the older form escapes every quote of the list
         assertEquals(1, AudioknigiPro.parsePlaylist("[{\\\"title\\\":\\\"Пролог\\\",\\\"file\\\":"
-                + "\\\"https://s5.vozknig.com/files/a/00.mp3\\\"}]", "Книга").size());
+                + "\\\"https://s5.vozknig.com/files/a/00.mp3\\\"}]", AudioknigiPro.SERVER, "Книга").size());
+        // a file on the site's own host resolves against it
+        assertEquals("https://audioknigi.pro/files/a/03.mp3", AudioknigiPro.parsePlaylist(
+                "[{\"title\":\"3\",\"file\":\"/files/a/03.mp3\"}]", AudioknigiPro.SERVER, "Книга").get(0).getUrl());
     }
 }

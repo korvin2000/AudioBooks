@@ -7,6 +7,8 @@ import static com.fanok.audiobooks.source.Json.string;
 import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.BookUnavailableException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.model.BookPages;
 import com.fanok.audiobooks.model.ComentsModel;
@@ -519,24 +521,36 @@ public final class AudioknigaOne implements SourceParser {
 
     /**
      * The chapters of {@code playerInit}: one MP3 or HLS playlist each, with its duration. A book the site only sells
-     * through LitRes (a fragment player) or took down is a {@link BookRemovedException}.
+     * through LitRes (a fragment player) is a {@link FragmentOnlyException}, one it took down a
+     * {@link BookRemovedException}; one whose chapters are all still being converted a {@link BookUnavailableException}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
         String list = Players.findPlayerScript(doc, "playerInit(", '[');
         if (list == null) {
-            if (doc.selectFirst(".litres-player, .berrors") != null) {
+            if (doc.selectFirst(".litres-player") != null) {
+                throw new FragmentOnlyException(bookUrl);
+            }
+            if (doc.selectFirst(".berrors") != null) {
                 throw new BookRemovedException(bookUrl);
             }
             throw new IllegalStateException("playerInit not found on " + bookUrl);
         }
         Players.Chapters chapters = new Players.Chapters(text(doc, "h1[itemprop=name]"), bookUrl);
+        int[] converting = {0};
         chapters.each(Json.array(list), item -> {
             JsonObject o = item.getAsJsonObject();
-            if (!"ready".equals(string(o, "state")) || !"0".equals(string(o, "error"))) {
-                return null; // still being converted, or broken
+            if (!"ready".equals(string(o, "state"))) {
+                converting[0]++; // still being converted
+                return null;
+            }
+            if (!"0".equals(string(o, "error"))) {
+                return null; // broken
             }
             return chapters.chapter(string(o, "title"), string(o, "url"), seconds(o.get("duration")));
         });
+        if (chapters.isEmpty() && converting[0] > 0) {
+            throw new BookUnavailableException(bookUrl + " (" + converting[0] + " chapters still converting)");
+        }
         return chapters.done("playerInit of " + bookUrl);
     }
 

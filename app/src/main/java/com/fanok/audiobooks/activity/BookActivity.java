@@ -11,6 +11,7 @@ import static com.fanok.audiobooks.service.MediaPlayerService.countAudioWereShow
 import com.fanok.audiobooks.FontScale;
 import android.annotation.SuppressLint;
 import android.app.PendingIntent;
+import android.app.SearchManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -1944,49 +1945,67 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     }
 
     @Override
-    public void showLoadError(String message, String report) {
-        if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean("pref_error_reports", true)) {
-            showToast(message);
-            return;
-        }
-        String full = message + "\n\n" + report;
+    public void showLoadError(String message, @Nullable String report, boolean fragment) {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        // what happened, "Скопировать отчёт", then the details: three dialog buttons would not fit on one line
         TextView text = new TextView(this);
         text.setText(message);
         text.setTextIsSelectable(true);
         text.setPadding(pad, pad / 2, pad, 0);
-        Button copy = new Button(this, null, androidx.appcompat.R.attr.borderlessButtonStyle);
-        copy.setText(R.string.error_report_copy);
-        copy.setOnClickListener(v -> {
-            android.content.ClipboardManager clipboard =
-                    (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard != null) {
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
-                        getString(R.string.error_report_title), full));
-                showToast(R.string.copied);
-            }
-        });
-        TextView details = new TextView(this);
-        details.setText(report);
-        details.setTextIsSelectable(true);
-        details.setPadding(pad, 0, pad, 0);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.addView(text);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMarginStart(pad / 2);
-        body.addView(copy, lp);
-        body.addView(details);
+        // under the message, always in sight: a third dialog button would stack the three into a scroll of their own
+        String title = mBookPOJO == null ? null : mBookPOJO.getName();
+        Button find = TextUtils.isEmpty(title) ? null
+                : new Button(this, null, androidx.appcompat.R.attr.buttonBarButtonStyle);
+        if (find != null) {
+            find.setText(R.string.find_elsewhere);
+            body.addView(find, lp);
+        }
+        if (report != null && PreferenceManager.getDefaultSharedPreferences(this).getBoolean("pref_error_reports", true)) {
+            // "Скопировать отчёт", then the details
+            String full = message + "\n\n" + report;
+            Button copy = new Button(this, null, androidx.appcompat.R.attr.borderlessButtonStyle);
+            copy.setText(R.string.error_report_copy);
+            copy.setOnClickListener(v -> {
+                android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                            getString(R.string.error_report_title), full));
+                    showToast(R.string.copied);
+                }
+            });
+            TextView details = new TextView(this);
+            details.setText(report);
+            details.setTextIsSelectable(true);
+            details.setPadding(pad, 0, pad, 0);
+            body.addView(copy, lp);
+            body.addView(details);
+        }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(body);
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(R.string.error_report_title)
                 .setView(scroll)
-                .setPositiveButton(R.string.retry, (d, which) -> mPresenter.getAudio())
-                .setNegativeButton(R.string.close, null)
-                .show();
+                .setNegativeButton(R.string.close, null);
+        if (report != null) { // a failure that may pass; a book its site took down would not
+            builder.setPositiveButton(R.string.retry, (d, which) -> mPresenter.getAudio());
+        } else if (fragment) {
+            builder.setPositiveButton(R.string.book_fragment_play, (d, which) -> mPresenter.playFragment());
+        }
+        AlertDialog dialog = builder.show();
+        if (find != null) {
+            // the app's search by the title, as «Сеть друзей» offers it for a book whose site does not open here
+            find.setOnClickListener(v -> {
+                dialog.dismiss();
+                startActivity(new Intent(this, SearchableActivity.class).setAction(Intent.ACTION_SEARCH)
+                        .putExtra(SearchManager.QUERY, title).putExtra(Consts.ARG_MODEL, Consts.MODEL_BOOKS));
+            });
+        }
     }
 
     @Override

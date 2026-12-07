@@ -8,7 +8,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.DescriptionPOJO;
@@ -231,7 +231,8 @@ public class UknigTest {
         Document book = page("book-series.html", "https://uknig.com/books/708261");
         assertEquals("https://uknig.com/books/708261/playlist.txt?t=1792939722",
                 Uknig.playlistUrl(book, "https://uknig.com/books/708261"));
-        ArrayList<AudioPOJO> tracks = Uknig.parseTracks(json("playlist.json"), "Сборник «Неведение отца Брауна»");
+        ArrayList<AudioPOJO> tracks = Uknig.parseTracks(json("playlist.json"),
+                "https://uknig.com/books/708261/playlist.txt?t=1792939722", "Сборник «Неведение отца Брауна»");
         assertEquals(40, tracks.size());
         assertEquals("obr1-001-01", tracks.get(0).getName());
         assertEquals("https://uknig.com/files/1447686?d=1&h=86305aafeb4057e6f4bc4fea729fca63",
@@ -247,8 +248,8 @@ public class UknigTest {
         try {
             Uknig.playlistUrl(blocked, url);
             fail("a litres trial is not the book");
-        } catch (BookRemovedException expected) {
-            assertEquals(url, expected.getMessage());
+        } catch (FragmentOnlyException expected) {
+            assertEquals(new FragmentOnlyException(url).getMessage(), expected.getMessage());
         }
     }
 }

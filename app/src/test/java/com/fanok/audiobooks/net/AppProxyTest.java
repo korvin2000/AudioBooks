@@ -57,14 +57,15 @@ public class AppProxyTest {
     public void webTrafficFollowsTheRoute() {
         List<List<Proxy>> route = new ArrayList<>(Collections.singletonList(Collections.singletonList(SOCKS)));
         AppProxy.Selector selector = new AppProxy.Selector(fallback, () -> route.get(0), (sa, e) -> { });
-        assertEquals(Collections.singletonList(SOCKS), selector.select(URI.create("https://akniga.org/x")));
-        assertEquals(Collections.singletonList(SOCKS), selector.select(URI.create("http://cdn.example/a.mp3")));
+        // the system's route last, for when every proxy fails to connect
+        assertEquals(Arrays.asList(SOCKS, Proxy.NO_PROXY), selector.select(URI.create("https://akniga.org/x")));
+        assertEquals(Arrays.asList(SOCKS, Proxy.NO_PROXY), selector.select(URI.create("http://cdn.example/a.mp3")));
         route.set(0, Collections.emptyList());
         assertEquals(Collections.singletonList(Proxy.NO_PROXY), selector.select(URI.create("https://akniga.org/x")));
         route.set(0, null);
         assertEquals(Collections.singletonList(Proxy.NO_PROXY), selector.select(URI.create("https://akniga.org/x")));
         route.set(0, Arrays.asList(AUTO, SPARE1, SPARE2));
-        assertEquals("the proxy in use, then the spares, in order", Arrays.asList(AUTO, SPARE1, SPARE2),
+        assertEquals("the proxy in use, then the spares, in order", Arrays.asList(AUTO, SPARE1, SPARE2, Proxy.NO_PROXY),
                 selector.select(URI.create("https://akniga.org/x")));
         assertEquals(Collections.singletonList(Proxy.NO_PROXY), selector.select(URI.create("ftp://files.example/")));
     }
@@ -76,8 +77,8 @@ public class AppProxyTest {
         assertEquals(Collections.singletonList(Proxy.NO_PROXY), selector.select(URI.create("https://akniga.org/x")));
         assertEquals("www. is the same site", Collections.singletonList(Proxy.NO_PROXY),
                 selector.select(URI.create("https://WWW.akniga.org/x")));
-        assertEquals(Collections.singletonList(SOCKS), selector.select(URI.create("https://uknig.com/x")));
-        assertEquals(Collections.singletonList(SOCKS), selector.select(URI.create("https://cdn.example/a.mp3")));
+        assertEquals(Arrays.asList(SOCKS, Proxy.NO_PROXY), selector.select(URI.create("https://uknig.com/x")));
+        assertEquals(Arrays.asList(SOCKS, Proxy.NO_PROXY), selector.select(URI.create("https://cdn.example/a.mp3")));
     }
 
     @Test

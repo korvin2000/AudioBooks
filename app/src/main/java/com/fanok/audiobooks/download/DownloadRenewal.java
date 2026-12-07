@@ -63,7 +63,8 @@ public final class DownloadRenewal {
     public static void failed(@NonNull Context context, @NonNull Download download, @Nullable Exception error) {
         int status = httpStatusOf(error);
         final String bookUrl = DownloadUtil.bookUrlOf(download.request);
-        if ((status != 401 && status != 403) || bookUrl == null) return;
+        // 410: an expired signed link (nginx secure_link), as playback renews it
+        if ((status != 401 && status != 403 && status != 410) || bookUrl == null) return;
         String id = download.request.id;
         final String book = DownloadIds.bookKey(bookUrl);
         synchronized (LOCK) {

@@ -167,6 +167,9 @@ public final class SlushatKnigi implements SourceParser {
     @Override
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
         String playlist = playlistUrl(page, base);
+        if (playlist.startsWith("[")) {
+            return Players.parsePlayerjsPlaylist(playlist, base, parseDescription(page).getTitle());
+        }
         return parseTracks(SiteHttp.body(SiteHttp.connect(playlist).referrer(base)), playlist,
                 parseDescription(page).getTitle());
     }
@@ -478,18 +481,23 @@ public final class SlushatKnigi implements SourceParser {
     }
 
     /**
-     * The Playerjs playlist URL of a book page. No takedown notice was found on the site; a page that shows one
-     * instead of the player is a {@link BookRemovedException}, any other page without the player an
-     * {@link IllegalStateException}.
+     * The Playerjs playlist URL of a book page, or the inline list of DLE's «audiobook-player» as it is. No takedown
+     * notice was found on the site; a page that shows one instead of the player is a {@link BookRemovedException},
+     * any other page without the player an {@link IllegalStateException}.
      */
     public static String playlistUrl(Document doc, String bookUrl) {
-        if (doc.select("script:containsData(new Playerjs)").isEmpty()) {
+        if (doc.select("script:containsData(new Playerjs), [data-tracks]").isEmpty()) {
             if (BookRemovedException.isNotice(doc.text())) {
                 throw new BookRemovedException(bookUrl);
             }
             throw new IllegalStateException("no player on " + bookUrl);
         }
-        return Players.resolve(bookUrl, Players.playerjsFile(doc));
+        String file = Players.playerjsFile(doc).trim();
+        String url = file.startsWith("[") ? file : Players.resolve(bookUrl, file);
+        if (url.isEmpty()) {
+            throw new IllegalStateException("the player of " + bookUrl + " names no playlist");
+        }
+        return url;
     }
 
     /** The playlist {@code [{title, file}]}: one MP3 per chapter, no durations. */

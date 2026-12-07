@@ -51,6 +51,10 @@ public final class AppRegion {
     private static final long START_DELAY_S = 5;
     private static final String TAG = "AppRegion";
     private static boolean started; // main thread
+    /** The VPN state a re-check last ran for, one running now, and the latest state told; main thread. */
+    private static Boolean checkedVpn;
+    private static boolean rechecking;
+    private static boolean vpnNow;
 
     private AppRegion() {
     }
@@ -74,6 +78,32 @@ public final class AppRegion {
                 worker.shutdown();
             }
         }, START_DELAY_S, TimeUnit.SECONDS);
+    }
+
+    /**
+     * The default network has a VPN or not ({@code vpn}): when that differs from what the last check saw, the region
+     * (and so the routes the sources take by default) may differ too, and it is checked again once. Main thread.
+     */
+    public static void vpnChanged(@NonNull Context context, boolean vpn) {
+        vpnNow = vpn;
+        RegionCheck.Result last = last(context);
+        if (!started || rechecking || last == null || last.vpn == vpn || Boolean.valueOf(vpn).equals(checkedVpn)) {
+            return;
+        }
+        checkedVpn = vpn;
+        rechecking = true;
+        Context app = context.getApplicationContext();
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                check(app);
+            } finally {
+                main.post(() -> {
+                    rechecking = false;
+                    vpnChanged(app, vpnNow); // the VPN went or came again meanwhile: that state is checked too
+                });
+            }
+        }, "region").start();
     }
 
     /** The result of the last check; null before the first one. */

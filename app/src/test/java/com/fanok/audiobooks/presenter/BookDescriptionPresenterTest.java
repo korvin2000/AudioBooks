@@ -28,10 +28,11 @@ public class BookDescriptionPresenterTest {
             assertEquals(R.string.error_site_unavailable,
                     BookDescriptionPresenter.errorMessage(new HttpStatusException("HTTP error", status, "https://izib.uk")));
         }
+        // a book page that is no more (aknigi24 answers a deleted book with 404)
+        assertEquals(R.string.error_book_gone,
+                BookDescriptionPresenter.errorMessage(new HttpStatusException("HTTP error", 404, "https://izib.uk")));
         assertEquals(R.string.error_load_data,
                 BookDescriptionPresenter.errorMessage(new HttpStatusException("HTTP error", 500, "https://izib.uk")));
-        assertEquals(R.string.error_load_data,
-                BookDescriptionPresenter.errorMessage(new HttpStatusException("HTTP error", 404, "https://izib.uk")));
         // no answer in time is told apart from an HTTP error (was error_load_data), also when jsoup wraps it
         assertEquals(R.string.error_site_no_answer,
                 BookDescriptionPresenter.errorMessage(new SocketTimeoutException()));
@@ -51,6 +52,8 @@ public class BookDescriptionPresenterTest {
                 BookDescriptionPresenter.errorMessage(new IllegalStateException("malformed JSON")));
         assertEquals(R.string.book_taken_down,
                 BookDescriptionPresenter.errorMessage(new BookRemovedException("https://poleknig.com/books/1")));
+        assertEquals(R.string.book_fragment_only, BookDescriptionPresenter.errorMessage(
+                new com.fanok.audiobooks.FragmentOnlyException("https://aubook.org/book/x")));
         // trace 02: a book the site tells only as a video; trace 03: one the site says it will not play now
         assertEquals(R.string.book_video_only, BookDescriptionPresenter.errorMessage(
                 new VideoOnlyException("https://audioknigivse.ru/a/4007-b.html", "https://www.youtube.com/watch?v=x")));

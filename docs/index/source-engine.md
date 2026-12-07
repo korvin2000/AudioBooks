@@ -23,7 +23,7 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
 | `Sort` | Enum of every Order-menu sort (menu id, title, label, back-stack tag) |
 | `Html` | `each`/`cards`/`rows` skip a broken item and keep the page; `lastPage`, `text`, `href`, `imgSrc`, `labelled`, `paragraphs` |
 | `Json` | Lenient Gson reads (missing = `""`/0); a wrong shape is `IllegalStateException` |
-| `Players` | Player-script JSON, XSPlayer, Playerjs (inline, by URL, keyed `#2`), the `Chapters` builder |
+| `Players` | Player-script JSON, XSPlayer (shared rule: a first `litres.ru` track → `FragmentOnlyException`, nothing to play with `blocked` → `BookRemovedException`; `mp3_url_prefix` needed only for relative files), Playerjs (inline, by URL, keyed `#2`; an encoded `#2`/`go.php` file decoded first; a single media file = one chapter, not fetched; DLE «audiobook-player» `[data-tracks]` read as its inline list), the `Chapters` builder |
 | `Dle` | DataLife Engine sites: sorts as POST forms, `/page/N/` paging, search URL, news id, `videoOnly` |
 | `CryptoJs`, `PageScripts` | CryptoJS-compatible AES (akniga, golosknig); runs a site's own scripts in a hidden WebView (akniga's passphrase) |
 | Shared engines | Configured by a `Site` object, never by host checks: `Abmp3Engine` (`Abmp3`, `AudioKnigaBiz`, `BazaKnigInfo`), `Lis10book` (`Knizhin`), `Yakniga` (`TwoKnigi`; GraphQL), `Aukniga` (`Aubook`) |
@@ -63,7 +63,10 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
 
 - **Errors:** a challenge or HTTP error must throw, never return an empty page. No cards = `EMPTY`; a page whose
   cards were all filtered keeps `rawCards` so paging continues. `tracks` is never empty. Item parsers inside
-  `Html.each` do no I/O.
+  `Html.each` do no I/O. Nothing to play, as the site says (all in the root package, none retried): taken down →
+  `BookRemovedException`; sold, only a trial fragment (LitRes, subscription) → its subclass `FragmentOnlyException`
+  (with the trial's chapters where they were parsed: XSPlayer, Aukniga, Knigavuhe — «Слушать фрагмент»);
+  only a video → `VideoOnlyException`; refused for now → `BookUnavailableException`.
 - **"Not one extra request"**: a change must not add a request per page (owner rule, `tasks/plan.md` §12.2).
   `BookPages` gives description, chapters and the default `loadSeries` one fetch for 60 s (≤4 pages, each caller gets
   a copy).

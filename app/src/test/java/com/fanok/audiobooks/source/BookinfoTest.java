@@ -8,6 +8,7 @@ import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookPageFixtures;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.net.JsonPage;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -373,15 +374,17 @@ public class BookinfoTest {
         try {
             SITE.tracks(json("book-fragment.json", fragment), fragment);
             fail("a 10-minute LitRes trial is not the book");
-        } catch (BookRemovedException expected) {
+        } catch (FragmentOnlyException expected) {
             // the book's own page
         }
         String empty = API + "books/breksten/k-linn";
         try {
             SITE.tracks(json("book-noaudio.json", empty), empty);
             fail("no audio files");
-        } catch (IllegalStateException expected) {
-            assertTrue(expected.getMessage(), expected.getMessage().contains("no playable chapters"));
+        } catch (FragmentOnlyException wrong) {
+            fail("no fragment either");
+        } catch (BookRemovedException expected) {
+            // the site keeps the page of a book it has no audio of: not asked again
         }
         assertEquals("Брэкстен", SITE.description(json("book-noaudio.json", empty),
                 S + "/lyubovnye-romany/k-linn/breksten").getTitle());

@@ -355,7 +355,7 @@ public final class Biblus implements SourceParser {
 
     /**
      * The XSPlayer tracks. A page without the player that shows a takedown notice, or a player the site flags as
-     * blocked without a track, is a {@link BookRemovedException}.
+     * blocked without a track ({@link Players#xsTracks}), is a {@link BookRemovedException}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
         String json = Players.findPlayerScript(doc, "new XSPlayer(", '{');
@@ -365,15 +365,7 @@ public final class Biblus implements SourceParser {
             }
             throw new IllegalStateException("biblus page has no player: " + bookUrl);
         }
-        JsonObject player = Json.object(json);
-        try {
-            return Players.xsTracks(player, bookUrl, text(doc, BOOK + " [itemprop=name]"), "biblus player");
-        } catch (IllegalStateException nothingToPlay) {
-            if ("true".equals(Json.string(player, "blocked"))) {
-                throw new BookRemovedException(bookUrl);
-            }
-            throw nothingToPlay;
-        }
+        return Players.xsTracks(Json.object(json), bookUrl, text(doc, BOOK + " [itemprop=name]"), "biblus player");
     }
 
     /** The series block of the book page: a numbered row per book, the open book's in bold without a link. */

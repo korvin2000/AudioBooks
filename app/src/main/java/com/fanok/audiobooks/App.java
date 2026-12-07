@@ -281,6 +281,7 @@ public class App extends Application {
             @Override
             public void onActivityResumed(@androidx.annotation.NonNull android.app.Activity activity) {
                 currentActivityName = activity.getClass().getSimpleName();
+                com.fanok.audiobooks.update.Updater.start(activity); // first: periodic checks; then a due one now
             }
             @Override
             public void onActivityPaused(@androidx.annotation.NonNull android.app.Activity activity) {}
@@ -587,6 +588,10 @@ public class App extends Application {
                 private android.net.Network current;
                 /** Whether that network was validated; null before the first decision. */
                 private Boolean validated;
+                /** The last default network there was: another one means another route for every connection. */
+                private android.net.Network routed;
+                /** The default network changed: failed downloads are queued again once it is usable. */
+                private boolean handoff;
 
                 @Override
                 public void onAvailable(@androidx.annotation.NonNull android.net.Network network) {
@@ -619,6 +624,8 @@ public class App extends Application {
 
                 private void decide(@androidx.annotation.Nullable android.net.Network network,
                                     @androidx.annotation.Nullable android.net.NetworkCapabilities caps) {
+                    boolean moved = network != null && routed != null && !network.equals(routed);
+                    routed = network != null ? network : routed;
                     current = network;
                     boolean run = caps != null && downloadsMayRun(
                             caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET),
@@ -628,8 +635,17 @@ public class App extends Application {
                     boolean internetBack = Boolean.FALSE.equals(validated) && nowValidated;
                     validated = nowValidated;
                     dm.setRequirements(new Requirements(run ? 0 : Requirements.NETWORK));
-                    if (internetBack) {
-                        retryFailedDownloads(dm, main);
+                    if (moved) {
+                        AppProxy.routeChanged(); // Wi-Fi ↔ mobile, a VPN on or off: no connection of the old one is reused
+                    }
+                    handoff |= moved;
+                    if (internetBack || handoff && run) {
+                        handoff = false;
+                        retryFailedDownloads(dm, main); // a failed download goes on over the new network too
+                    }
+                    if (caps != null) {
+                        com.fanok.audiobooks.region.AppRegion.vpnChanged(App.this,
+                                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN));
                     }
                 }
             });

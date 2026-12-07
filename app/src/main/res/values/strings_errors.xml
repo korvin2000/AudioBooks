@@ -10,9 +10,16 @@
     <!-- the site tells the book only as a video (VideoOnlyException), alone and with downloaded chapters: toasts,
          two lines at most on Android 12+ -->
     <string name="book_video_only">Здесь у книги только видео. Поищите на другом источнике</string>
+    <string name="error_book_gone">Сайт не нашёл книгу или её аудио (ошибка 404): её, видимо, удалили или перенесли. Поищите на другом источнике</string>
+    <string name="book_fragment_only">Здесь у книги только ознакомительный фрагмент: её продают. Поищите на другом источнике</string>
+    <string name="book_fragment_play">Слушать фрагмент</string>
+    <string name="book_fragment_chapter">Фрагмент</string>
+    <string name="book_fragment_only_partial">Здесь у книги теперь только фрагмент. Доступны скачанные главы</string>
     <string name="book_video_only_partial">Здесь у книги теперь только видео. Доступны скачанные главы</string>
     <!-- the site says it will not play the book now (BookUnavailableException; akniga: «Аудиокнига временно недоступна») -->
     <string name="book_unavailable">Сайт пишет, что книга временно недоступна. Попробуйте позже или поищите её на другом источнике</string>
     <!-- the error dialog's link above its technical details (BookActivity.showLoadError) -->
     <string name="error_report_copy">Скопировать отчёт</string>
+    <!-- the book's failure dialog: the app's search by the book's title -->
+    <string name="find_elsewhere">Найти в других источниках</string>
 </resources>

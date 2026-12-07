@@ -82,11 +82,12 @@ public class OtherArtistModelTest {
     public void aknigaOtherReadersFromFixture() throws IOException {
         List<Hit> hits = Akniga.parseSearch(
                 fixture("akniga/other-source-search.html", "https://akniga.org/search/books?q=x"));
-        List<OtherArtistPOJO> readers = OtherArtistModel.otherReaders(hits, "Ночной дозор", "Лукьяненко Сергей",
+        // Lukyanenko's book is there only under «Подписка», left out of the hits; Sarah Waters's plays free
+        List<OtherArtistPOJO> readers = OtherArtistModel.otherReaders(hits, "Ночной дозор", "Уотерс Сара",
                 "https://akniga.org/another-reading", "Другой Чтец");
         assertEquals(1, readers.size());
-        assertEquals("https://akniga.org/sergey-lukyanenko-nochnoy-dozor-2011", readers.get(0).getUrl());
-        assertEquals("Исполнитель Кокшаров Александр", readers.get(0).getName());
+        assertEquals("https://akniga.org/uoters-sara-nochnoy-dozor", readers.get(0).getUrl());
+        assertEquals("Исполнитель Ерисанова Ирина", readers.get(0).getName());
     }
 
     @Test

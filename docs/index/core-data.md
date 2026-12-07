@@ -8,7 +8,7 @@ before relying on it). Class one-liners: [classes.md](classes.md). Hub: [README.
 
 | Package | Holds |
 |---|---|
-| root | `App` (process bootstrap, shared OkHttp/Picasso, crash file, Rx error handler, pref migrations, Media3 `DownloadManager`), `Consts` (ids `MODEL_*`/`TABLE_*`/`FRAGMENT_*`/`SOURCE_*`, `USER_AGENT`, built-in proxy, mutable current source), `Url` (site base URLs, `canonical`/`hostOf`/`samePage`), `AppThemes`, `FontScale`, `Hourglass` (sleep-timer countdown), custom views, the exceptions adapters throw (`CookesExeption` = challenge page, `BookRemovedException` ← `VideoOnlyException`, `BookUnavailableException`) |
+| root | `App` (process bootstrap, shared OkHttp/Picasso, crash file, Rx error handler, pref migrations, Media3 `DownloadManager`), `Consts` (ids `MODEL_*`/`TABLE_*`/`FRAGMENT_*`/`SOURCE_*`, `USER_AGENT`, built-in proxy, mutable current source), `Url` (site base URLs, `canonical`/`hostOf`/`samePage`), `AppThemes`, `FontScale`, `Hourglass` (sleep-timer countdown), custom views, the exceptions adapters throw (`CookesExeption` = challenge page, `BookRemovedException` ← `VideoOnlyException`, `FragmentOnlyException` (a sold book's trial fragment), `BookUnavailableException`) |
 | `interface_pacatge/**` | Moxy contracts per feature: `XView extends MvpView` (every method has a `@StateStrategyType`), presenter and model interfaces. `books/BooksDBAbstract` is the base of every Room-backed model. The misspelled package name is real |
 | `presenter/` | Moxy presenters (`@InjectViewState … extends MvpPresenter<View>`): screen state, models run with RxJava 2 |
 | `model/` | Network models (delegate to `search.Provider` → `source.SourceParser`), DB models (DAO wrappers), pure rules (`ListeningProgress`, `HistoryFilter`, `BookmarkRules`), `BookPages` (shared page cache) |
@@ -36,7 +36,9 @@ model → `BooksDBAbstract.getDatabase()` → DAO.
    `fetchAudio`) → `AudioModel.getAudio` → `BookPages.get(page, parser::fetch)` → `SourceParser.tracks` →
    `AudioListDBModel.syncChapters`. In parallel `BookDescriptionPresenter.getData` →
    `BookDescriptionModel.getDescription` (the same cached page) → `parser.description`; on error the saved copy
-   (`BooksDBModel.getSomewhere`: saved → favorite → history).
+   (`BooksDBModel.getSomewhere`: saved → favorite → history). Chapters that do not load and are not held →
+   `BookActivity.showLoadError` (retry unless taken down, the report, «Найти в других источниках» = the app's search
+   by the title; a sold book's trial → «Слушать фрагмент» = `BookPresenter.playFragment`, never stored as its list).
 4. **Favourites and history.** Write: `activity/BookFavorites.toggleBook` → `BooksDBModel.addFavorite` (keeps the
    existing id). Read: `FavoritePresenter` → `FavoriteModel.getBooks/getHistory` → `ListeningProgress.of` +
    `HistoryFilter.shows`. The cloud sync broadcasts `BooksDBModel.ACTION_CHANGED`; `FavoriteFragment` reloads.

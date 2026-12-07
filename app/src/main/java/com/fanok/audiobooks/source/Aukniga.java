@@ -6,7 +6,7 @@ import static com.fanok.audiobooks.source.Html.text;
 
 import androidx.annotation.Nullable;
 
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.DescriptionPOJO;
@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
  * {@code "//" + base64(key)} pieces; it decodes to the player options, whose {@code file} lists one MP3 a chapter,
  * mostly on archive.org, some on other hosts (audiokniga.space: its front page reads «Сайт временно отключен» and every
  * MP3 path answers 403 here with or without a Referer, so those books do not play from here). A book the site
- * sells through LitRes plays the {@code litres.ru/get_mp3_trial} fragment instead: reported as taken down. That is
+ * sells through LitRes plays the {@code litres.ru/get_mp3_trial} fragment instead: reported as a fragment. That is
  * most of the catalog (2026-11-21: 16 of the 20 newest books, 6 of 10 from {@code /bs/p/1000} and the last page), and
  * nothing short of the book page tells one (its «Купить» {@code /godep/} button and
  * {@code .single-book__fragment-disclaimer}): the cards are alike, the site has no filter or sort, so the listings
@@ -223,7 +223,7 @@ public class Aukniga implements SourceParser {
 
     /**
      * The chapters of the page's player. A page without one is an {@link IllegalStateException}; a LitRes trial
-     * fragment in place of the book is a {@link BookRemovedException}.
+     * fragment in place of the book is a {@link FragmentOnlyException}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
         for (Element script : doc.select("script")) {
@@ -233,7 +233,7 @@ public class Aukniga implements SourceParser {
                 ArrayList<AudioPOJO> tracks = Players.parsePlayerjsPlaylist(
                         Json.arrayOf(Json.object(options), "file").toString(), bookUrl, text(doc, ".single-book h1"));
                 if (tracks.get(0).getUrl().contains("litres.ru/")) {
-                    throw new BookRemovedException(bookUrl);
+                    throw new FragmentOnlyException(bookUrl, tracks);
                 }
                 return tracks;
             }

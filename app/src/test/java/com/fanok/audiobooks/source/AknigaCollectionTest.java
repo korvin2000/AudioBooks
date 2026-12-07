@@ -24,7 +24,7 @@ public class AknigaCollectionTest {
                 BookPageFixtures.load("akniga/collection.html", COLLECTION), COLLECTION, 1);
         assertEquals(ProviderPage.Status.OK, page.status);
         assertFalse("every book is on the one page", page.hasMore);
-        assertEquals(16, page.items.size());
+        assertEquals("a licensed book is left out", 15, page.items.size());
         assertEquals("https://akniga.org/lavkraft-govard-uzhas-danvicha", page.items.get(0).getUrl());
         for (BookPOJO book : page.items) {
             assertFalse(book.getUrl(), Provider.AKNIGA.parser.opensAsListing(book.getUrl()));

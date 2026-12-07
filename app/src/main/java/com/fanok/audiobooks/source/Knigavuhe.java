@@ -17,6 +17,7 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.Consts;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.BookPages;
@@ -287,9 +288,9 @@ public final class Knigavuhe implements SourceParser {
         if (bookList == null) {
             return ProviderPage.empty();
         }
-        Elements raw = bookList.getElementsByClass("bookkitem");
+        Elements raw = bookList.select(CARD);
         ArrayList<BookPOJO> result = cards(raw, book -> {
-            if (!book.getElementsByClass("bookkitem_litres_icon").isEmpty()) {
+            if (!book.select(card(".bookkitem_litres_icon")).isEmpty()) {
                 return null;
             }
             BookPOJO bookPOJO = new BookPOJO();
@@ -299,25 +300,25 @@ public final class Knigavuhe implements SourceParser {
                 int lastPos = src.indexOf("?");
                 bookPOJO.setPhoto(lastPos == -1 ? src : src.substring(0, lastPos));
             }
-            Element a = book.selectFirst(".bookkitem_name > *");
+            Element a = book.selectFirst(card(".bookkitem_name > *"));
             if (a != null) {
                 bookPOJO.setUrl(Url.SERVER + a.attr("href"));
                 bookPOJO.setName(a.text());
             }
-            Element aGenre = book.selectFirst(".bookkitem_genre > *");
+            Element aGenre = book.selectFirst(card(".bookkitem_genre > *"));
             if (aGenre != null) {
                 bookPOJO.setUrlGenre(Url.SERVER + aGenre.attr("href") + "<page>/");
                 bookPOJO.setGenre(aGenre.text());
             }
-            Element rating = book.selectFirst(".bookkitem_icon.-views");
+            Element rating = book.selectFirst(card(".bookkitem_icon.-views"));
             if (rating != null && rating.nextElementSibling() != null) {
                 bookPOJO.setReting(rating.nextElementSibling().text());
             }
-            Element coments = book.selectFirst(".bookkitem_icon.-comments");
+            Element coments = book.selectFirst(card(".bookkitem_icon.-comments"));
             if (coments != null && coments.nextElementSibling() != null) {
                 bookPOJO.setComents(coments.nextElementSibling().text());
             }
-            Element aAutor = book.selectFirst(".bookkitem_author a");
+            Element aAutor = book.selectFirst(card(".bookkitem_author a"));
             if (aAutor != null) {
                 bookPOJO.setAutor(aAutor.text());
                 bookPOJO.setUrlAutor(Url.SERVER + aAutor.attr("href"));
@@ -329,7 +330,7 @@ public final class Knigavuhe implements SourceParser {
                     bookPOJO.setUrlAutor(autorUrl);
                 }
             }
-            Element reader = book.selectFirst(".bookkitem_icon.-reader");
+            Element reader = book.selectFirst(card(".bookkitem_icon.-reader"));
             if (reader != null && reader.parent() != null) {
                 Element artist = reader.parent().selectFirst("a");
                 if (artist != null) {
@@ -337,11 +338,11 @@ public final class Knigavuhe implements SourceParser {
                     bookPOJO.setUrlArtist(Url.SERVER + artist.attr("href"));
                 }
             }
-            Element time = book.selectFirst(".bookkitem_meta_time");
+            Element time = book.selectFirst(card(".bookkitem_meta_time"));
             if (time != null) {
                 bookPOJO.setTime(time.text());
             }
-            Element serie = book.selectFirst(".bookkitem_icon.-serie");
+            Element serie = book.selectFirst(card(".bookkitem_icon.-serie"));
             if (serie != null && serie.parent() != null) {
                 Element series = serie.parent().selectFirst("a");
                 if (series != null) {
@@ -356,13 +357,21 @@ public final class Knigavuhe implements SourceParser {
                     bookPOJO.setSeries(b.text());
                 }
             }
-            Element about = book.selectFirst(".bookkitem_about");
+            Element about = book.selectFirst(card(".bookkitem_about"));
             if (about != null) {
                 bookPOJO.setDesc(about.text());
             }
             return bookPOJO;
         });
         return ProviderPage.of(result, hasMore, raw.size());
+    }
+
+    /** A card of a list: "bookkitem" until December 2026, "bookitem" since (the class names lost a "k"). */
+    private static final String CARD = card(".bookkitem");
+
+    /** {@code css} for both spellings of the cards' class names. */
+    private static String card(String css) {
+        return css + ", " + css.replace("bookkitem", "bookitem");
     }
 
     private static String nonEmpty(String s) {
@@ -658,7 +667,11 @@ public final class Knigavuhe implements SourceParser {
             JsonObject o = item.getAsJsonObject();
             return chapters.chapter(string(o, "title"), string(o, "url"), seconds(o.get("duration")));
         });
-        return chapters.done("knigavuhe player");
+        ArrayList<AudioPOJO> tracks = chapters.done("knigavuhe player");
+        if (tracks.size() == 1 && tracks.get(0).getUrl().contains("litres.ru/audiotrial")) {
+            throw new FragmentOnlyException(bookUrl, tracks); // a sold book: its LitRes trial only
+        }
+        return tracks;
     }
 
     /** The "Цикл" block of the book page, the open book included (without a link). */
@@ -745,18 +758,18 @@ public final class Knigavuhe implements SourceParser {
         if (list == null) {
             return new ArrayList<>();
         }
-        return each(list.getElementsByClass("bookkitem"), book -> {
-            if (!book.getElementsByClass("bookkitem_litres_icon").isEmpty()) {
+        return each(list.select(CARD), book -> {
+            if (!book.select(card(".bookkitem_litres_icon")).isEmpty()) {
                 return null;
             }
-            Element a = book.selectFirst("a.bookkitem_name, .bookkitem_name a");
+            Element a = book.selectFirst(card("a.bookkitem_name, .bookkitem_name a"));
             if (a == null) {
                 return null;
             }
-            Element icon = book.selectFirst(".bookkitem_icon.-reader");
+            Element icon = book.selectFirst(card(".bookkitem_icon.-reader"));
             Element block = icon == null ? null : icon.parent();
             String reader = block == null ? "" : text(block, "a");
-            return new OtherSourceModel.Hit(a.absUrl("href"), a.text().trim(), text(book, ".bookkitem_author a"),
+            return new OtherSourceModel.Hit(a.absUrl("href"), a.text().trim(), text(book, card(".bookkitem_author a")),
                     reader);
         });
     }

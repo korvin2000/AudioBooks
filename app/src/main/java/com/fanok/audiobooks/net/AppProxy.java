@@ -109,8 +109,7 @@ public final class AppProxy {
         custom = config;
         customRoute = Collections.singletonList(config.toProxy());
         if (changed && MODE_BUILTIN.equals(mode)) {
-            App.evictConnections();
-            installSelector();
+            routeChanged();
         }
     }
 
@@ -139,9 +138,7 @@ public final class AppProxy {
             } else if (PREF_DIRECT.equals(key)) {
                 Set<String> before = direct;
                 direct = readDirect(p);
-                // a pooled connection keeps the route it was opened with
-                App.evictConnections();
-                installSelector();
+                routeChanged(); // a pooled connection keeps the route it was opened with
                 ProxyFinder f = finder;
                 String selected = selectedSource(p);
                 if (MODE_AUTO.equals(mode) && f != null && !java.util.Objects.equals(
@@ -177,6 +174,19 @@ public final class AppProxy {
                 AppProxy::reportTransportFailure));
     }
 
+    /**
+     * New requests take another way out (the mode, the direct set, the built-in proxy's server, the automatic proxy in
+     * use, the device's network or VPN): idle pooled connections of the old one go, a new selector keeps the pages off
+     * them, and the sites' rate limits, which held for the old address, are forgotten.
+     */
+    public static void routeChanged() {
+        App.evictConnections();
+        if (listener != null) { // installed; before that the platform's selector stays
+            installSelector();
+        }
+        SiteHttp.clearLimits();
+    }
+
     /** Stores and applies a mode; the automatic mode starts a search when no proxy is verified yet. */
     public static void setMode(@NonNull Context context, @NonNull String newMode) {
         String value = normalize(newMode);
@@ -191,9 +201,7 @@ public final class AppProxy {
         String before = mode;
         mode = value;
         if (!value.equals(before)) {
-            // a pooled connection of the old route (direct or another proxy) must not carry the next request
-            App.evictConnections();
-            installSelector();
+            routeChanged(); // no pooled connection of the old route (direct or another proxy) carries the next request
         }
         ProxyFinder f = finder;
         if (MODE_AUTO.equals(value) && f != null) {
@@ -383,6 +391,17 @@ public final class AppProxy {
         }
     }
 
+    /**
+     * The proxy the mode carries the sources through now, for a client that builds its own route (the friends
+     * network): the built-in one, or the automatic mode's verified proxy; null when the mode is off or has none.
+     */
+    @Nullable
+    public static Proxy inUse() {
+        ProxyFinder f = finder;
+        return MODE_BUILTIN.equals(mode) && configured() ? custom.toProxy()
+                : MODE_AUTO.equals(mode) && f != null ? f.currentProxy() : null;
+    }
+
     /** {@code client} on the device's own route for every host ({@link #deviceProxy}). */
     @NonNull
     public static okhttp3.OkHttpClient deviceClient(@NonNull okhttp3.OkHttpClient client) {
@@ -392,8 +411,9 @@ public final class AppProxy {
     /** {@code client} with the device's own route ({@code device}, the selector before ours) for every host. */
     @NonNull
     static okhttp3.OkHttpClient onDeviceRoute(@NonNull okhttp3.OkHttpClient client, @Nullable ProxySelector device) {
-        return device != null ? client.newBuilder().proxySelector(device).build()
-                : client.newBuilder().proxy(Proxy.NO_PROXY).build();
+        // no proxies of ours to race here: IPv4 is tried beside a black-holed IPv6 at once (some carriers and VPNs)
+        return device != null ? client.newBuilder().proxySelector(device).fastFallback(true).build()
+                : client.newBuilder().proxy(Proxy.NO_PROXY).fastFallback(true).build();
     }
 
     /**
@@ -651,9 +671,9 @@ public final class AppProxy {
     }
 
     /**
-     * Routes web traffic to a host {@code proxied} accepts through the proxies {@code route} names, in order; without
-     * any, or for another host, defers to the system selector. A failed connection is reported to {@code failed}
-     * (never thrown back into the client) and passed on to the system selector.
+     * Routes web traffic to a host {@code proxied} accepts through the proxies {@code route} names, in order, then the
+     * system selector's route; without any, or for another host, defers to the system selector. A failed connection
+     * is reported to {@code failed} (never thrown back into the client) and passed on to the system selector.
      */
     static final class Selector extends ProxySelector {
         private final ProxySelector fallback;
@@ -681,7 +701,11 @@ public final class AppProxy {
             if (web && proxied.test(hostOf(uri))) {
                 List<Proxy> proxies = route.get();
                 if (proxies != null && !proxies.isEmpty()) {
-                    return proxies;
+                    // the device's own route last, reached only when every proxy failed to connect: a dead proxy must
+                    // not cut off a site that answers directly (access first; the platform's page stack does the same)
+                    List<Proxy> all = new java.util.ArrayList<>(proxies);
+                    all.addAll(fallback != null ? fallback.select(uri) : Collections.singletonList(Proxy.NO_PROXY));
+                    return all;
                 }
             }
             return fallback != null ? fallback.select(uri) : Collections.singletonList(Proxy.NO_PROXY);

@@ -34,11 +34,13 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
    window, or `stop()`). End-of-chapter timer: `onChapterEnded`.
 5. **Download, play offline.** `DownloadUtil.addDownloads` (data = Gson `BookPOJO`) → `ExoDownloadService` → COMPLETED:
    `addSaved` + `DownloadStorageHelper.exportBooks` → row `localUri` → `playbackFor` returns the own copy (no
-   clipping). Failure: `DownloadMonitor.onDownloadChanged` → `DownloadRenewal.failed`.
+   clipping). Failure: `DownloadMonitor.onDownloadChanged` → `DownloadRenewal.failed` (401/403/410: an expired signed
+   link is renewed); failed downloads are queued again when the internet comes back or the default network changes.
 6. **Sync round.** Trigger (activity start/stop, checkpoint after 30 s paused or 5 min playing, manual) →
    `CloudSync.request` (20 s gap) → `SyncRun.run`: read remote → `Snapshot.merge(base, mine, theirs)` → retry if the
    remote `tag()` moved (≤3) → `DeviceState.apply` → `cloud.write` → save base.
-7. **Update.** `Updater.start` (from `MainActivity`; 15 s, then every 90 min) → `run` (route × site) → `download` →
+7. **Update.** `Updater.start` (from `App`'s activity-resume callback: the first call 15 s, then every 90 min — once more 10 min
+   after a check nothing answered, none offline; a later call runs a due one at once) → `run` (route × site) → `download` →
    `verify` (package, versionCode, signers; sha256 when published) → `MainActivity.offerUpdate` → `Updater.install`. 4pda without a
    login → `Result.LOGIN` → `ForumLoginActivity`.
 

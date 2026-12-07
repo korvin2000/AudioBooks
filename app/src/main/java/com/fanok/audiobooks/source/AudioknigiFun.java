@@ -3,7 +3,7 @@ package com.fanok.audiobooks.source;
 import static com.fanok.audiobooks.source.Html.text;
 
 import com.fanok.audiobooks.model.BookPages;
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -158,9 +158,9 @@ public final class AudioknigiFun implements SourceParser {
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
         String playlist = playlistUrl(page);
         if (playlist.isEmpty()) {
-            // LitRes books carry only its trial fragment (a Playerjs "Ознакомительный фрагмент"): taken down, as on uknig
+            // LitRes books carry only its trial fragment (a Playerjs "Ознакомительный фрагмент"), as on uknig
             if (page.text().contains("Ознакомительный фрагмент")) {
-                throw new BookRemovedException(base);
+                throw new FragmentOnlyException(base);
             }
             throw new IllegalStateException("audioknigi.fun page has no full audio: " + base);
         }

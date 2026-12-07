@@ -175,7 +175,7 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 
 - `User-Agent: Consts.USER_AGENT` (desktop Chrome on Windows) and every other header of that browser
   (`SiteHttp.asBrowser` → `BrowserHeaders.page`), `Referer: https://www.google.com/`.
-- Timeout `TIMEOUT_MS` (10 s), or `provider.parser.timeoutMs()` for a known site; body limit `MAX_BODY_BYTES` (4 MB);
+- Timeout `TIMEOUT_MS` (20 s: jsoup counts connect, answer and the whole body in it, so a slow cell or proxy needs it), or `provider.parser.timeoutMs()` for a known site; body limit `MAX_BODY_BYTES` (4 MB);
   `ignoreHttpErrors(true)` (status is checked by `parse` / `throwForStatus`).
 - **Cookies, in this order:** cookies the host set earlier (`JAR`, per host, process lifetime) → the site's own cookies
   from `provider.parser.cookies()` for names the jar does not hold (sent only to `provider.server`'s host).
@@ -189,7 +189,8 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 - `SourceParser.postsPages()` (true for `source/Audioboo`): all page requests are POSTed (`executePosted`); its
   Cloudflare challenged GETs. Redirects are followed by hand on the same site only, up to `MAX_REDIRECTS`.
 - Rate limits: a 429 with `Retry-After` marks the host in `LIMITED_UNTIL`; requests are refused locally until then
-  (`net/RateLimitedException`, surfaced as `ProviderPage.Status.RATE_LIMITED`).
+  (`net/RateLimitedException`, surfaced as `ProviderPage.Status.RATE_LIMITED`) or until the route changes
+  (`SiteHttp.clearLimits` from `AppProxy.routeChanged`).
 - Challenges: `CookesExeption` → `ProviderPage.Status.BLOCKED` with `ProviderPage.challenge` → UI message
   `R.string.site_challenge`, or for sites whose check can be passed in a browser (`ActivityCookies.passes(provider)`:
   audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`). A plain
@@ -216,7 +217,10 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 `App.okHttpClientInstance`. **Getters:** `App.getOkHttpClient()`; `App.getDownloadHttpClient()` (same client restricted
 to HTTP/1.1 so parallel download segments get separate connections — faster on per-connection-throttled CDNs; playback
 takes it too: over HTTP/2 the requests after a long buffer pause stalled till the read timeout).
-**Pool reset:** `App.evictConnections()` after a proxy change.
+**Pool reset:** `AppProxy.routeChanged()` (evict, a new selector, forget the 429s) after a change of the mode, the direct
+set, the built-in proxy's server, the automatic proxy in use (the finder's switch) or the default network (`App`'s
+network callback: Wi-Fi ↔ mobile, a VPN on or off). The device-route clients (`AppProxy.onDeviceRoute`) race IPv4
+beside IPv6 (`fastFallback(true)`); the shared client does not (proxy routes).
 
 ### Configuration (in order)
 
@@ -286,7 +290,7 @@ bound to a different IP than the app's requests (the check screen says so).
 | `net/ProxyFinder.OkNetwork` (`base()`, `lists()`, `through(candidate)`) | Fetching public proxy lists and testing candidates | Explicit proxy per request, no pool reuse, strict timeouts. Its site check sends the browser headers of a page (`BrowserHeaders.page`), so a proxy that passes it is one the app's own page requests pass through |
 | `net/ProxyFinder.OkNetwork.reachable(control)` | The direct control probe: when the automatic proxy in use and every spare fail a control check, one GET of the same connectivity server (Google/Mozilla/Apple/Ubuntu, `ProxyFinder.CONTROLS`) tells dead proxies (the list runs out, a search follows) from a dead network (the list stays) | `Proxy.NO_PROXY` (`base()`), no cookies, no redirects, 7.5 s timeouts; passes on the server's own answer only. A request from the device's own network, like `region/DirectNet` |
 | `net/AppProxy.check(config, url)` | "Test" button of the proxy settings | Only the typed proxy and its login |
-| `friends/Relay` (and `friends/DiskWindow` through its clients) | «Сеть друзей»: the relay, its doors, and the anonymous reads of its public Yandex Disk window | Own OkHttp clients: HTTP/1.1, `User-Agent: tropa/1`, no cookies, no redirects except a window download's within Yandex, no browser headers; routes built explicitly per request (`AppProxy.deviceClient` or the user's own proxy with its login), never the process-wide selector or the automatic mode's public proxies |
+| `friends/Relay` (and `friends/DiskWindow` through its clients) | «Сеть друзей»: the relay, its doors, and the anonymous reads of its public Yandex Disk window | Own OkHttp clients: HTTP/1.1, `User-Agent: tropa/1`, no cookies, no redirects except a window download's within Yandex, no browser headers; routes built explicitly per request (`AppProxy.deviceClient`, or `AppProxy.inUse`: the built-in proxy with its login or the automatic mode's verified one), never the process-wide selector |
 
 ## Routing: `net/AppProxy`
 

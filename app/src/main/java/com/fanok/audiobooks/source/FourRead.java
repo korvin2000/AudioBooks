@@ -165,10 +165,16 @@ public final class FourRead implements SourceParser {
         return parseRecommendations(page);
     }
 
-    /** The m3u the player names, fetched with the book page as Referer; a taken-down book has an empty player. */
+    /**
+     * The m3u the player names, fetched with the book page as Referer, or the player's inline list; a taken-down book
+     * has an empty player.
+     */
     @Override
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
         String playlist = playlistUrl(page, base);
+        if (playlist.startsWith("[")) {
+            return Players.parsePlayerjsPlaylist(playlist, base, parseDescription(page).getTitle());
+        }
         return parseTracks(SiteHttp.body(SiteHttp.connect(playlist).referrer(base)), playlist,
                 parseDescription(page).getTitle(), bookSeconds(page));
     }
@@ -206,13 +212,17 @@ public final class FourRead implements SourceParser {
                 && INDEX_PATH.matcher(parsed.encodedPath()).matches();
     }
 
-    /** The m3u of the book's Playerjs; a {@link BookRemovedException} when its player is empty. */
+    /**
+     * The m3u of the book's Playerjs, or its inline list as it is (DLE's «audiobook-player»); a
+     * {@link BookRemovedException} when its player is empty.
+     */
     static String playlistUrl(Document page, String base) {
         Element player = page.getElementById("audioplayer");
-        if (player != null && !player.html().contains("Playerjs")) {
+        if (player != null && player.select("script, iframe, [data-tracks]").isEmpty()) {
             throw new BookRemovedException(base);
         }
-        String url = Players.resolve(INDEX, Players.playerjsFile(page).replace("{v1}", ""));
+        String file = Players.playerjsFile(page).trim();
+        String url = file.startsWith("[") ? file : Players.resolve(INDEX, file.replace("{v1}", ""));
         if (url.isEmpty()) {
             throw new IllegalStateException("4read player names no playlist: " + base);
         }

@@ -9,7 +9,6 @@ import static com.fanok.audiobooks.source.Html.href;
 import static com.fanok.audiobooks.source.Html.lastPage;
 import static com.fanok.audiobooks.source.Html.text;
 
-import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.OtherArtistModel;
@@ -433,14 +432,10 @@ public final class Knigoblud implements SourceParser {
         return bookPOJO;
     }
 
-    /** The {@code KB.playerInit} playlist; a LitRes trial ({@code litres.ru} chapter) is a {@link BookRemovedException}. */
+    /** The {@code KB.playerInit} playlist; a LitRes trial ({@code litres.ru} chapter) is told by {@link Players#xsPlaylist}. */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
-        ArrayList<AudioPOJO> tracks = Players.xsPlaylist(Json.object(Players.playerScript(doc, "KB.playerInit(", '{')),
+        return Players.xsPlaylist(Json.object(Players.playerScript(doc, "KB.playerInit(", '{')),
                 bookUrl, text(doc.selectFirst("h1")), "knigoblud player");
-        if (tracks.get(0).getUrl().contains("litres.ru/")) {
-            throw new BookRemovedException(bookUrl);
-        }
-        return tracks;
     }
 
     /** The series block of the book page, the open book included (without a link). */

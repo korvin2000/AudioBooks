@@ -7,7 +7,7 @@ import static com.fanok.audiobooks.source.Html.text;
 
 import androidx.annotation.Nullable;
 
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
@@ -200,12 +200,12 @@ public final class AudioknigiCc implements SourceParser {
 
     /**
      * The Playerjs playlist (inline on old entries), fetched with the book page as Referer; no player is an error, a
-     * LitRes trial widget means the book was taken down (its playlist answers 404).
+     * LitRes trial widget means the site sells the book (its playlist answers 404): a {@link FragmentOnlyException}.
      */
     @Override
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
         if (page.selectFirst("iframe[src*=litres.ru]") != null) {
-            throw new BookRemovedException(base);
+            throw new FragmentOnlyException(base);
         }
         return AudioknigaOnline.encoded(Players.loadPlayerjs(page, base, text(page, ".entry__header h1")));
     }

@@ -2,7 +2,7 @@ package com.fanok.audiobooks.source;
 
 import static com.fanok.audiobooks.source.Html.text;
 
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
@@ -12,9 +12,7 @@ import com.fanok.audiobooks.pojo.GenrePOJO;
 import com.fanok.audiobooks.pojo.SeriesPOJO;
 import com.fanok.audiobooks.search.ProviderPage;
 import com.fanok.audiobooks.search.SearchUrls;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -198,7 +196,8 @@ public final class Uknig implements SourceParser {
 
     @Override
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
-        return parseTracks(SiteHttp.body(SiteHttp.connect(playlistUrl(page, base))), text(page, "h1[itemprop=name]"));
+        String playlist = playlistUrl(page, base);
+        return parseTracks(SiteHttp.body(SiteHttp.connect(playlist)), playlist, text(page, "h1[itemprop=name]"));
     }
 
     @Override
@@ -403,7 +402,7 @@ public final class Uknig implements SourceParser {
 
     /**
      * The playlist URL of a book page. A book the site only sells through litres (a trial fragment, no
-     * {@code createPlayer}) is a {@link BookRemovedException}.
+     * {@code createPlayer}) is a {@link FragmentOnlyException}.
      */
     public static String playlistUrl(Document doc, String bookUrl) {
         for (Element script : doc.select("script")) {
@@ -413,34 +412,28 @@ public final class Uknig implements SourceParser {
             }
         }
         if (!doc.select(".fragment-player").isEmpty()) {
-            throw new BookRemovedException(bookUrl);
+            throw new FragmentOnlyException(bookUrl);
         }
         throw new IllegalStateException("no player on " + bookUrl);
     }
 
-    /** The playlist JSON {@code [{title, file: "a or b", id, size}]}; picks the direct ({@code d=1}) mirror. */
-    public static ArrayList<AudioPOJO> parseTracks(String json, String bookName) {
-        ArrayList<AudioPOJO> tracks = new ArrayList<>();
-        for (JsonElement item : JsonParser.parseString(json).getAsJsonArray()) {
+    /**
+     * The playlist JSON {@code [{title, file: "a or b", id, size}]}, files resolved against the playlist's URL; picks
+     * the direct ({@code d=1}) mirror. An item without a file is skipped.
+     */
+    public static ArrayList<AudioPOJO> parseTracks(String json, String playlistUrl, String bookName) {
+        Players.Chapters chapters = new Players.Chapters(bookName, playlistUrl);
+        chapters.each(Json.array(json), item -> {
             JsonObject o = item.getAsJsonObject();
             String url = "";
-            for (String file : o.get("file").getAsString().split("\\s+or\\s+")) {
+            for (String file : Json.string(o, "file").split("\\s+or\\s+")) {
                 if (url.isEmpty() || file.contains("d=1")) {
                     url = file.trim();
                 }
             }
-            AudioPOJO audio = new AudioPOJO();
-            audio.setBookName(bookName);
-            audio.setName(o.has("title") ? o.get("title").getAsString() : "");
-            audio.setUrl(url);
-            if (!audio.getUrl().isEmpty()) {
-                tracks.add(audio);
-            }
-        }
-        if (tracks.isEmpty()) {
-            throw new IllegalStateException("empty uknig playlist");
-        }
-        return tracks;
+            return chapters.chapter(Json.string(o, "title"), url, 0);
+        });
+        return chapters.done("uknig playlist " + playlistUrl);
     }
 
     /** The "details" block of a book page (the one under the description, falling back to the page). */

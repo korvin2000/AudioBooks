@@ -8,6 +8,7 @@ import static com.fanok.audiobooks.source.Html.text;
 import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.BookPages;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
@@ -530,8 +531,9 @@ public final class Bookish implements SourceParser {
     }
 
     /**
-     * The archive.org item of a page without a playlist. A LitRes trial widget (the book is sold there) or an empty
-     * player is a {@link BookRemovedException}; any other page an {@link IllegalStateException}.
+     * The archive.org item of a page without a playlist. A LitRes trial widget (the book is sold there) is a
+     * {@link FragmentOnlyException}, an empty player a {@link BookRemovedException}; any other page an
+     * {@link IllegalStateException}.
      */
     static String archiveItem(Document doc, String bookUrl) {
         Element player = doc.selectFirst(".fplayer .video-box");
@@ -544,7 +546,10 @@ public final class Bookish implements SourceParser {
         if (embed.find()) {
             return embed.group(1);
         }
-        if (src.contains("litres.ru/") || player.children().isEmpty() && player.text().isEmpty()) {
+        if (src.contains("litres.ru/")) {
+            throw new FragmentOnlyException(bookUrl);
+        }
+        if (player.children().isEmpty() && player.text().isEmpty()) {
             throw new BookRemovedException(bookUrl);
         }
         throw new IllegalStateException("unknown player on " + bookUrl);

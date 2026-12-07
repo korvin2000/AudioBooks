@@ -5,6 +5,8 @@ import static com.fanok.audiobooks.source.Json.arrayOf;
 import static com.fanok.audiobooks.source.Json.seconds;
 import static com.fanok.audiobooks.source.Json.string;
 
+import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.net.JsonSlice;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
@@ -38,6 +40,8 @@ public final class Players {
 
     public static final String BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     private static final Pattern PLAYERJS_FILE = Pattern.compile("[\"']?\\bfile[\"']?\\s*:\\s*");
+    /** A URL of one media file (not a playlist to fetch). */
+    private static final Pattern MEDIA = Pattern.compile("(?i)\\.(mp3|m4a|m4b|ogg|m3u8)([?#].*)?$");
 
     private Players() {
     }
@@ -71,13 +75,10 @@ public final class Players {
     /**
      * The XSPlayer {@code tracks} list ({@code [id, title, seconds, ?, file]}, the engine of izib.uk and biblus): a
      * file under {@code mp3_url_prefix} (host and path, no scheme) signed with {@code sign}, or, as the player allows,
-     * an absolute URL played as it is.
+     * an absolute URL played as it is. The checks of {@link #xsDone} apply.
      */
     public static ArrayList<AudioPOJO> xsTracks(JsonObject player, String bookUrl, String bookName, String what) {
         String prefix = string(player, "mp3_url_prefix");
-        if (prefix.isEmpty()) {
-            throw new IllegalStateException(what + " has no mp3_url_prefix");
-        }
         String base = prefix.matches("(?i)^https?://.*") ? prefix : "https://" + prefix.replaceFirst("^/+", "");
         String sign = string(player, "sign");
         String query = sign.isEmpty() || sign.startsWith("?") || sign.startsWith("&") ? sign : "?" + sign;
@@ -85,49 +86,98 @@ public final class Players {
         chapters.each(arrayOf(player, "tracks"), item -> {
             JsonArray track = item.getAsJsonArray();
             String file = string(track.get(4));
-            String url = file.isEmpty() || file.matches("(?i)^https?://.*") ? file : base + "/" + file + query;
+            boolean asIs = file.isEmpty() || file.matches("(?i)^https?://.*");
+            if (!asIs && prefix.isEmpty()) {
+                throw new IllegalStateException(what + " has no mp3_url_prefix"); // this track skipped
+            }
+            String url = asIs ? file : base + "/" + file + query;
             return chapters.chapter(string(track.get(1)), url, seconds(track.get(2)));
         });
-        return chapters.done(what);
+        return xsDone(chapters, player, bookUrl, what);
     }
 
-    /** An XSPlayer-style {@code {playlist: [{title, src, duration}]}}. */
+    /** An XSPlayer-style {@code {playlist: [{title, src, duration}]}}; the checks of {@link #xsDone} apply. */
     public static ArrayList<AudioPOJO> xsPlaylist(JsonObject player, String bookUrl, String bookName, String what) {
         Chapters chapters = new Chapters(bookName, bookUrl);
         chapters.each(arrayOf(player, "playlist"), item -> {
             JsonObject o = item.getAsJsonObject();
             return chapters.chapter(string(o, "title"), string(o, "src"), seconds(o.get("duration")));
         });
-        return chapters.done(what);
+        return xsDone(chapters, player, bookUrl, what);
+    }
+
+    /**
+     * An XSPlayer list as the sites fill it: nothing to play with {@code "blocked": true} is a takedown
+     * ({@link BookRemovedException}), a first track on {@code litres.ru} a sold book's trial
+     * ({@link FragmentOnlyException}).
+     */
+    private static ArrayList<AudioPOJO> xsDone(Chapters chapters, JsonObject player, String bookUrl, String what) {
+        if (chapters.isEmpty() && "true".equals(string(player, "blocked"))) {
+            throw new BookRemovedException(bookUrl);
+        }
+        ArrayList<AudioPOJO> tracks = chapters.done(what);
+        if (tracks.get(0).getUrl().contains("litres.ru/")) {
+            throw new FragmentOnlyException(bookUrl, tracks);
+        }
+        return tracks;
     }
 
     // ---------------------------------------------------------------- Playerjs
 
-    /** A Playerjs page whose {@code file} is an inline list; anything else is an {@link IllegalStateException}. */
+    /**
+     * A Playerjs page whose {@code file} is an inline list or one media file (one chapter); anything else is an
+     * {@link IllegalStateException}.
+     */
     public static ArrayList<AudioPOJO> inlinePlayerjs(Document doc, String bookUrl, String bookName) {
         String file = playerjsFile(doc);
-        if (!file.trim().startsWith("[")) {
+        if (file.trim().startsWith("[")) {
+            return parsePlayerjsPlaylist(file, bookUrl, bookName);
+        }
+        String url = playerjsTarget(file, bookUrl);
+        if (!MEDIA.matcher(url).find()) {
             throw new IllegalStateException("Playerjs playlist is not inline");
         }
-        return parsePlayerjsPlaylist(file, bookUrl, bookName);
+        return oneChapter(url, bookName);
     }
 
-    /** Playerjs page whose {@code file} is an inline list or the URL of a JSON playlist (fetched, Referer the book). */
+    /**
+     * Playerjs page whose {@code file} is an inline list, one media file (one chapter) or the URL of a JSON playlist
+     * (fetched, Referer the book); an encoded ({@code #2…}, {@code go.php}) file is decoded first.
+     */
     public static ArrayList<AudioPOJO> loadPlayerjs(Document doc, String bookUrl, String bookName)
             throws IOException {
         String file = playerjsFile(doc);
         if (file.trim().startsWith("[")) {
             return parsePlayerjsPlaylist(file, bookUrl, bookName);
         }
-        String playlistUrl = resolve(bookUrl, file);
+        String playlistUrl = playerjsTarget(file, bookUrl);
         if (playlistUrl.isEmpty()) {
             throw new IllegalStateException("Playerjs file is neither a list nor a URL");
+        }
+        if (MEDIA.matcher(playlistUrl).find()) {
+            return oneChapter(playlistUrl, bookName);
         }
         return parsePlayerjsPlaylist(SiteHttp.body(SiteHttp.connect(playlistUrl).referrer(bookUrl)), playlistUrl,
                 bookName);
     }
 
-    /** The Playerjs {@code file} option of the first script that has a literal one (list text or string). */
+    /** A Playerjs {@code file} that is not a list: decoded, one mirror picked, resolved; "" when no URL. */
+    private static String playerjsTarget(String file, String bookUrl) {
+        return resolve(bookUrl, oneOf(playerjsUrl(file)));
+    }
+
+    /** The whole book as one chapter: a Playerjs {@code file} that is a single media file. */
+    private static ArrayList<AudioPOJO> oneChapter(String url, String bookName) {
+        Chapters chapters = new Chapters(bookName, url);
+        chapters.add(chapters.chapter(bookName, url, 0));
+        return chapters.done("Playerjs file " + url);
+    }
+
+    /**
+     * The Playerjs {@code file} option of the first script that has a literal one (list text or string); else the
+     * {@code data-tracks} list of DLE's «audiobook-player», the same {@code [{title, file}]}, which replaced Playerjs
+     * on slushkin.online.
+     */
     public static String playerjsFile(Document doc) {
         for (Element script : doc.select("script")) {
             String data = script.data();
@@ -136,6 +186,12 @@ public final class Players {
                 if (file != null) {
                     return file;
                 }
+            }
+        }
+        for (Element launcher : doc.select("section.abp-launcher[data-tracks], [data-audiobook][data-tracks]")) {
+            String tracks = launcher.attr("data-tracks").trim();
+            if (tracks.startsWith("[")) {
+                return tracks;
             }
         }
         throw new IllegalStateException("Playerjs script with a file option not found");

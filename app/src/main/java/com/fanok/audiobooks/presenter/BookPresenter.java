@@ -29,6 +29,7 @@ import androidx.preference.PreferenceManager;
 import com.arellomobile.mvp.InjectViewState;
 import com.arellomobile.mvp.MvpPresenter;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.Consts;
@@ -1014,7 +1015,8 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                 if (!finalLocalAudio.isEmpty()) {
                     if (mLastError instanceof BookRemovedException) {
                         getViewState().showLongToast(mLastError instanceof VideoOnlyException
-                                ? R.string.book_video_only_partial : R.string.book_taken_down_partial);
+                                ? R.string.book_video_only_partial : mLastError instanceof FragmentOnlyException
+                                ? R.string.book_fragment_only_partial : R.string.book_taken_down_partial);
                     }
                     error = false;
                     onCompleteAudio();
@@ -1022,7 +1024,9 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                         fetchAudio(load, true); // playing already: the site's list only if its chapters changed
                     }
                 } else if (mLastError instanceof BookRemovedException) {
-                    getViewState().showLongToast(BookDescriptionPresenter.errorMessage(mLastError)); // taken down or video only
+                    // taken down, only a video or a sold fragment: told in the dialog that offers the other sources
+                    getViewState().showLoadError(mContext.getString(BookDescriptionPresenter.errorMessage(mLastError)),
+                            null, fragmentOf(mLastError) != null);
                     error = true;
                 } else if (mLastError instanceof CookesExeption
                         && ActivityCookies.passes(Provider.ofUrl(mBookPOJO.getUrl()))) {
@@ -1038,11 +1042,44 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                             ? mContext.getString(R.string.site_rate_limited_after, Url.hostOf(mBookPOJO.getUrl()),
                                     ((RateLimitedException) mLastError).retryAfterSeconds)
                             : mContext.getString(BookDescriptionPresenter.errorMessage(mLastError));
-                    getViewState().showLoadError(head + errDetail, ErrorReport.of(mLastError, mBookPOJO.getUrl()));
+                    getViewState().showLoadError(head + errDetail, ErrorReport.of(mLastError, mBookPOJO.getUrl()), false);
                     error = true;
                 }
             }
         });
+    }
+
+    /** The trial of a sold book the last load found, null when there is none to listen to. */
+    @Nullable
+    private static ArrayList<AudioPOJO> fragmentOf(@Nullable Throwable error) {
+        ArrayList<AudioPOJO> fragment = error instanceof FragmentOnlyException
+                ? ((FragmentOnlyException) error).fragment : null;
+        return fragment == null || fragment.isEmpty() ? null : fragment;
+    }
+
+    /**
+     * «Слушать фрагмент»: the sold book's trial as its chapter list, played as the chapters held offline are: never
+     * stored as the book's list (the whole book is not this), one chapter named «Фрагмент».
+     */
+    public void playFragment() {
+        ArrayList<AudioPOJO> fragment = fragmentOf(mLastError);
+        if (fragment == null || mBookPOJO == null) {
+            return;
+        }
+        if (fragment.size() == 1) {
+            fragment.get(0).setName(mContext.getString(R.string.book_fragment_chapter));
+        }
+        mIsOfflineFallback = true;
+        mAudioPOJO = fragment;
+        mOrdinals = null;
+        feedChapters(secondsOf(mAudioPOJO));
+        getViewState().showData(mAudioPOJO, mBookPOJO.getUrl(), mAudioPOJO.size());
+        error = false;
+        String name = fragment.get(0).getName();
+        getViewState().showTitle(name);
+        playAudio(0, 0, true); // asked for: it plays at once, from its start
+        getViewState().setSelected(0, name);
+        getViewState().showProgres(false);
     }
 
     /** Binds through the application context; {@link #unbindPlayerService()} releases it through the same one. */

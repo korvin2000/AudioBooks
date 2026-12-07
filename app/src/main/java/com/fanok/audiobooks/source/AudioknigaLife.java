@@ -3,8 +3,8 @@ package com.fanok.audiobooks.source;
 import static com.fanok.audiobooks.source.Html.text;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.BookPages;
-import com.fanok.audiobooks.net.JsonSlice;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.ComentsPOJO;
@@ -314,36 +314,31 @@ public final class AudioknigaLife implements SourceParser {
     }
 
     /**
-     * The chapters of {@code playerInit}: direct MP3s with their durations. A book the site blocked, or one it only
-     * links to a LitRes fragment of, is a {@link BookRemovedException}.
+     * The chapters of {@code playerInit}: direct MP3s with their durations; a chapter with an {@code error} is
+     * skipped. A book the site blocked is a {@link BookRemovedException}, one it only links to a LitRes fragment of a
+     * {@link FragmentOnlyException}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
         String list = playlist(doc);
         if (list == null) {
-            if (doc.selectFirst(".sukanah, .llitres") != null) {
+            if (doc.selectFirst(".llitres") != null) {
+                throw new FragmentOnlyException(bookUrl);
+            }
+            if (doc.selectFirst(".sukanah") != null) {
                 throw new BookRemovedException(bookUrl);
             }
             throw new IllegalStateException("playerInit not found on " + bookUrl);
         }
-        String bookName = text(doc, "h1.title_item");
-        ArrayList<AudioPOJO> result = new ArrayList<>();
-        for (JsonElement item : JsonParser.parseString(list).getAsJsonArray()) {
+        Players.Chapters chapters = new Players.Chapters(text(doc, "h1.title_item"), bookUrl);
+        chapters.each(Json.array(list), item -> {
             JsonObject o = item.getAsJsonObject();
-            String url = string(o, "url");
-            if (url.isEmpty()) {
-                continue;
+            String error = string(o, "error");
+            if (!error.isEmpty() && !"0".equals(error)) {
+                return null; // broken on the site
             }
-            AudioPOJO audio = new AudioPOJO();
-            audio.setBookName(bookName);
-            audio.setName(string(o, "title").trim());
-            audio.setUrl(url);
-            audio.setTime(o.has("duration") ? Math.max(0, o.get("duration").getAsInt()) : 0);
-            result.add(audio);
-        }
-        if (result.isEmpty()) {
-            throw new IllegalStateException("no playable chapters on " + bookUrl);
-        }
-        return result;
+            return chapters.chapter(string(o, "title").trim(), string(o, "url"), Json.seconds(o.get("duration")));
+        });
+        return chapters.done("playerInit of " + bookUrl);
     }
 
     /** The series listing of a book page ({@code /xfsearch/serie/<name>/}); "" when it has none. */
@@ -439,13 +434,7 @@ public final class AudioknigaLife implements SourceParser {
 
     /** The {@code […]} of the page's {@code playerInit(…)}; null when there is none. */
     private static String playlist(Document doc) {
-        for (Element script : doc.select("script")) {
-            String data = script.data();
-            if (data.contains("playerInit(")) {
-                return JsonSlice.after(data, "playerInit(", '[');
-            }
-        }
-        return null;
+        return Players.findPlayerScript(doc, "playerInit(", '[');
     }
 
     /** The sum of the chapter durations as H:MM:SS (the page fills its own "Время" by script); "" without chapters. */

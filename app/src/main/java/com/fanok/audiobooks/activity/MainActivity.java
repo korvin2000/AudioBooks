@@ -879,7 +879,6 @@ public class MainActivity extends MvpAppCompatActivity
         Log.d(TAG, "onCreate: called");
 
         setContentView(R.layout.activity_main);
-        Updater.start(this); // once per process: a check in a few seconds, then every 1.5 h
         AppRegion.start(this); // once per process: the region of the connection, in a few seconds
 
         preferences = getSharedPreferences("FIRST", Context.MODE_PRIVATE);

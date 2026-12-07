@@ -7,7 +7,6 @@ import static com.fanok.audiobooks.source.Html.each;
 import static com.fanok.audiobooks.source.Html.lastPage;
 import static com.fanok.audiobooks.source.Html.text;
 
-import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.OtherSourceModel;
@@ -401,8 +400,8 @@ public final class Otrub implements SourceParser {
     }
 
     /**
-     * An XSPlayer playlist, else an inline Playerjs. A LitRes trial (a {@code litres.ru} chapter) is a
-     * {@link BookRemovedException}.
+     * An XSPlayer playlist, else an inline Playerjs. A LitRes trial (a {@code litres.ru} chapter) is told by
+     * {@link Players#xsPlaylist}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
         String bookName = text(doc.selectFirst("h1"));
@@ -410,11 +409,7 @@ public final class Otrub implements SourceParser {
         if (player == null) {
             return Players.inlinePlayerjs(doc, bookUrl, bookName);
         }
-        ArrayList<AudioPOJO> tracks = Players.xsPlaylist(Json.object(player), bookUrl, bookName, "otrub player");
-        if (tracks.get(0).getUrl().contains("litres.ru/")) {
-            throw new BookRemovedException(bookUrl);
-        }
-        return tracks;
+        return Players.xsPlaylist(Json.object(player), bookUrl, bookName, "otrub player");
     }
 
     /** The books of a {@code /series/<slug>.html} page, in the site's order. */

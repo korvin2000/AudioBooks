@@ -20,6 +20,7 @@ import androidx.preference.PreferenceManager;
 
 import com.fanok.audiobooks.App;
 import com.fanok.audiobooks.BookUnavailableException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.BookPages;
@@ -117,6 +118,8 @@ public final class Akniga implements SourceParser {
     private static final List<ListingFilters.Period> PERIODS = Arrays.asList(ListingFilters.Period.DAY,
             ListingFilters.Period.WEEK, ListingFilters.Period.MONTH, ListingFilters.Period.YEAR,
             ListingFilters.Period.ALL);
+    /** Card badges of books the site does not play free: a LitRes fragment, the subscription, a licensed book. */
+    private static final List<String> SOLD = Arrays.asList("Фрагмент", "Подписка", "Лицензия");
 
     private static final Sort.Entry NEW = Sort.item(Sort.NEW);
     private static final Sort.Entry POPULAR = Sort.submenu(R.string.popular, Sort.POPULAR_DAY, Sort.POPULAR_WEEK,
@@ -312,9 +315,11 @@ public final class Akniga implements SourceParser {
      */
     @Override
     public ArrayList<AudioPOJO> tracks(Document doc, String url) throws IOException {
+        sold(doc, url);
         String answer = tokenAnswer(doc, url);
         if (answer != null && answer.startsWith(HACKING)) {
             doc = SiteHttp.get(url);
+            sold(doc, url);
             answer = tokenAnswer(doc, url);
         }
         String book = null;
@@ -329,6 +334,13 @@ public final class Akniga implements SourceParser {
             stream = playerStream(doc, url, hres(object(book)));
         }
         return parseTracks(doc, book, url, stream);
+    }
+
+    /** The player offers the shop: a sold book's fragment ({@link FragmentOnlyException}), no token asked for it. */
+    private static void sold(Document doc, String url) {
+        if (doc.selectFirst(".player--chapters .shop--buttons") != null) {
+            throw new FragmentOnlyException(url);
+        }
     }
 
     /** The player token's answer for the page's key and book; null when the page has neither. */
@@ -471,7 +483,10 @@ public final class Akniga implements SourceParser {
 
     // ---------------------------------------------------------------- pure parsers
 
-    /** Index, sections, rankings, author/reader/series pages and search results; paid books and fragments are left out. */
+    /**
+     * Index, sections, rankings, author/reader/series pages and search results; paid books and fragments are left out,
+     * as are subscription and licensed ones ({@link #SOLD}).
+     */
     public static ProviderPage<BookPOJO> parseListing(Document document, int page) {
         boolean hasMore = !document.select(".page__nav .page__nav--next").isEmpty();
         Elements raw = document.getElementsByClass("content__main__articles--item");
@@ -479,8 +494,7 @@ public final class Akniga implements SourceParser {
             if (!book.getElementsByAttributeValue("href", Url.SERVER_AKNIGA + "/paid/").isEmpty()) {
                 return null;
             }
-            Element fragment = book.selectFirst(".caption__article-preview");
-            if (fragment != null && fragment.text().equals("Фрагмент")) {
+            if (SOLD.contains(Html.text(book, ".caption__article-preview"))) {
                 return null;
             }
             BookPOJO bookPOJO = new BookPOJO();
@@ -1007,8 +1021,9 @@ public final class Akniga implements SourceParser {
     /**
      * {@code stream}: the HLS URL the site's own player made of the answer's {@code hres}; "" to decrypt it here. A
      * refusal without a reason ({@code {"error":true}}, which the site's player shows as «Аудиокнига временно
-     * недоступна») is a {@link BookUnavailableException}; any other way to no chapter is an
-     * {@link IllegalStateException} that says where it stopped (the page, the answer's fields), for the report.
+     * недоступна») is a {@link BookUnavailableException}, as is a book answer ({@code items} or {@code bookurl}) that
+     * carries no stream at all; any other way to no chapter is an {@link IllegalStateException} that says where it
+     * stopped (the page, the answer's fields), for the report.
      */
     static ArrayList<AudioPOJO> parseTracks(Document doc, String bookJson, String bookUrl, String stream) {
         String bookName = Html.text(doc.selectFirst(".caption__article-main"));
@@ -1022,7 +1037,9 @@ public final class Akniga implements SourceParser {
             // {"error":true,"error_reason":"token"}: the player token refused, which the site's own player asks again;
             // {"error":true} alone: the book refused, its player says «Аудиокнига временно недоступна»
             boolean refused = isTrue(book.get("error"));
-            unavailable = refused && string(book, "error_reason").isEmpty();
+            unavailable = refused ? string(book, "error_reason").isEmpty()
+                    : hres.isEmpty() && !(book.get("aItems") instanceof JsonArray)
+                    && (book.has("items") || book.has("bookurl"));
             why = refused ? ", refused: " + string(book, "error_reason")
                     : !hres.isEmpty() && hls.isEmpty() ? ", hres not decryptable"
                     : hres.isEmpty() ? ", no stream in the answer " + fields(book) : "";
@@ -1072,7 +1089,7 @@ public final class Akniga implements SourceParser {
             }
         }
         if (chapters.isEmpty() && unavailable) {
-            throw new BookUnavailableException(bookUrl);
+            throw new BookUnavailableException(bookUrl + why);
         }
         return chapters.done("akniga book" + why);
     }
@@ -1185,7 +1202,7 @@ public final class Akniga implements SourceParser {
     /** The {@code hres} of a {@code /ajax/b/<bid>} answer as {@link #decryptHres} reads it; "" when it has none. */
     private static String hres(JsonObject book) {
         JsonElement hres = book.get("hres");
-        return hres == null ? "" : hres.isJsonPrimitive() ? hres.getAsString() : hres.toString();
+        return hres == null || hres.isJsonNull() ? "" : hres.isJsonPrimitive() ? hres.getAsString() : hres.toString();
     }
 
     /** {@code url} when it is what the player accepts as a stream, absolute; else "". */
@@ -1423,7 +1440,7 @@ public final class Akniga implements SourceParser {
     public static ArrayList<OtherSourceModel.Hit> parseSearch(Document doc) {
         return each(doc.select(".content__main__articles--item"), book -> {
             if (book.selectFirst("a[href$=/paid/]") != null
-                    || "Фрагмент".equals(Html.text(book, ".caption__article-preview"))) {
+                    || SOLD.contains(Html.text(book, ".caption__article-preview"))) {
                 return null;
             }
             String author = "";

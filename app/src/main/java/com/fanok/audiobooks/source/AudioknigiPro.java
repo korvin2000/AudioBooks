@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.model.BookPages;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -338,7 +339,8 @@ public final class AudioknigiPro implements SourceParser {
 
     /**
      * The playlist URL of a book page ({@code data-ap-ajax}). A page without one that carries the LitRes trial fragment
-     * (or a takedown notice) is a {@link BookRemovedException}, any other an {@link IllegalStateException}.
+     * is a {@link FragmentOnlyException}, one with a takedown notice a {@link BookRemovedException}, any other an
+     * {@link IllegalStateException}.
      */
     public static String playlistUrl(Document doc, String bookUrl) {
         Element player = doc.selectFirst("#vk-player-inline[data-ap-ajax]");
@@ -349,7 +351,10 @@ public final class AudioknigiPro implements SourceParser {
     }
 
     private static IllegalStateException unavailable(Document doc, String bookUrl) {
-        if (doc.selectFirst("a.full-litres") != null || BookRemovedException.isNotice(doc.text())) {
+        if (doc.selectFirst("a.full-litres") != null) {
+            return new FragmentOnlyException(bookUrl);
+        }
+        if (BookRemovedException.isNotice(doc.text())) {
             return new BookRemovedException(bookUrl);
         }
         return new IllegalStateException("audioknigi.pro page has no playlist: " + bookUrl);
@@ -358,11 +363,14 @@ public final class AudioknigiPro implements SourceParser {
     /** The chapters of a playlist answer {@code {"id":<news id>,"encoded":"..."}}; one MP3 each, no durations. */
     public static ArrayList<AudioPOJO> parseTracks(String json, String bookName) {
         JsonObject answer = Json.object(json);
-        return parsePlaylist(decode(Json.string(answer, "encoded"), Json.string(answer, "id")), bookName);
+        return parsePlaylist(decode(Json.string(answer, "encoded"), Json.string(answer, "id")), SERVER, bookName);
     }
 
-    /** The decoded playlist: {@code [{title, file}]}; an item that is not a chapter is skipped, not the list. */
-    static ArrayList<AudioPOJO> parsePlaylist(String decoded, String bookName) {
+    /**
+     * The decoded playlist: {@code [{title, file}]}, files resolved against {@code base}; an item that is not a
+     * chapter is skipped, not the list.
+     */
+    static ArrayList<AudioPOJO> parsePlaylist(String decoded, String base, String bookName) {
         String playlist = decoded.replace("&quot;", "\"").replace("&#34;", "\"").replace("&amp;", "&").trim();
         JsonArray items;
         try {
@@ -371,7 +379,7 @@ public final class AudioknigiPro implements SourceParser {
             // older answers escape every quote of the list (\"title\":...)
             items = Json.array(asList(playlist.replaceAll("\\\\+\"", "\"").replace("\\'", "'")));
         }
-        Chapters chapters = new Chapters(bookName, "");
+        Chapters chapters = new Chapters(bookName, base);
         int[] numbered = {0};
         chapters.each(items, item -> {
             JsonObject o = item.getAsJsonObject();

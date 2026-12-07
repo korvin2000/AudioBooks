@@ -9,7 +9,6 @@ import static com.fanok.audiobooks.source.Html.text;
 import static com.fanok.audiobooks.source.Json.object;
 import static com.fanok.audiobooks.source.Players.playerScript;
 
-import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.OtherArtistModel;
 import com.fanok.audiobooks.model.OtherSourceModel;
@@ -553,15 +552,11 @@ public final class Izibuk implements SourceParser {
 
     /**
      * The {@code new XSPlayer({...})} playlist: files under {@code mp3_url_prefix}, signed with {@code sign}. A LitRes
-     * trial (a {@code litres.ru} track, «Ознакомительный фрагмент») is a {@link BookRemovedException}.
+     * trial (a {@code litres.ru} track, «Ознакомительный фрагмент») is told by {@link Players#xsTracks}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
-        ArrayList<AudioPOJO> tracks = Players.xsTracks(object(playerScript(doc, "new XSPlayer(", '{')), bookUrl,
+        return Players.xsTracks(object(playerScript(doc, "new XSPlayer(", '{')), bookUrl,
                 text(doc.selectFirst("[itemprop=name]")), "izibuk player");
-        if (tracks.get(0).getUrl().contains("litres.ru/")) {
-            throw new BookRemovedException(bookUrl);
-        }
-        return tracks;
     }
 
     /** The series block of the book page, the open book included (without a link). */

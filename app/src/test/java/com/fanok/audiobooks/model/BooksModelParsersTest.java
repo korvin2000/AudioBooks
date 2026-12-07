@@ -139,7 +139,7 @@ public class BooksModelParsersTest {
     @Test
     public void aknigaSearchPageHasNextButton() throws IOException {
         ProviderPage<BookPOJO> page = Akniga.parseListing(fixture("akniga/search-1984-p1.html", Url.SERVER_AKNIGA), 1);
-        assertEquals(12, page.items.size());
+        assertEquals("two licensed books left out", 10, page.items.size());
         assertTrue(page.hasMore);
     }
 

@@ -8,6 +8,7 @@ import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookPageFixtures;
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.OtherSourceModel;
 import com.fanok.audiobooks.net.JsonPage;
 import com.fanok.audiobooks.pojo.AudioPOJO;
@@ -528,8 +529,8 @@ public class Lis10bookTest {
             // donorTier "fragment": refused before its playlist is asked for (no network here)
             SITE.tracks(book("book-fragment.json", "tajnaya-krasota"), API + "books/tajnaya-krasota");
             fail("a fragment is not the book");
-        } catch (BookRemovedException expected) {
-            assertEquals(url, expected.getMessage());
+        } catch (FragmentOnlyException expected) {
+            assertEquals(new FragmentOnlyException(url).getMessage(), expected.getMessage());
         }
         assertEquals("Тайная красота",
                 SITE.parseDescription(book("book-fragment.json", "tajnaya-krasota")).getTitle());

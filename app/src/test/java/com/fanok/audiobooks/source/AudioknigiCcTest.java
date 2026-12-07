@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.DescriptionPOJO;
@@ -373,8 +374,8 @@ public class AudioknigiCcTest {
         try {
             parser.tracks(doc, url);
             fail("LitRes trial only");
-        } catch (BookRemovedException expected) {
-            assertEquals(url, expected.getMessage());
+        } catch (FragmentOnlyException expected) {
+            assertEquals(new FragmentOnlyException(url).getMessage(), expected.getMessage());
         }
     }
 

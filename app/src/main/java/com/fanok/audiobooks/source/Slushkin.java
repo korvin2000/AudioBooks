@@ -45,7 +45,8 @@ import java.util.regex.Pattern;
  * <li>author, reader, series: {@code /xfsearch/avtor|ozv|cikl/<slug>/}, the index's page scheme; there is no index of
  * all authors or readers, the drawer opens the app's built-in lists.</li>
  * <li>book {@code /<id>-<slug>.html}: the "Автор/Чтец/Цикл/Время" list, "Жанры", the series' books, "Похожие",
- * likes and dislikes. Playerjs with an inline {@code file} list of unsigned MP3s that need no Referer. No comments
+ * likes and dislikes. The «audiobook-player» launcher's {@code data-tracks} (Playerjs's inline {@code file} list on
+ * older copies) of unsigned MP3s that need no Referer. No comments
  * seen.</li>
  * </ul>
  */
@@ -230,9 +231,11 @@ public final class Slushkin implements SourceParser {
 
     // ---------------------------------------------------------------- helpers
 
-    /** The heading's title without the " - Author" that follows it. */
+    /** The heading's title without the " - Author" that follows it; since December 2026 the book's schema name. */
     private static String title(Document doc) {
-        return text(doc, "h1.page__title [itemprop=name]");
+        String heading = text(doc, "h1.page__title [itemprop=name]");
+        Element meta = doc.selectFirst("#page > meta[itemprop=name]");
+        return !heading.isEmpty() || meta == null ? heading : meta.attr("content").trim();
     }
 
     /** The genre links' names, "Ужасы, Мистика"; "" without the row. */

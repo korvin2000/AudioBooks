@@ -69,7 +69,6 @@ public class OtherSourceModelTest {
     public void everySearchFixtureFindsTheSameBook() throws IOException {
         BookPOJO withReader = book("Ночной дозор", "Сергей Лукьяненко", "Александр Кокшаров");
         String[][] expected = {
-                {"AKNIGA", "https://akniga.org/sergey-lukyanenko-nochnoy-dozor-2011"},
                 {"IZIBUK", "https://izib.uk/art1439"},
                 {"ABMP3", "https://audiobook-mp3.com/audio-3926-nochnojj-dozor-1"},
                 {"BAZA_KNIG", "https://baza-knig.top/fantastika-fentezii/31-lukyanenko-sergey-nochnoy-dozor.html"},
@@ -82,6 +81,12 @@ public class OtherSourceModelTest {
             assertEquals(row[0], row[1], found == null ? null : found.getUrl());
             assertTrue(found.getName(), found.getName().equalsIgnoreCase(OtherSourceModel.label(site)));
         }
+        // akniga lists this reading only under «Подписка», which is skipped; its free «Ночной дозор» is found
+        assertNull(OtherSourceModel.pickSameBook(Provider.AKNIGA,
+                OtherSourceModel.parseSearch(Provider.AKNIGA, search(Provider.AKNIGA)), withReader));
+        assertEquals("https://akniga.org/uoters-sara-nochnoy-dozor", OtherSourceModel.pickSameBook(Provider.AKNIGA,
+                OtherSourceModel.parseSearch(Provider.AKNIGA, search(Provider.AKNIGA)),
+                book("Ночной дозор", "Сара Уотерс", "Ирина Ерисанова")).getUrl());
         // knigavuhe lists this reading only as a LitRes fragment, which is skipped
         assertNull(OtherSourceModel.pickSameBook(Provider.KNIGAVUHE,
                 OtherSourceModel.parseSearch(Provider.KNIGAVUHE, search(Provider.KNIGAVUHE)), withReader));

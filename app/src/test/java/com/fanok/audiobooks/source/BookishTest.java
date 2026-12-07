@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -574,7 +575,8 @@ public class BookishTest {
                 parser.tracks(fixture(name, url), url);
                 fail(name + " has no audio");
             } catch (BookRemovedException expected) {
-                assertEquals(url, expected.getMessage());
+                assertEquals(name, name.contains("litres"), expected instanceof FragmentOnlyException);
+                assertTrue(expected.getMessage(), expected.getMessage().startsWith(url));
             }
         }
         try {

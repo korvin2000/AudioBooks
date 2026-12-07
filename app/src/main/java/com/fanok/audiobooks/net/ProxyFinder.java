@@ -339,7 +339,7 @@ public final class ProxyFinder {
                     finder = new ProxyFinder(prefs, new OkNetwork(), handler::post,
                             Executors.newSingleThreadExecutor(daemon("proxy-finder")),
                             () -> !Consts.isOffline(app), () -> targetOf(prefs), System::currentTimeMillis,
-                            new Random(), ProxySources.ALL, PROBE_THREADS, App::evictConnections);
+                            new Random(), ProxySources.ALL, PROBE_THREADS, AppProxy::routeChanged);
                     instance = finder;
                 }
             }

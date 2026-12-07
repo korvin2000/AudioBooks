@@ -17,7 +17,7 @@ key (shared by a LINK, for friends' objects) and pair keys (LINK, MSG). Encrypti
 Ed25519 signature covers the ciphertext. Library: BouncyCastle lightweight API (`bcprov-jdk18on`), no JCA provider.
 
 Data travels as signed TR/1 objects (≤600 B) through any reachable store: the PHP relay (ops INFO, SYNC, CARDS, FIND),
-its Cloudflare door, an optional user proxy, the relay's read-only public Yandex Disk "window", and the BitTorrent DHT
+its Cloudflare door, the app's proxy in use (`AppProxy.inUse`: built-in or the automatic mode's), the relay's read-only public Yandex Disk "window", and the BitTorrent DHT
 (BEP 44). A project key pinned in `friends/Project.java` signs the MANIFEST of entry points.
 
 **The relay, the door, the window tooling, the protocol guide and the reference code live in a separate project,

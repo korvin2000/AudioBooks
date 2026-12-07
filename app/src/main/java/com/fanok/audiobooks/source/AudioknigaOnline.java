@@ -9,7 +9,7 @@ import static com.fanok.audiobooks.source.Html.text;
 
 import androidx.annotation.Nullable;
 
-import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.BookPages;
 import com.fanok.audiobooks.model.OtherSourceModel;
@@ -243,11 +243,11 @@ public final class AudioknigaOnline implements SourceParser {
         return parseRecommendations(page);
     }
 
-    /** The Playerjs playlist; a book the site only sells is taken down. */
+    /** The Playerjs playlist; a book the site only sells is a {@link FragmentOnlyException}. */
     @Override
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
         if (soldOnly(page)) {
-            throw new BookRemovedException(base);
+            throw new FragmentOnlyException(base);
         }
         return encoded(Players.loadPlayerjs(page, base, text(page, "h1.short-title")));
     }

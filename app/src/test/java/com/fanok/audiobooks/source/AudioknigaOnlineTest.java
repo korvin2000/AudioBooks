@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.OtherSourceModel;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -609,8 +610,8 @@ public class AudioknigaOnlineTest {
             try {
                 parser.tracks(doc, url);
                 fail(name + " has no player");
-            } catch (BookRemovedException expected) {
-                assertEquals(url, expected.getMessage());
+            } catch (FragmentOnlyException expected) {
+                assertEquals(new FragmentOnlyException(url).getMessage(), expected.getMessage());
             }
         }
         Document noPlayer = Jsoup.parse("<h1 class=short-title>x</h1>", BOOK);

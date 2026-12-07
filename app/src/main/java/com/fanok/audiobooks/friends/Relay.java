@@ -19,6 +19,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -80,8 +82,9 @@ final class Relay implements Sync.Transport {
             .build();
     /** By way out, fresh connections and lenient TLS; dropped, with their connections, when the proxy changes. */
     private final Map<String, OkHttpClient> clients = new HashMap<>();
-    /** The app's proxy the clients were built for, null when none is used. */
-    private ProxyConfig proxy;
+    /** The app's proxy the clients were built for, null when none is used, and that with the built-in one's login. */
+    private Proxy proxy;
+    private List<Object> proxyKey;
     private String net = "";
     /** What the last answer came through ("узел", "дверь", "прокси"); calls made, for pacing; the check's end. */
     String label;
@@ -188,6 +191,10 @@ final class Relay implements Sync.Transport {
                 } else {
                     silent.remove(o.route.id());
                     routes.seen(o.route, net, System.currentTimeMillis(), o.answer != null, o.ms);
+                    if (o.answer == null) {
+                        Log.i(TAG, "probe " + o.route.label() + " " + java.net.URI.create(o.route.url).getHost() + ": "
+                                + o.error); // why a line of the map says "нет ответа"
+                    }
                 }
             }
         } catch (InterruptedException e) {
@@ -232,21 +239,33 @@ final class Relay implements Sync.Transport {
         routes.seen(route, net, System.currentTimeMillis(), false, ms);
     }
 
-    /** The ways out now: the device's own ("") and, when the user set one up, the app's proxy (its label). */
+    /**
+     * The ways out now: the device's own ("") and, while the app takes its sources through a proxy, that proxy (its
+     * label): the built-in one, or the automatic mode's verified one, the proxy the user sees working.
+     */
     List<String> vias() {
         List<String> vias = new ArrayList<>(Collections.singletonList(""));
-        ProxyConfig now = AppProxy.configured() && !AppProxy.MODE_OFF.equals(AppProxy.mode()) ? AppProxy.custom() : null;
-        if (!java.util.Objects.equals(now, proxy)) { // any part of it, its login included
+        Proxy now = AppProxy.inUse();
+        List<Object> key = now == null ? null : Arrays.asList(now, AppProxy.custom());
+        if (!java.util.Objects.equals(key, proxyKey)) { // another proxy, or the built-in one's login changed
             proxy = now;
+            proxyKey = key;
             for (OkHttpClient c : clients.values()) {
                 c.connectionPool().evictAll(); // a pooled connection keeps the proxy it was opened through
             }
             clients.clear();
         }
         if (proxy != null) {
-            vias.add(proxy.label());
+            vias.add(label(proxy));
         }
         return vias;
+    }
+
+    /** {@code type://host:port}, as {@link ProxyConfig#label}: the built-in proxy's routes keep their stored ids. */
+    static String label(Proxy proxy) {
+        InetSocketAddress at = (InetSocketAddress) proxy.address();
+        return (proxy.type() == Proxy.Type.HTTP ? ProxyConfig.TYPE_HTTP : ProxyConfig.TYPE_SOCKS) + "://"
+                + at.getHostString() + ":" + at.getPort();
     }
 
     /** The client this module reads {@code url} with on the way out {@code via} (one of {@link #vias}). */
@@ -400,8 +419,9 @@ final class Relay implements Sync.Transport {
 
     /**
      * The client of a route: the device's own way ({@link AppProxy#deviceClient}, never the app's selector) or the
-     * app's proxy with its login, never the automatic mode's public proxies; for Russia and an unknown region a new
-     * connection for every request to a door.
+     * app's proxy (the built-in one with its login, or the automatic mode's, without; never the selector, so a failure
+     * here never moves the proxy the books play through); for Russia and an unknown region a new connection for every
+     * request to a door.
      */
     private OkHttpClient client(Routes.Route route, boolean lenient) {
         RegionCheck.Result region = AppRegion.last(app);
@@ -411,7 +431,7 @@ final class Relay implements Sync.Transport {
         OkHttpClient client = clients.get(key);
         if (client == null) {
             OkHttpClient.Builder b = route.via.isEmpty() ? AppProxy.deviceClient(base).newBuilder()
-                    : base.newBuilder().proxy(proxy.toProxy()).proxyAuthenticator(AppProxy::proxyLogin)
+                    : base.newBuilder().proxy(proxy).proxyAuthenticator(AppProxy::proxyLogin)
                             .addNetworkInterceptor(AppProxy::keepProxyLoginToProxy);
             if (fresh) {
                 b.connectionPool(new ConnectionPool(0, 1, TimeUnit.SECONDS));

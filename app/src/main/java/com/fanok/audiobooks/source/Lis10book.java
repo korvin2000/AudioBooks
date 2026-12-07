@@ -4,6 +4,7 @@ import static com.fanok.audiobooks.source.Json.arrayOf;
 import static com.fanok.audiobooks.source.Json.string;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.FragmentOnlyException;
 import com.fanok.audiobooks.model.OtherSourceModel;
 import com.fanok.audiobooks.net.JsonPage;
 import com.fanok.audiobooks.net.SiteHttp;
@@ -264,13 +265,13 @@ public class Lis10book implements SourceParser {
         return parseRecommendations(page);
     }
 
-    /** The playlist of the book; a book kept for premium donors is a {@link BookRemovedException}. */
+    /** The playlist of the book; a book kept for premium donors (a fragment here) is a {@link FragmentOnlyException}. */
     @Override
     public ArrayList<AudioPOJO> tracks(Document page, String base) throws IOException {
         JsonObject book = object(page);
         String slug = string(book, "slug");
         if ("fragment".equals(string(book, "donorTier"))) {
-            throw new BookRemovedException(bookUrl(slug));
+            throw new FragmentOnlyException(bookUrl(slug));
         }
         return parseTracks(SiteHttp.getJson(site.server + "/api/p/" + slug), bookUrl(slug));
     }
@@ -635,12 +636,15 @@ public class Lis10book implements SourceParser {
 
     /**
      * The playlist of {@code bookUrl}: an MP3 per chapter, without durations. A playlist the site blocks (premium
-     * only) or cuts to a fragment is a {@link BookRemovedException}.
+     * only) is a {@link BookRemovedException}, one it cuts to a fragment a {@link FragmentOnlyException}.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document playlist, String bookUrl) {
         JsonObject o = object(playlist);
-        if (flag(o, "blocked") || flag(o, "fragment")) {
+        if (flag(o, "blocked")) {
             throw new BookRemovedException(bookUrl);
+        }
+        if (flag(o, "fragment")) {
+            throw new FragmentOnlyException(bookUrl);
         }
         Players.Chapters chapters = new Players.Chapters(string(o, "title"), bookUrl);
         chapters.each(arrayOf(o, "chapters"), item -> {

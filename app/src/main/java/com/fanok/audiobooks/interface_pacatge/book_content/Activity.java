@@ -91,11 +91,13 @@ public interface Activity extends MvpView {
     void showToast(String s);
 
     /**
-     * The chapters could not be loaded: {@code message} and the full {@code report} (the exception with its stack trace)
-     * in a dialog that can copy it, or {@code message} alone when the user turned the reports off.
+     * The chapters could not be loaded: {@code message} in a dialog with «Повторить» and «Найти в других источниках»,
+     * and the full {@code report} (the exception with its stack trace) it can copy unless the user turned the reports
+     * off. A null {@code report}: the site says the book is gone (taken down, only a video or a sold fragment),
+     * nothing to retry; {@code fragment}: the sold book's trial can be listened to («Слушать фрагмент»).
      */
     @StateStrategyType(OneExecutionStateStrategy.class)
-    void showLoadError(String message, String report);
+    void showLoadError(String message, @androidx.annotation.Nullable String report, boolean fragment);
 
     /** The book's site refused the app with its browser check: «Пройти» (passed, the book loads again), offered once. */
     @StateStrategyType(OneExecutionStateStrategy.class)

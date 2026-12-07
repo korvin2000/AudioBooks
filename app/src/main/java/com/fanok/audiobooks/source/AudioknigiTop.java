@@ -344,7 +344,7 @@ public final class AudioknigiTop implements SourceParser {
     public static ArrayList<AudioPOJO> parseTracks(String json, String bookName) {
         String playlist = Json.string(Json.object(json), "playlist")
                 .replaceAll("\"title\"\\s*:\\s*\"(\\d+)\\s+[a-z0-9_-]+\"", "\"title\":\"$1\"");
-        return AudioknigiPro.parsePlaylist(playlist, bookName);
+        return AudioknigiPro.parsePlaylist(playlist, SERVER, bookName);
     }
 
     // ---------------------------------------------------------------- helpers
