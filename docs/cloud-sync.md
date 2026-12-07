@@ -11,7 +11,7 @@
 Весь код — пакет `app/src/main/java/com/fanok/audiobooks/sync/`; приложение о нём знает в двух местах:
 `App.onCreate` → `CloudSync.install(this)` и пункт `preferences.xml` с `android:fragment=…sync.SyncSettingsFragment`
 (тест `SyncBoundaryTest` следит, чтобы других ссылок не появилось). Модуль пользуется возможностями приложения, которые
-о нём не знают: `MediaPlayerService.setCheckpointListener`, `BooksDBModel.ACTION_CHANGED`, `FavoritePeople.update`,
+о нём не знают: `MediaPlayerService.addCheckpointListener`, `BooksDBModel.ACTION_CHANGED`, `FavoritePeople.update`,
 время в `Checkpoint`.
 
 | Класс | Роль |
@@ -30,7 +30,9 @@
 CloudService` (id, название, `available`, `signIn`, `open`), строка в `CloudSync.SERVICES`, название в
 `strings_sync.xml`. **Убрать облако**: удалить класс и строку; у пользователей, подключивших его, синхронизация
 считается выключенной. **Убрать модуль**: удалить пакет `sync`, строку в `App`, пункт в `preferences.xml`,
-`strings_sync.xml`, `sync_preferences.xml`, зависимость `play-services-auth`, `YANDEX_CLIENT_ID` и keep-правила `sync`.
+`strings_sync.xml`, `sync_preferences.xml`, зависимости `play-services-auth` и `com.yandex.android:authsdk`,
+`YANDEX_CLIENT_ID` (`buildConfigField` и `manifestPlaceholders` в `app/build.gradle`), keep-правила `sync` и
+`com.yandex.authsdk` в `proguard-rules.pro`.
 
 Проект и решения: `tasks/cloud-sync.md`.
 
@@ -102,8 +104,9 @@ WebDAV не подходит: с 22.06.2026 он доступен только �
 ## Устройство
 
 - Файл `audiobooks-sync.json.gz` (Google: скрытая `appDataFolder`; Яндекс: `app:/`) — JSON в gzip: `v` (версия
-  формата), `seq` (векторные часы записей по устройствам), `books` (метаданные книг, без аннотации), `fav`, `hist`
-  (url → время открытия), `people`, `pos` (url → глава, мс, время, название главы), `prefs` (настройки текстом).
+  формата), `seq` (векторные часы записей по устройствам), `at` (время записи), `books` (метаданные книг, без
+  аннотации), `fav`, `hist` (url → время открытия), `people`, `pos` (url → глава, мс, время, название главы), `prefs`
+  (настройки текстом).
   Неизвестные поля новой версии формата сохраняются при перезаписи; файл с большей версией приложение не перезаписывает.
 - Слияние трёхстороннее: с локальной копией последнего согласованного состояния (`noBackupFilesDir/sync-base.json.gz`,
   вне Auto Backup). Изменённое с одной стороны берётся оттуда, включая удаление; с двух — правка сильнее удаления,

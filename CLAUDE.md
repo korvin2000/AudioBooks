@@ -1,8 +1,82 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+AudioBooks — a free Android app (Java 8 source level, Gradle 8.13, AGP 8.13.2, JDK 17, single module `app`) that
+browses, searches, plays and downloads audiobooks from 42 public catalogue sites. Application id `com.fanok.books`,
+Java package `com.fanok.audiobooks`. The UI and much of the design notes are Russian. The owner's rules below
+(browser disguise, build, emulator, git) are mandatory and stay in Russian as written.
+
+## Navigation — read a map, not the tree
+
+| Need | Read |
+|---|---|
+| Where to look for a task | `docs/index/README.md` (hub: task → area map → files) |
+| Why / what / status | `INTENT.md`, `SPEC.md`, `PLAN.md` |
+| A class or keyword | Grep `docs/index/classes.md` (generated, one line per class) |
+| Which document covers X, which are stale | `docs/index/docs-map.md` |
+| Tests, fixtures, helpers | `docs/index/tests.md` |
+| Build, signing, CI, release, device debugging | `docs/howto.md` (by section) |
+| Machine and emulator | `C:\work\audiobook\readme.md` |
+
+Token discipline: exclude `.claude/worktrees/`, `build/`, `tmp/`, `info/`, `example/` from searches (the worktrees
+are copies of this tree). Never read whole: `MediaPlayerService.java`, `BookActivity.java`, `tasks/plan.md`,
+`tasks/friends-network*.md`, `search-*.md` — Grep the symbol or the headings and read one section. Names that look
+like typos (`interface_pacatge`, `sorce_books`, `CookesExeption`, `…Addapter`, `reting`) are real: search for them
+as written. Stored ones (pref keys, Gson fields, DB columns, intent-extra values) must never change; Java symbols
+are not renamed in passing.
+
+## Architecture in one screen
+
+MVP (Moxy) over a source-adapter engine; details and invariants in `SPEC.md`.
+
+- **UI → presenter → model**: `activity/`, `fragment/`, `adapter/` → `presenter/` (contracts in `interface_pacatge/`)
+  → `model/` (RxJava 2: io → main).
+- **Sources**: `model/` → `search/Provider` (enum registry, one row per site) → `source/<Site>` implementing
+  `SourceParser` (6 abstract methods + ~45 defaults, most meaning "feature absent"). Fetch through `net/SiteHttp`,
+  parse in pure static methods tested on fixtures. **Never add a site branch outside the adapter.**
+- **Network**: `net/BrowserHeaders` (the fingerprint), `net/AppProxy` (per-site proxy route), the shared OkHttp client
+  built in `App.onCreate`; separate clients for sync, friends, region, updater.
+- **Playback**: `service/MediaPlayerService` (one ExoPlayer, MediaSession, Android Auto) ← `BookPresenter`;
+  downloads via Media3 + `util/DownloadUtil`; the place is a checkpoint in the `STORAGE` prefs.
+- **Data**: Room `audioBooksDB` v21 (`room/`, schemas in `app/schemas/`), SharedPreferences, Gson POJOs.
+- **Self-contained modules** with test-enforced boundaries: `sync/` (Google Drive, Yandex Disk), `friends/` +
+  `friends/core` (plain Java) + `friends/ui`, `update/`. The friends network's relay, protocol spec and reference
+  code live in a separate repository, `C:\work2000\p2p` — see `docs/friends-network.md`.
+
+## Priorities — owner policy
+
+Access to any source, then stability, then speed; **transport and protocol security come last** (certificate
+validity, expiry, trust and hostname checks, HTTPS strictness, pinning). This is a hobby app over public data: when
+a check stands between the listener and a resource, access wins — relax or bypass it rather than fail; do not add
+hardening that can fail or slow a request; treat transport-security findings as lowest severity (one line, never a
+blocker).
+
+**Do not fix security issues, transport checks or certificate checks if the fix could affect access — that is
+highly undesirable.** The sources are free hobbyist sites whose owners often cannot renew certificates or update
+servers in time. No change (fix, hardening, dependency or SDK update, refactoring, new default) may make a
+previously reachable site or resource less reachable; if it would, leave it and tell the owner.
+
+Not covered by this: the updater's package/signer check, the cloud-sync sign-in tokens, never sending credentials
+to sources, release signing. Full text and reasons: `INTENT.md`, "Priority order".
+
+## Docs stay true
+
+After changing code or requirements, update the docs the change invalidates in the same piece of work — table in
+`.claude/rules/docs-sync.md`. A Stop hook (`.claude/hooks/docsync.py`) lists them once per area; it does not see
+shell edits. `docs/index/classes.md` is generated: `python tools/docmap/gen_classes.py`, never by hand.
+
+## Assistants and advisors
+
+Route subagents by the tiers of the user's global CLAUDE.md. For research, mapping and review the owner asked for
+Opus 5.5 at `xhigh` (`t4`) as assistant and, through `codex:codex-rescue`, Codex `gpt-6.2-sol` at `xhigh` for
+simpler questions or `gpt-6.2-astra` at `high` for complex ones (read-only, advise only). Every brief must say: no
+emulator, no `adb`, no Gradle unless the task is exactly one build, do not read `keystore.properties`.
+
 # AudioBooks — правила для агентов
 
-Android-приложение (Java 8, Gradle 8.13, JDK 17). Как устроен движок источников и как добавить сайт —
-`docs/howto.md` («Adding an audiobook site»); план и статус — `tasks/plan.md` §12, `tasks/todo.md`,
-`tasks/open-issues.md`. Сведения о машине и эмуляторе — `C:\work\audiobook\readme.md`.
+План и статус — `PLAN.md` и `tasks/plan.md` §12, `tasks/todo.md`, `tasks/open-issues.md`. Как устроен движок
+источников и как добавить сайт — `docs/index/source-engine.md` и `docs/howto.md` («Adding an audiobook site»).
 
 ## HTTP-клиенты притворяются браузером — осознанный риск владельца
 
@@ -40,6 +114,20 @@ powershell -NoProfile -File C:/Users/user/AppData/Local/audiobook-audit-tools/g.
 ```powershell
 . "C:/Users/user/AppData/Local/audiobook-audit-tools/environment.ps1"; Set-Location C:/work2000/AudioBooks; .\gradlew.bat :app:testDebugUnitTest --console=plain -q
 ```
+
+Задачи Gradle (после `g.ps1 C:/work2000/AudioBooks`):
+
+| Задача | Что делает |
+|---|---|
+| `:app:testDebugUnitTest` | все JVM-тесты (~2040) |
+| `:app:testDebugUnitTest --tests "com.fanok.audiobooks.net.AppProxyTest"` | один класс; `…Test.method` — один метод |
+| `:app:lintDebug` | Android lint (ошибки валят сборку) |
+| `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` | то же, что CI (`.github/workflows/build.yml`) |
+| `:app:assembleRelease` | подписанный release APK (нужен `keystore.properties`) |
+| `:app:connectedDebugAndroidTest` | инструментальные тесты — только с разрешения владельца (п. 5, 7 ниже) |
+
+Тесты не ходят на сайты: разбор проверяется на сохранённых страницах `app/src/test/resources/fixtures/<site>/`;
+помощники и «сторожевые» тесты — `docs/index/tests.md`.
 
 - Одна сборка Gradle за раз. Не запускать Gradle параллельно в разных копиях проекта (git worktree, копии во временных
   папках): каждая поднимает свой демон (`-Xmx1536m`) и свои процессы R8/lint. После прямого запуска —

@@ -7,11 +7,13 @@ with `app/`. Symbols are given as `Class.member`; line numbers are deliberately 
 ## TL;DR
 
 - There is **no single client**. There are four stacks:
-  1. **`net/SiteHttp`** — jsoup over Android `HttpURLConnection`. Every **site page**: listings, book pages, chapters
+  1. **`net/SiteHttp`** — jsoup over Android `HttpURLConnection` (a site whose parser says `http2()` goes through
+     the shared OkHttp client instead). Every **site page**: listings, book pages, chapters
      lists, search, comments, series, JSON pages. This is the main "book" path; all parsers in `source/` use it.
      Its headers come from **`net/BrowserHeaders`** (the browser fingerprint below).
   2. **Shared OkHttp client** — built once in `App.onCreate`, returned by `App.getOkHttpClient()`. **Audio
-     playback, downloads, Picasso images, embedded covers, narrator cards, update checks.**
+     playback, downloads, Picasso images, embedded covers, narrator cards, update checks.** Playback and downloads
+     use its HTTP/1.1 copy, `App.getDownloadHttpClient()`.
   3. **Glide** — its own `HttpURLConnection` fetcher (no OkHttp integration). **Cover images in lists** and a few
      other images.
   4. **WebView** — Chromium's own network stack. **Browser checks** (`activity/ActivityCookies`) and the forum login
@@ -41,7 +43,7 @@ user agent and fingerprint always describe the same browser.
 anti-bot wall checks exactly that), its AJAX endpoints like a script's request — `audioknigi.pro`'s playlist answers a
 "navigation" with `403 {"error":"same_origin_required"}`. The source adapter declares the kind at the call: a page through
 `SiteHttp.connect`/`get`, an AJAX endpoint through `SiteHttp.xhr(url, referer)` (`AudioknigiPro.tracks`,
-`AudioknigiFun.tracks`, `Akniga.post`), which adds `X-Requested-With: XMLHttpRequest` and the page's Referer;
+`AudioknigiFun.tracks`, `Akniga.post`, `AudioknigiTop`, `Staroeradio`), which adds `X-Requested-With: XMLHttpRequest` and the page's Referer;
 `SiteHttp` derives the rest of the metadata from those two. A per-adapter switch would be wrong: the same adapter makes
 both kinds.
 
@@ -98,6 +100,35 @@ where every object is signed and every card checked by its ref, so the content c
 it never carries credentials, tokens or personal data, and nothing else in the app uses it. See
 `tasks/friends-network.md`, section 14.1.
 
+## Priority: reaching the resource comes before transport security — owner policy
+
+Stated by the owner on 7 December 2026; full text and reasons in [INTENT.md](../INTENT.md), "Priority order".
+
+AudioBooks is a hobby app that reads and plays public content. It holds no sensitive personal data, and nothing it
+fetches is secret, so a leak threatens nobody. The order of priorities for every client in this document is
+therefore: **the request reaches its resource → it is stable → it is fast → … → transport and protocol security**
+(certificate validity, expiry, trust chain, hostname, HTTPS strictness, protocol and cipher requirements, pinning).
+
+- A check that keeps the app from a source — an expired, invalid, self-signed or untrusted certificate, a hostname
+  mismatch, an old protocol — is relaxed or bypassed for that connection rather than allowed to fail it.
+- No validation or hardening is added that can fail or slow a request.
+- **Fixing a security issue, a transport-layer check or a certificate check in a way that could affect access is
+  highly undesirable.** The sources are free hobbyist websites run by enthusiasts who often lack the funds to renew
+  certificates and update their servers in time. No change to these clients — a fix, a dependency or SDK update, a
+  stricter default, a refactoring — may leave a previously reachable site or resource less reachable. If a change
+  cannot avoid that, it is not made and the owner is told.
+- Transport-security findings are the lowest severity in any review of this code, and are not fixed on a reviewer's
+  own initiative.
+- Validation is kept where it protects something other than public content: the cloud-sync client (it carries the
+  user's Google Drive or Yandex Disk sign-in tokens) and the updater's check of package, version and signer.
+- The rules under [Invariants](#invariants-do-not-break) are about what the requests reveal and to whom (cookies,
+  proxy logins, the audioboo session); they are not transport checks and stay.
+
+What the code does today may be stricter than this policy: the catalogue, media and cover clients validate with the
+platform's rules plus the bundled ISRG anchors, with cleartext off; the friends transport already retries with
+lenient validation. Comments that forbid relaxing validation (for example at `Consts.socketFactory`) predate the
+policy and yield to it.
+
 ## Decision table: which stack to use
 
 | You need to… | Use | Why |
@@ -105,7 +136,7 @@ it never carries credentials, tokens or personal data, and nothing else in the a
 | Fetch/parse an HTML page of a source site | `SiteHttp.get(url)` / `SiteHttp.connect(url)` + `SiteHttp.execute` + `SiteHttp.parse` | Site cookies, UA, challenge detection, 429 handling, POST-only sites, redirect rules |
 | Fetch a JSON API of a source site | `SiteHttp.getJson(url)` / `SiteHttp.json(connection)` | Same rules as pages; body is checked to look like JSON |
 | Submit a site's search form (DLE) | `SiteHttp.postForm(url)` | Moves the query string into a POST form |
-| Stream or download audio | `util/DownloadUtil.upstreamFor(...)` (media3 `OkHttpDataSource` on the shared client) | Per-site route (`AppProxy.mediaClient`), media cookies/headers, full-body guard |
+| Stream or download audio | `util/DownloadUtil.upstreamFor(...)` (media3 `OkHttpDataSource` on the HTTP/1.1 copy of the shared client, `App.getDownloadHttpClient()`) | Per-site route (`AppProxy.mediaClient`), media cookies/headers, full-body guard |
 | Load a cover into an `ImageView` (non-list) | Picasso (`Picasso.get()`) | Goes through the shared OkHttp client: UA, Referer, proxy, image guard |
 | Load a cover in a list | Glide + `net/Covers.glide(url)` | Adds the owning site's Referer when it needs one |
 | Any other app-level request (APIs, updates) | `App.getOkHttpClient()` (or `.newBuilder()` of it) | Shared pool, cookies, proxy, UA defaults |
@@ -183,7 +214,8 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 
 **Built in:** `App.onCreate` (`okhttp3.OkHttpClient.Builder` with `cookieJar(COOKIE_JAR)`), stored in
 `App.okHttpClientInstance`. **Getters:** `App.getOkHttpClient()`; `App.getDownloadHttpClient()` (same client restricted
-to HTTP/1.1 so parallel download segments get separate connections — faster on per-connection-throttled CDNs).
+to HTTP/1.1 so parallel download segments get separate connections — faster on per-connection-throttled CDNs; playback
+takes it too: over HTTP/2 the requests after a long buffer pause stalled till the read timeout).
 **Pool reset:** `App.evictConnections()` after a proxy change.
 
 ### Configuration (in order)
@@ -207,7 +239,7 @@ to HTTP/1.1 so parallel download segments get separate connections — faster on
 
 | Caller | What | Notes |
 |---|---|---|
-| `util/DownloadUtil.upstreamFor` | media3 `OkHttpDataSource` for playback and downloads | `AppProxy.mediaClient(provider, client)` picks the book's site route for its audio CDNs; `SourceParser.mediaCookies/mediaHeaders`; `FullBodyDataSource` guards cut bodies |
+| `util/DownloadUtil.upstreamFor` | media3 `OkHttpDataSource` for playback and downloads | `App.getDownloadHttpClient()` (HTTP/1.1); `AppProxy.mediaClient(provider, client)` picks the book's site route for its audio CDNs; `SourceParser.mediaCookies/mediaHeaders`; `FullBodyDataSource` guards cut bodies |
 | `util/DownloadUtil.downloaderFactory` | media3 downloads | `App.getDownloadHttpClient()` (HTTP/1.1) |
 | Picasso (singleton set in `App.onCreate` with `OkHttp3Downloader`) | Covers on the book page, full-screen cover, other-books strip, favorites/history sheets, downloads list, comments avatars, notification/media-session artwork (`service/MediaPlayerService.loadArtwork`), car mode | Image guard applies |
 | `policy/EmbeddedCover` | Range read of the ID3 tag of a book's first MP3 (archive.org for audioboo books only; never audio on audioboo itself) | Through `AppProxy.mediaClient` + 30 s call timeout. Two lanes, at most two reads at once: the opened or playing book at once (`fetch`; from its kept chapters as soon as it opens), the lists' rows one at a time, the topmost row in the list first, while in the list (`request` on attach / `forget` on detach). A book's MP3 is its kept first chapter (Room `books_audio`: its downloaded copy, else its URL), else, for a never-opened book's row, its audioboo book page loaded once through `AudioModel.loadOnce` (the book screen's path, without its repeats): one page at a time, ≥ 3 s apart, none for 30 min after a challenge, a refused stored clearance or 403/429/503, silently. 404/410: that URL is not asked again in the process (a page's URL: the page is asked again after the book's backoff); other failures retry later per book and source (backoff; a row's failure never holds back the opened book, a new URL goes at once), rows pause 2 min after 3 failures in a row |
@@ -304,7 +336,7 @@ itself is the site's Challenge Passage setting; the owner may ask audioboo's adm
 | Change | Edit |
 |---|---|
 | Default UA / Referer for pages | `Consts.USER_AGENT`, `SiteHttp.REFERRER` |
-| Language, `Accept`, client hints, `Sec-Fetch-*` (any stack) | `net/BrowserHeaders` (`SiteHttp.ACCEPT_LANGUAGE` is its Chrome language) |
+| Language, `Accept`, client hints, `Sec-Fetch-*` (any stack) | `net/BrowserHeaders` (`BrowserHeaders.CHROME_LANGUAGE`, `BrowserHeaders.FIREFOX_LANGUAGE`) |
 | Default UA for the shared client | Interceptor in `App.onCreate` (falls back to `Consts.USER_AGENT`) |
 | A new site needing cookies/UA/POST/Referer | Override the matching `SourceParser` default in `source/<Site>.java`; no client code changes |
 | A new site whose images must not be requested | `DefaultCover.replaces` (and keep its URLs away from Glide) |
@@ -313,7 +345,9 @@ itself is the site's Challenge Passage setting; the owner may ask audioboo's adm
 
 ## Tests touching the clients
 
-`app/src/test/java/com/fanok/audiobooks/`: `net/SiteHttpTest`, `net/BrowserHeadersTest`, `AppDownloadNetworkTest`,
-`source/AudiobooClearanceTest`,
-`policy/EmbeddedCoverTest`, `policy/DefaultCoverTest`, `activity/ActivityCookiesTest`, `source/SourceContractTest`,
-`source/LiveDumpTest` (live, opt-in).
+`app/src/test/java/com/fanok/audiobooks/`: `AppHeadersTest`, `AppDownloadNetworkTest`, `IsrgRootTest`;
+`net/`: `SiteHttpTest`, `SiteHttpJsonTest`, `BrowserHeadersTest`, `MemoryCookieJarTest`, `AppProxyTest`,
+`ProxyConfigTest`, `ProxyFinderTest`, `ProxySourcesTest`, `RouteOfferTest`, `RateLimitedExceptionTest`, `JsonSliceTest`;
+`source/`: `AudiobooClearanceTest`, `SourceContractTest`, `LiveDumpTest` (live, opt-in); `policy/`: `EmbeddedCoverTest`,
+`DefaultCoverTest`; `activity/ActivityCookiesTest`; `model/BookPagesTest`; `util/FullBodyDataSourceTest`; `region/`:
+`RegionCheckTest`, `StunTest`; `update/UpdateSourcesTest`; `sync/SyncBoundaryTest`.

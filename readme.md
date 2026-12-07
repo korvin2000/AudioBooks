@@ -33,16 +33,20 @@ The idea is simple: bring book discovery, a personal library, and comfortable li
 
 - **Find your next book.** Browse by genre, author, or narrator; search across your chosen sources; explore series and recommendations where available.
 - **Listen online or offline.** Stream a book or download chapters in advance. Manage downloads and see which books are fully or partly saved.
-- **Keep your place.** The player remembers where you stopped and resumes from there; revisit your history and keep books in favorites.
-- **Listen at your own pace.** Adjust playback speed, skip back 10 seconds or forward 30 seconds, and keep listening in the background.
+- **Keep your place.** The player remembers where you stopped and resumes from there; revisit your history, keep books in favorites, and mark moments with bookmarks (`Закладки`).
+- **Listen at your own pace.** Adjust playback speed, set up the rewind buttons in **Player buttons** (`Кнопки плеера`): smooth rewind that speeds up as you hold it (the default) or fixed steps, plus optional chapter buttons; and keep listening in the background.
 - **Wind down comfortably.** Set a sleep timer — the book stops at the chosen moment and continues from there next time — and shape the sound with the equalizer.
 - **Make it yours.** Choose a light, dark, or black theme, change the book list layout, set parental controls, and back up or restore app data.
 - **Listen on a big screen.** Phones, tablets, and Android TV are supported.
-- **Reach blocked catalogs.** If a source website is unavailable in your country, turn on the built-in proxy in **Settings → Proxy** (`Настройки → Прокси`); it covers pages, audio, downloads, and covers. It works only while its proxy server is online.
+- **Listen in the car.** Car mode (`Режим авто`) and Android Auto are supported.
+- **Sync your devices.** Cloud sync (`Облачная синхронизация`) keeps your library and listening positions in step through Google Drive or Yandex Disk.
+- **Listen with friends.** In the friends network (`Сеть друзей`) see what your friends are listening to and exchange messages.
+- **Stay up to date.** The app checks for new versions itself (`Автообновление`).
+- **Reach blocked catalogs.** If a source website is unavailable in your country, choose a proxy in **Settings → Sources and network → Proxy** (`Настройки → Источники и сеть → Прокси`): off, the built-in proxy (or your own server in `Свой прокси`), or an automatically found public proxy; each site can go direct or through the proxy. It covers pages, audio, downloads, and covers. The built-in proxy works only while its server is online.
 
 ### Book sources
 
-Choose from **Akniga, Книга в ухе, ИзиБук, AudioBook-mp3, База Книг, Книгоблуд, Audioboo, Отрубин, Полекниг, уКниг, Аудиокниги.fun, Aknig.xyz, Аудиокнига Life, Aknigi24, Lis10book, Audiokniga.one, Библус, Audiokniga-online, Slushat-knigi, Audioknigi.pro, Bookish, Golosknig, and Голосом** (up to 13 of them active at a time). Select the browsing source in **Settings → Source** (`Настройки → Источник`) and choose which catalogs to search under **Search sources** (`Источники поиска`).
+Choose from more than 40 catalogs, among them **Akniga, Книга в ухе, ИзиБук, AudioBook-mp3, База Книг, Книгоблуд, Audioboo, and Отрубин**. The full, current list, with a card for each site, is in the app under **Sources** (`Источники`). The first 13 are active at the start; enable more in **Settings → Sources and network → Active sources** (`Настройки → Источники и сеть → Активные источники`). Select the browsing source in **Settings → Sources and network → Source** (`Настройки → Источники и сеть → Источник`) and choose which catalogs to search under **Search sources** (`Источники поиска`).
 
 Books and catalog details come from the selected websites. Availability, recommendations, and other features can vary by source and network access.
 
@@ -89,15 +93,15 @@ The app interface shown below is in Russian. Select an image to view it at full 
 | **Network** | Internet connection for browsing, streaming, and downloading books |
 | **Storage** | Enough free space for the chapters you want to keep offline |
 | **App language** | Russian (menu names in this guide are also given in Russian) |
-| **Package name** | `com.fanok.audiobooks` |
+| **Application ID** | `com.fanok.books` |
 
 ## Install
 
 1. Download the APK from the [latest GitHub release](https://github.com/korvin2000/AudioBooks/releases/latest) (`AudioBooks-<version>.apk`) or from the first post of the [4PDA thread](https://4pda.to/forum/index.php?showtopic=978445) (`Скачать`).
 2. Open the APK on your Android device. If Android asks, allow installation from the browser or file manager you used, then complete the installation.
-3. Launch **AudioBooks** and choose a source in **Settings → Source** (`Настройки → Источник`).
+3. Launch **AudioBooks** and choose a source in **Settings → Sources and network → Source** (`Настройки → Источники и сеть → Источник`).
 
-Each GitHub release lists SHA-256 checksums in `SHA256SUMS.txt`. Builds from different places (GitHub, 4PDA, the older [RuStore](https://apps.rustore.ru/app/com.fanok.audiobooks) listing) may be signed with different keys, and Android will not update one with the other. To switch, make a backup in **Settings → Backup** (`Настройки → Резервное копирование`), uninstall the app, install the new APK, and restore the backup.
+Each GitHub release lists SHA-256 checksums in `SHA256SUMS.txt`. Builds from different places (GitHub, 4PDA, the older [RuStore](https://apps.rustore.ru/app/com.fanok.audiobooks) listing, published under the id `com.fanok.audiobooks`) may be signed with different keys, and Android will not update one with the other. To switch, make a backup in **Settings → Backup** (`Настройки → Резервное копирование`), uninstall the app, install the new APK, and restore the backup.
 
 ## Start listening
 
@@ -111,11 +115,11 @@ Each GitHub release lists SHA-256 checksums in `SHA256SUMS.txt`. Builds from dif
 - **Questions and community:** [4PDA discussion](https://4pda.to/forum/index.php?showtopic=978445).
 - **Video introduction:** [YouTube](https://www.youtube.com/watch?v=MlqR32Finf0).
 - **Bugs and ideas:** [GitHub Issues](https://github.com/korvin2000/AudioBooks/issues). For a playback or download problem, include your app version, Android version, source, book link, and steps to reproduce it.
-- **Contact the app developer:** use **About → Write to the author** (`О программе → Написать автору`) in the app.
+- **Contact the app developer:** use **About → Write to the fork's author** (`О программе → Написать автору форка`) in the app.
 
 **Troubleshooting**
 
-- **A catalog will not load:** check your connection and try another source. If the website is blocked in your country, try **Settings → Proxy** (`Настройки → Прокси`).
+- **A catalog will not load:** check your connection and try another source. If the website is blocked in your country, try **Settings → Sources and network → Proxy** (`Настройки → Источники и сеть → Прокси`).
 - **Playback stops when the screen turns off:** turn off battery optimization for the app.
 - **Changing devices or reinstalling:** use **Settings → Backup** (`Настройки → Резервное копирование`) first; save downloaded audio separately.
 
@@ -136,7 +140,7 @@ cd AudioBooks
 On Windows, use `gradlew.bat`. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The app lives in the `app/` module: Java code in `app/src/main/java`, screens and texts in `app/src/main/res`, tests in `app/src/test` and `app/src/androidTest`.
 
 - **Release builds** are signed with a key described in a local, git-ignored `keystore.properties` (see the [example](keystore.properties.example)).
-- **Releases** are published by GitHub Actions: pushing a tag `v<versionName>` (for example `v7.3`) builds, signs, and publishes the APK and App Bundle through the [Release workflow](.github/workflows/release.yml).
+- **Releases** are published by GitHub Actions: pushing a tag `v<versionName>` (for example `v8.6.5`) builds, signs, and publishes the APK and App Bundle through the [Release workflow](.github/workflows/release.yml).
 - **The [developer guide](docs/howto.md)** covers toolchain setup, testing, signing, CI secrets, the release process, the emulator, and debugging.
 
 ## Credits

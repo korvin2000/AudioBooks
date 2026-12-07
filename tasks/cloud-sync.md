@@ -1,5 +1,8 @@
 # Облачная синхронизация (Google Диск / Яндекс Диск) — проект v2
 
+Модуль выпущен (коммиты 5b383df, 5f25943, 973e3c1); действующее описание — `docs/cloud-sync.md`; ниже — проект
+с поправками по коду.
+
 ## 0. Модульность (рефакторинг v3)
 
 Цель: приложение не знает ни о синхронизации, ни о конкретных облаках; модуль `sync` подключается и убирается
@@ -7,7 +10,7 @@
 
 Точки подключения в коде приложения (и только они):
 - `App.onCreate`: `CloudSync.install(this)` — корень композиции; триггеры (передний план / фон, сохранение позиции
-  плеером) модуль ставит сам: `ActivityLifecycleCallbacks` и `MediaPlayerService.setCheckpointListener` (хук плеера по
+  плеером) модуль ставит сам: `ActivityLifecycleCallbacks` и `MediaPlayerService.addCheckpointListener` (хук плеера по
   образцу его `SessionListener`; наблюдение за prefs не годится: пауза на том же месте не меняет значение).
 - `preferences.xml`: один пункт `android:fragment="…sync.SyncSettingsFragment"` (androidx.preference 1.2.1 открывает
   его сам: `PreferenceFragmentCompat.onPreferenceTreeClick` → `replace(parent, fragment).addToBackStack`).
@@ -35,10 +38,12 @@ ActivityResultContract), Google — AuthorizationClient; оба возвраща
 | `SyncSettingsFragment` + `res/xml/sync_preferences.xml` | экран: выбор облака, «Синхронизировать сейчас», статус |
 
 Новое облако = один файл с `Cloud` + `Service` и строка в `CloudSync.SERVICES`. Убрать модуль = удалить пакет,
-строку в `App`, пункт в `preferences.xml`, `strings_sync.xml`, зависимость `play-services-auth`.
+строку в `App`, пункт в `preferences.xml`, `strings_sync.xml`, `sync_preferences.xml`, зависимости
+`play-services-auth` и `com.yandex.android:authsdk`, `YANDEX_CLIENT_ID` в `app/build.gradle`, keep-правила `sync`
+и `com.yandex.authsdk` в `proguard-rules.pro`.
 Граница проверяется JVM-тестом `SyncBoundaryTest`: на `com.fanok.audiobooks.sync` ссылается только `App.java`.
 
-Статус: проект после ревью Fable (t6) и Codex (gpt-6-astra); кода нет. Пути — относительно `app/src/main/java/com/fanok/audiobooks/`.
+Статус: проект после ревью Fable (t6) и Codex (gpt-6-astra), выпущен. Пути — относительно `app/src/main/java/com/fanok/audiobooks/`.
 
 ## 1. Что синхронизируется
 
@@ -52,11 +57,12 @@ ActivityResultContract), Google — AuthorizationClient; оба возвраща
 | `saved`, `books_audio`, пути, прокси/маршруты/регион, cookies, PIN, кэши, `sync_*` | — | нет (свойства устройства или секреты) |
 
 Белый список (тип задан таблицей, не угадывается из JSON):
-- String: `pref_theme`, `books_adapter_layout_pref`, `seek_step`, `pref_sort_favorite`, `pref_start_screen`;
-- boolean: `history_procent`, `toolbar_*` (12), `autoPlayPref`, `reproductionPref`, `seekButtonsPref`, `seekToPausePref`, `rewind_back`, `safeNavigationPref`, `scrollToSelectedPref`, `search_pref`, `pref_play_last_book`;
+- String: `pref_theme`, `books_adapter_layout_pref`, `seek_step`, `seek_step_short`, `seek_step_long`, `seek_mode`, `pref_sort_favorite`, `pref_start_screen`, `favorite_genres`;
+- boolean: `history_procent`, `toolbar_*` (15), `autoPlayPref`, `reproductionPref`, `seekButtonsPref`, `chapterButtonsPref`, `seekToPausePref`, `rewind_back`, `safeNavigationPref`, `scrollToSelectedPref`, `search_pref`, `pref_play_last_book`, `flip_pause`, `skip_silence`;
+- int: `skip_silence_level`;
 - float (`STORAGE`): `speed`.
-По решению владельца добавлены источники (`pref_sources`, `pref_sources_max`, `sorce_books`, поисковые галочки
-`search_<источник>`) и эквалайзер (`STORAGE.equalizer`, JSON). Прокси и маршруты источников — нет.
+По решению владельца добавлены источники (`pref_sources`, `sorce_books`, поисковые галочки `search_<источник>`) и
+эквалайзер (`STORAGE.equalizer`, JSON). Прокси и маршруты источников — нет. Точный список — `sync/SyncedSettings.java`.
 
 ## 2. Формат файла
 
@@ -77,7 +83,7 @@ ActivityResultContract), Google — AuthorizationClient; оба возвраща
 ```
 - Незнакомые поля верхнего уровня сохраняются при перезаписи (старое приложение не стирает данные нового); `v` больше своего — только чтение, статус «обновите приложение».
 - Невалидные элементы не роняют цикл: что нельзя применить (книга без имени, глава < 0, чужой kind), пропускается при применении, но ключ остаётся (иначе пропуск выглядел бы удалением).
-- Тот же класс — локальная база (`noBackupFilesDir/sync/base.json.gz`, атомарная запись), рядом — случайный `dev` устройства.
+- Тот же класс — локальная база (`noBackupFilesDir/sync-base.json.gz`, атомарная запись); случайный `dev` устройства — настройка `sync_device`.
 
 ## 3. Слияние
 
@@ -108,11 +114,11 @@ ActivityResultContract), Google — AuthorizationClient; оба возвраща
 - people — одной пакетной операцией на потоке `FavoritePeople` (вставка с urls/addedAt, объединение urls, удаление), с ожиданием результата; затем `reload()`.
 - pos — `checkpoint:<url>` (сырая строка с `at` из облака) и строка `audio` (`add(url,n)` + `setTime`).
 - prefs — запись по типу; при смене `pref_theme` — `AppThemes.applyNightMode` в главном потоке.
-- Затем broadcast `UpdateAdapter`; `FavoriteFragment` по нему перечитывает список.
+- Затем broadcast `BooksDBModel.ACTION_CHANGED`; `FavoriteFragment` по нему перечитывает список.
 
 ## 6. Цикл и триггеры
 
-Однопоточный фоновый исполнитель, одна синхронизация за раз, без сети — пропуск. Сразу: запуск приложения, уход в фон (счётчик видимых активностей в `App`), кнопка. Отложенно (склейка, самый ранний срок): после записи позиции — 30 с на паузе, 5 мин во время воспроизведения. Отдельный OkHttp-клиент: `Proxy.NO_PROXY` (токены не идут через прокси приложения), без cookies, таймауты 15/30 с. Статус (аккаунт, время последней удачной синхронизации или ошибка) — в summary пункта настроек.
+Однопоточный фоновый исполнитель, одна синхронизация за раз, без сети — пропуск. Сразу: запуск приложения, уход в фон (счётчик видимых активностей `CloudSync.Foreground` в самом модуле), кнопка. Отложенно (склейка, самый ранний срок): после записи позиции — 30 с на паузе, 5 мин во время воспроизведения. Отдельный OkHttp-клиент: `Proxy.NO_PROXY` (токены не идут через прокси приложения), без cookies, таймауты 15/30 с. Статус (аккаунт, время последней удачной синхронизации или ошибка) — в summary пункта настроек.
 
 ## 7. Транспорты — `read() → {bytes, tag}|null`, `tag()`, `write(bytes)`
 
@@ -122,8 +128,9 @@ ActivityResultContract), Google — AuthorizationClient; оба возвраща
 
 ## 8. Интерфейс
 
-`preferences.xml`, группа «Резервное копирование»: `sync_service` (ListPreference: Выключена / Google Диск / Яндекс Диск; значение ставится только после успешного входа; смена сервиса или выключение сбрасывает base) и `sync_now` («Синхронизировать сейчас», summary — статус).
+`preferences.xml`, группа «Резервное копирование»: один пункт `sync`, открывающий `sync/SyncSettingsFragment`. Элементы
+экрана — в `res/xml/sync_preferences.xml`: `cloud` (ListPreference: Выключена / Google Диск / Яндекс Диск; выбор хранит `CloudSync`, облако ставится только после успешного входа; смена облака или выключение сбрасывает base) и `now` («Синхронизировать сейчас», summary — статус).
 
 ## 9. Файлы
 
-Новые: `sync/CloudSync.java` (цикл, планировщик, статус, локальные чтение/применение), `sync/Snapshot.java` (формат, слияние — чистая Java, JVM-тесты), `sync/GoogleDrive.java`, `sync/YandexDisk.java`. Изменения: `service/Checkpoint.java`, `pojo/StorageUtil.java`, `service/MediaPlayerService.java`, `room/HistoryDao.java`, `model/FavoritePeople.java`, `fragment/SettingsFragment.java`, `fragment/FavoriteFragment.java`, `App.java`, `activity/MainActivity.java`, `res/xml/preferences.xml`, `res/values/strings.xml`, `app/build.gradle`, `gradle.properties`, `proguard-rules.pro`. Тесты: слияние и доверие к base, формат/валидация, `Checkpoint` v1/v2. Документация владельцу: `docs/cloud-sync.md` (настройка Google Cloud и Яндекс OAuth).
+Новые: пакет `sync/` из 11 файлов — `CloudSync`, `CloudService`, `Cloud`, `CloudAccount`, `GoogleDrive`, `YandexDisk`, `SyncRun`, `DeviceState`, `SyncedSettings`, `Snapshot` (формат, слияние — чистая Java, JVM-тесты), `SyncSettingsFragment`; `res/xml/sync_preferences.xml`, строки — `res/values/strings_sync.xml`; зависимости `play-services-auth` и `com.yandex.android:authsdk`, keep-правило `com.yandex.authsdk`. Изменения: `service/Checkpoint.java`, `pojo/StorageUtil.java`, `service/MediaPlayerService.java`, `room/HistoryDao.java`, `model/FavoritePeople.java`, `fragment/SettingsFragment.java`, `fragment/FavoriteFragment.java`, `App.java`, `activity/MainActivity.java`, `res/xml/preferences.xml`, `app/build.gradle`, `gradle.properties`, `proguard-rules.pro`. Тесты: слияние и доверие к base, формат/валидация, `Checkpoint` v1/v2. Документация владельцу: `docs/cloud-sync.md` (настройка Google Cloud и Яндекс OAuth).

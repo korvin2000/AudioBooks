@@ -33,7 +33,7 @@ Commands are written for a POSIX shell (Linux, macOS, Git Bash on Windows) and r
 | Build | Gradle wrapper 8.13, Android Gradle Plugin 8.13.2, JDK 17 |
 | SDK levels | min 24 (Android 7.0), target 34, compile 36 |
 | Native ABIs packaged | `arm64-v8a`, `armeabi-v7a`, `x86_64` |
-| Main libraries | Media3 (ExoPlayer) 1.9, OkHttp 5.3, Jsoup 1.21, Room 2.8, RxJava 2, Moxy-X, Glide, Picasso |
+| Main libraries | Media3 (ExoPlayer) 1.9, OkHttp 5.3, Jsoup 1.21, Room 2.8, RxJava 2, Moxy-X, Glide, Picasso, Gson 2.13, BouncyCastle 1.87 (friends network crypto), Play Services Auth 22.0 (Google Drive sync), Yandex LoginSDK 3.3 (Yandex Disk sync) |
 | Debug-only tooling | LeakCanary 2.14, StrictMode violation logging |
 | Entry points | `.activity.MainActivity` (launcher and Android TV), `.activity.SearchableActivity` (`android.intent.action.SEARCH`) |
 
@@ -45,21 +45,28 @@ Java sources are under `app/src/main/java/com/fanok/audiobooks/`.
 
 | Location | Responsibility |
 |---|---|
-| `App.java` | Application setup: built-in proxy, shared OkHttp client, image loader, crash handler, RxJava error handler |
+| `App.java` | Application setup, in this order: `Sources.load` → `AppProxy.install` → `Friends.install` → `CloudSync.install`; shared OkHttp client, the Media3 `DownloadManager`, image loader, crash handler, RxJava error handler |
 | `Consts.java`, `Url.java` | Constants, source site URLs, built-in proxy settings |
 | `activity/`, `fragment/`, `adapter/` | Screens, lists, and settings UI |
 | `presenter/`, `model/`, `interface_pacatge/` | MVP layer (Moxy): presenters, models that hand each page to the site's adapter, view contracts |
-| `source/` | One adapter per audiobook site (`SourceParser`) and the toolkit they share: `Html`, `Players`, `Dle`, `Sort` |
+| `source/` | One adapter per audiobook site (`SourceParser`) and the toolkit they share: `Html`, `Players`, `Dle`, `Sort`, `Json`, `CryptoJs`, `PageScripts` |
 | `search/` | `Provider` (the site registry), multi-source search sessions, paged listings, filters, `SourceProbe` (availability check) and `SourceHealth` (its kept results; a daily check on unmetered networks), `PeopleIndex` (the built-in authors and readers lists, `assets/people/people.bin`, built by `tools/people`) and `Narrators` (readers with a narrator's card on fantlab.ru, shown by `activity/NarratorActivity`) |
 | `net/` | `SiteHttp` (page and JSON fetching, cookies, challenge detection), `AppProxy` (proxy, per-site route), cookie jar |
 | `service/` | `MediaPlayerService` (playback, media session, notification, sleep timer), `ExoDownloadService`, playback error policies |
-| `widgets/` | Launcher widgets (GENESIS LAUNCHER levels 2 and 3, `integration_updated.txt` §5, §7): `ExternalWidgetsProvider` serves the book being played, with the book's exact time, and takes the widget's sleep timer commands, for the launchers it lists while Settings → General → «Виджеты лаунчеров» is on (the default); `SessionMirror` follows `MediaPlayerService.SessionListener`. Removable with its manifest entries, the setting and `strings_widgets.xml` |
+| `widgets/` | Launcher widgets (GENESIS LAUNCHER levels 2 and 3, `integration_updated.txt` §5, §7): `ExternalWidgetsProvider` serves the book being played, with the book's exact time, and takes the widget's sleep timer commands, for the launchers it lists while Settings → General → «Виджеты лаунчеров» is on (the default); `SessionMirror` follows `MediaPlayerService.SessionListener`; `NowPlaying`. Removable with its manifest entries, the setting and `strings_widgets.xml` |
 | `download/`, `util/` | Download tracking, storage and SAF access, deletion, Media3 data sources |
+| `broadcasts/`, `pojo/` | Notification action receivers; plain data objects (books, chapters, comments, backups) |
 | `room/` | Room database `audioBooksDB`, DAOs, migrations; exported schemas live in `app/schemas/` |
-| `policy/`, `android_equalizer/` | Parental control, equalizer |
+| `policy/`, `android_equalizer/` | Parental control, covers (`DefaultCover`, `EmbeddedCover`, `OwnCover`), equalizer |
+| `friends/` (with `core/`, `ui/`) | «Сеть друзей», the friends network; its relay and protocol live in the separate project `C:\work2000\p2p` ([friends-network.md](friends-network.md)) |
+| `sync/` | Cloud sync with Google Drive or Yandex Disk ([cloud-sync.md](cloud-sync.md)) |
+| `update/` | In-app updater (`Updater`, `UpdateSources`) |
+| `region/` | Connection region check (`AppRegion`, `RegionCheck`), which sets the default per-site routes |
 | `app/src/main/res/` | Layouts (including `layout-television` and tablet variants), strings, `xml/preferences.xml` (settings), `xml/network_security_config.xml` |
 | `app/src/test/` | JVM unit tests; saved site pages under `resources/fixtures/<source>/` |
 | `app/src/androidTest/` | Instrumentation tests: Room migrations, downloads, player service, export |
+
+Agents and newcomers: start at [`docs/index/README.md`](index/README.md), the navigation hub with a map per area.
 
 ## Adding an audiobook site
 
@@ -129,7 +136,7 @@ differs writes its own lines or overrides the default, never a branch in the sha
 | Sorts | `sorts(url)` returns the Order menu as data (`Sort.menu`, `Sort.submenu`); `sortUrl(Sort, url)` the listing. A new kind of sort is one row in `source/Sort.java` (menu id, title, subtitle label, back-stack tag) |
 | Sorts inside a genre | `genreOf` with `inGenre` (the server ranks the genre) or `cardGenre` (the cards are narrowed on the device) |
 | Ranking periods, a duration bound | `periods`, `periodOf`, `withPeriod`, `periodsAreDates`; `withDuration`; `listsDuration` false when cards carry no time |
-| Referer, own CDN or API hosts, a slow server | `referer()`, `hosts()`, `timeoutMs()`; `mediaHeaders(bookUrl)` for audio requests. A hotlink-guarded CDN that other sites share goes in `refererHosts()`: its requests without a Referer get the first naming site's (`Provider.refererOf`, covers included), while its route stays the global one (Abmp3Engine's sites on redirectto.cc); it also keeps a CDN under the site's own domain that other sites share off the site's route (knizhin.net's `s2.knizhin.net` serves lis10book.com too). `timeoutMs()` also lengthens the site's limit in the multi-site search and "on other sites" (`Provider.requestSeconds`); raise it when `LiveDumpTest`'s `search-times.txt` marks the site SLOW (a two-word search above half its limit). A site set to go direct fetches its audio direct on every host, a CDN it shares with other sites included (`AppProxy.mediaClient`) |
+| Referer, own CDN or API hosts, a slow server, HTTP/2 or an own User-Agent for pages | `referer()`, `hosts()`, `timeoutMs()`, `http2()`, `userAgent()`; `mediaHeaders(bookUrl)` for audio requests. A hotlink-guarded CDN that other sites share goes in `refererHosts()`: its requests without a Referer get the first naming site's (`Provider.refererOf`, covers included), while its route stays the global one (Abmp3Engine's sites on redirectto.cc); it also keeps a CDN under the site's own domain that other sites share off the site's route (knizhin.net's `s2.knizhin.net` serves lis10book.com too). `timeoutMs()` also lengthens the site's limit in the multi-site search and "on other sites" (`Provider.requestSeconds`); raise it when `LiveDumpTest`'s `search-times.txt` marks the site SLOW (a two-word search above half its limit). A site set to go direct fetches its audio direct on every host, a CDN it shares with other sites included (`AppProxy.mediaClient`) |
 | A card that is a list of books (a collection) | `opensAsListing(url)`: the catalog opens it as a listing, never as a book page |
 | Search cards with a title and a link only | `searchHitsNeedBook()`: the search opens such a book by its URL and loads its card first (`Abmp3Engine`) |
 | Several sites on one engine | one engine class with the per-site data, never a branch on the host: `source/Abmp3Engine` with `Site` (audiobook-mp3.com, audio-kniga.biz, baza-knig.info), `Lis10book.Site` (lis10book.com, knizhin.net: server, book path, covers), `Yakniga.Site` (yakniga.org, 2knigi.net: a route codec over one GraphQL API), `Aukniga` (aukniga.com, aubook.org) |
@@ -269,19 +276,19 @@ With the [GitHub CLI](https://cli.github.com/), `base64 -w 0 audiobooks-release.
 2. Tag the commit with `v` plus the exact `versionName` and push the tag:
 
 ```bash
-git tag -a v7.4 -m "AudioBooks 7.4"
-git push origin v7.4
+git tag -a v8.6.5 -m "AudioBooks 8.6.5"
+git push origin v8.6.5
 ```
 
-3. The Release workflow builds and publishes the release with notes generated from the merged pull requests and commits; edit them on GitHub afterwards if needed. A tag containing a hyphen, such as `v7.4-beta1` (with `versionName "7.4-beta1"`), is published as a pre-release.
+3. The Release workflow builds and publishes the release with notes generated from the merged pull requests and commits; edit them on GitHub afterwards if needed. A tag containing a hyphen, such as `v8.6.5-beta1` (with `versionName "8.6.5-beta1"`), is published as a pre-release.
 
 4. Installed apps find the release themselves ([`update/Updater`](../app/src/main/java/com/fanok/audiobooks/update/Updater.java), "Автообновление"): GitHub first (the tag the latest release redirects to, then its `SHA256SUMS.txt` and `AudioBooks-<versionName>.apk`), so step 3 is enough for them. Where GitHub is blocked they read the mirror: upload the APK to `www.abc-guitars.com/data/audiobook/` and update `update.txt` there (`version=<versionName>`, `file=AudioBooks-<versionName>.apk`, optionally `sha256=<hash from SHA256SUMS.txt>`), and put the same APK and `update.txt` into the public Yandex Disk folder `https://disk.yandex.ru/d/UsQE3CEkNPSOUw` (the app reads its listing through the public API, no login; file names must match `update.txt`; the API's `/download` is rate-limited, so the app never uses it). In Russia (the region check) Yandex Disk is asked before GitHub, elsewhere after the mirror. The last resort is the 4pda topic: the parser reads the header's list after "Скачать:" (`<strong>Версия: X</strong>` followed by the link to the post) and takes the attachment whose file name ends in `-X.apk`, so keep that form. Every downloaded APK must be signed with the release key and have a higher `versionCode`, or the app rejects it.
 
 If the workflow fails, for example because the tag does not match `versionName`, delete the tag, fix the cause, and tag again:
 
 ```bash
-git push --delete origin v7.4
-git tag -d v7.4
+git push --delete origin v8.6.5
+git tag -d v8.6.5
 ```
 
 **Dry run:** **Actions → Release → Run workflow** builds the signed APK and AAB on any branch and keeps them as a workflow artifact without publishing a release. Use it to check new secrets.
@@ -358,21 +365,21 @@ adb exec-out run-as com.fanok.books tar -cf - databases shared_prefs files > app
 
 ### How the app talks to sites
 
-- **Pages** go through `net/SiteHttp` (Jsoup over `HttpURLConnection`) with a per-host cookie jar. Cloudflare and DDoS-Guard challenge pages raise `CookesExeption` instead of being parsed. A list or a book the site refused offers to pass such a challenge in a WebView (`ActivityCookies`, for the sites of `ActivityCookies.passes`).
-- **Audio streaming, downloads, and covers** use the shared OkHttp client from `App` (Media3 `OkHttpDataSource`, Picasso). Downloads use an HTTP/1.1 copy of it so that parallel segment requests get separate connections.
-- **TLS** uses normal platform validation; `network_security_config.xml` adds the ISRG Root X1 anchor for sites whose certificates older Android versions do not trust.
+- **Pages** go through `net/SiteHttp` (Jsoup over `HttpURLConnection`; a site whose `SourceParser.http2()` is true, today slushat-knigi, goes through the shared OkHttp client via `org.jsoup.helper.OkHttpExecutor`) with a per-host cookie jar. Cloudflare and DDoS-Guard challenge pages raise `CookesExeption` instead of being parsed. A list or a book the site refused offers to pass such a challenge in a WebView (`ActivityCookies`, for the sites of `ActivityCookies.passes`).
+- **Audio streaming, downloads, and covers** use the shared OkHttp client from `App` (Media3 `OkHttpDataSource`, Picasso). Downloads and playback use an HTTP/1.1 copy of it (`App.getDownloadHttpClient()`, through `util/DownloadUtil.upstreamFor`) so that parallel segment requests get separate connections and a stream dropped after a buffer pause fails at once instead of stalling.
+- **TLS** uses normal platform validation; `network_security_config.xml` adds the ISRG Root X1 and X2 anchors for sites whose certificates older Android versions do not trust.
 
 ### Built-in proxy
 
-**Settings → Proxy** (`Настройки → Прокси`, preference `pref_proxy`) sends the app's HTTP and HTTPS traffic through a proxy for users in countries where some source sites are blocked: off, the built-in proxy, or an automatically found public one.
+**Settings → Sources and network → Proxy** (`Настройки → Источники и сеть → Прокси`, mode stored in `pref_proxy_mode`, `net/AppProxy`) sends the app's HTTP and HTTPS traffic through a proxy for users in countries where some source sites are blocked: off, the built-in proxy, or an automatically found public one.
 
 - `net/AppProxy` installs a process-wide `ProxySelector` in `App.onCreate`, before any HTTP client is created, so pages, audio, downloads, and covers all follow the switch. Toggling it takes effect immediately; with the switch off, the system proxy settings apply.
-- **Settings → Свой прокси** (`fragment/CustomProxyDialogFragment`, `net/ProxyConfig`) sets the built-in proxy's server: SOCKS5 or HTTP (an HTTP proxy tunnels https sites with CONNECT; a proxy reached over TLS is not supported), host, port, and an optional login. A value the user never saved is the build's own (`PROXY_HOST`, `PROXY_PORT`, `PROXY_USER`, `PROXY_PASSWORD` in `Consts.java`); the build's password is never stored or shown (the eye appears only for a typed one). The dialog's check sends one request through exactly the typed server to the selected source's site (any answer but the proxy's 407 counts as working). The login is given only to that proxy's host and port: a SOCKS handshake through the `Authenticator`, an HTTP proxy's 407 through `AppProxy.proxyLogin` (OkHttp's proxy authenticator); never to a site or to a public proxy.
+- **Settings → Sources and network → Свой прокси** (`fragment/CustomProxyDialogFragment`, `net/ProxyConfig`) sets the built-in proxy's server: SOCKS5 or HTTP (an HTTP proxy tunnels https sites with CONNECT; a proxy reached over TLS is not supported), host, port, and an optional login. A value the user never saved is the build's own (`PROXY_HOST`, `PROXY_PORT`, `PROXY_USER`, `PROXY_PASSWORD` in `Consts.java`); the build's password is never stored or shown (the eye appears only for a typed one). The dialog's check sends one request through exactly the typed server to the selected source's site (any answer but the proxy's 407 counts as working). The login is given only to that proxy's host and port: a SOCKS handshake through the `Authenticator`, an HTTP proxy's 407 through `AppProxy.proxyLogin` (OkHttp's proxy authenticator); never to a site or to a public proxy.
 - OkHttp lets the proxy resolve host names, so audio and downloads also work where DNS is filtered.
 - **Settings → Источники и сеть → Управление источниками** (`fragment/SourcesDialogFragment`) is one dialog for the
   sources: their order (drag a row by its handle, or the row's menu on TV and with TalkBack), the active ones (above
-  the divider, 1 up to the limit: 13 by default, 3–20 in «Настройки → Общие → Максимальное количество
-  источников», `Sources.PREF_MAX`, `search/Sources`), the route of each site (direct or through the proxy; the header sets all at
+  the divider, any number from 1 to all sources, 13 by default, `Sources.DEFAULT_MAX_ACTIVE`, `search/Sources`; the count is
+  set in «Настройки → Источники и сеть → Активные источники», `fragment/SourceCountDialogFragment`), the route of each site (direct or through the proxy; the header sets all at
   once) and their availability. Only active sources exist for the source menu, the source setting, the searches and
   "on other sites"; links, the library and the routes still know every site (`Provider.ofUrl` and friends). The order
   and the active ones are one preference, `pref_sources` (`"abook,izibuc|otrub"`, active before `|`); a site added

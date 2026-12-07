@@ -5,6 +5,7 @@
 
 ```
 python tools/people/scrape.py ROW...      # обход (продолжается с места остановки) → raw/<ROW>.jsonl, .log
+python tools/people/scrape.py --pages=N --from=M ROW...  # не дальше страницы N; список каталога — со страницы M (второй процесс берёт хвост); порядок ключей такой
 python tools/people/scrape.py --lists     # raw/*.jsonl → lists/<ROW>.authors.tsv, .readers.tsv (имя TAB адрес TAB книг)
 python -I tools/people/build_people.py    # lists/*.tsv → people.bin (формат PPL1, описан в начале скрипта)
 ```
