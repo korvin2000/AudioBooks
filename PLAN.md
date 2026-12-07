@@ -4,10 +4,13 @@ A compact index over the detailed plans in `tasks/`; it does not replace them. W
 [SPEC.md](SPEC.md). Which document is which: [docs/index/docs-map.md](docs/index/docs-map.md). Update this file when
 a workstream starts, ships or is dropped, and when the owner decides something about scope.
 
-**Now:** `master` is at the local tag `v8.6.5` (versionCode 121) with no feature work in flight. The friends
-network's messages, notifications and tabs («8.7» in the progress log) are inside that tag. Whether the signed
-release reached every distribution channel is not verifiable from the repository. Next release number and scope: the
-owner's call.
+**Now:** `master` is at `v8.6.6` (versionCode 122, 2026-12-08), released through the Release workflow, with no
+feature work in flight. 8.6.6: access and fault tolerance of the sources (slushkin's new player, knigavuhe's renamed
+cards, sold fragments told as such with «Слушать фрагмент», 404/410 told, per-item robustness), the network (20 s page
+timeout, route-change reset, device route after dead proxies, downloads on a new network, region re-check on a VPN
+toggle), «Найти в других источниках» in the book's failure dialog, the friends network's proxy route following the
+proxy in use, the updater's quick retry and due check on return. Whether a release reached the mirror, Yandex Disk
+and 4pda is not verifiable from the repository. Next release number and scope: the owner's call.
 
 ## Workstreams
 
@@ -39,7 +42,10 @@ The current list is `tasks/open-issues.md` (re-verified against the code on 2026
 
 - **Problems:** the battery-optimisation dialog is queued on every fresh `MainActivity` until "do not show again";
   the mini player shows the previous book's chapter after "book removed" (by the code); every unrecognised chapter
-  failure is reported as "the site changed"; many books on some sites are LitRes fragments that open as "removed".
+  failure is reported as "the site changed" (the dialog now offers «Найти в других источниках»); many books on some
+  sites are LitRes fragments, told as such with «Слушать фрагмент» where the trial file is known; the build's
+  built-in proxy server (left by the previous author) has not answered for a long time — known, kept as is by the
+  owner until a sponsor pays for a replacement (2026-12-08); public automatic proxies often refuse the friends relay.
 - **Never verified on a device:** the instrumented tests (they need a debug install), the automatic availability
   check, chapter-URL refresh and download renewal on a really expired signature, downloads on most sites, the six
   8.3 sites, region default routes, Android Auto, TV remote and themes for 8.6.x, the friends network's 8.6.5
