@@ -392,6 +392,8 @@ public class KnizhinTest {
             fail("a LitRes trial is not the book");
         } catch (FragmentOnlyException expected) {
             assertEquals(new FragmentOnlyException(trial).getMessage(), expected.getMessage());
+            assertEquals("its trial can be listened to", "https://www.litres.ru/get_mp3_trial/70247059.mp3",
+                    expected.fragment.get(0).getUrl());
         }
         String takedown = S + "/book/vozdushnyj-strelok-1-boyarich/";
         try {

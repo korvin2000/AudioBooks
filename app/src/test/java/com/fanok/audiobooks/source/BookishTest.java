@@ -142,7 +142,7 @@ public class BookishTest {
         assertEquals("new in a genre is the genre itself", GENRE,
                 parser.inGenre(parser.sortUrl(Sort.NEW, GENRE), GENRE));
         String unknown = S + "/proza/";
-        assertEquals("site-wide until the genre's id is learnt", rating, parser.inGenre(rating, unknown));
+        assertEquals("the genre in date order until its id is learnt", unknown, parser.inGenre(rating, unknown));
     }
 
     @Test
@@ -564,6 +564,20 @@ public class BookishTest {
             fail("a dark item is taken down");
         } catch (BookRemovedException expected) {
             assertEquals(S + "/29-x.html", expected.getMessage());
+        }
+        try {
+            Bookish.parseArchiveItem("{}", "x", S + "/29-x.html");
+            fail("an empty item is taken down");
+        } catch (BookRemovedException expected) {
+            assertEquals(S + "/29-x.html", expected.getMessage());
+        }
+        try {
+            Bookish.parseArchiveItem("{\"error\":\"x\"}", "x", S + "/29-x.html");
+            fail("an error answer has no files");
+        } catch (BookRemovedException wrong) {
+            fail("an error answer is no takedown: it is asked again");
+        } catch (IllegalStateException expected) {
+            // a generic error, retried
         }
     }
 

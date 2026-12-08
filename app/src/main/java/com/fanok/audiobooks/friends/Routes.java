@@ -83,6 +83,17 @@ final class Routes {
         }
     }
 
+    /**
+     * Pure: of two ways' marks, what one line of the map says for both (the proxy in use and its spares): an answer
+     * over a failure, else the later; null for neither tried.
+     */
+    static Seen better(Seen a, Seen b) {
+        if (a == null || b == null) {
+            return a == null ? b : a;
+        }
+        return (a.n != 0) != (b.n != 0) ? (a.n != 0 ? a : b) : b.at > a.at ? b : a;
+    }
+
     private final Random random;
     /** By network and route: when it last answered (epoch ms), and whether it needed the lenient TLS of 14.1. */
     private final Map<String, Long> answered = new HashMap<>();
@@ -148,6 +159,17 @@ final class Routes {
     /** Whether the store asked every route to wait until after {@code now} (the monotonic clock). */
     boolean paused(long now) {
         return now < pausedUntil;
+    }
+
+    /**
+     * HTTP 429 through a proxy: the store holds back that proxy's address, not mine, so {@code r} alone rests until
+     * {@code until} (the monotonic clock), its count of failures unchanged.
+     */
+    void rest(Route r, long until) {
+        long[] f = rest.get(r.id());
+        f = f == null ? new long[2] : f;
+        f[0] = Math.max(f[0], until);
+        rest.put(r.id(), f);
     }
 
     /** HTTP 429: the store asks every route to wait. */

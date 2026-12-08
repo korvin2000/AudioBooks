@@ -341,6 +341,7 @@ final class Engine {
                         if (!now.equals(lastNetwork)) {
                             lastNetwork = now;
                             relay.retryAll();
+                            dht.networkChanged(); // one fresh DHT try: its network key may be another network's
                             if (running) {
                                 wake(0);
                             }
@@ -404,6 +405,7 @@ final class Engine {
                 sync.mirroredByDefault(); // on where Yandex may be used, once the region is known
             }
             String route = null;
+            boolean reached = false;
             long nudged = nudges.get();
             BooleanSupplier stop = () -> nudges.get() != nudged || !running; // something new waits: a round at once
             try {
@@ -414,6 +416,7 @@ final class Engine {
                     try {
                         sync.round(relay, metered());
                         route = relay.label;
+                        reached = true;
                         bridge(stop);
                     } catch (IOException e) {
                         failed = e;
@@ -421,7 +424,7 @@ final class Engine {
                     }
                     roundCalls = relay.calls - calls;
                     caughtUp = failed == null && sync.caughtUp();
-                    sync.reachable(failed == null); // out of reach: a chat's window fits my DHT record
+                    sync.reachable(failed == null); // out of reach: windows fit my DHT record (ChatSync.small)
                     record(); // the DHT is one more store, whatever else answered
                     probe();
                     if (failed != null) {
@@ -436,7 +439,7 @@ final class Engine {
                     }
                 }
             } finally {
-                settle(route);
+                settle(route, reached);
             }
         } catch (IOException e) {
             Log.i(TAG, "round: " + e);
@@ -449,14 +452,17 @@ final class Engine {
         }
     }
 
-    /** A round ended: through {@code route}, or (null) through none. */
-    private void settle(@Nullable String route) {
+    /**
+     * A round ended: {@code route} read something in it (null: nothing did); {@code reached}: the store answered (the
+     * relay or a door), not only a way that reads its copies.
+     */
+    private void settle(@Nullable String route, boolean reached) {
         if (route != null) {
             put(SYNCED, System.currentTimeMillis());
             db.value(ROUTE, route.getBytes(StandardCharsets.UTF_8));
         }
         put(TRIED, System.currentTimeMillis());
-        put(REACHED, route != null ? 1 : 0);
+        put(REACHED, reached ? 1 : 0);
     }
 
     /** The steps of «Проверить связь», in order. */
@@ -509,7 +515,7 @@ final class Engine {
                     } catch (IOException e) {
                         Log.i(TAG, "check: " + e);
                     } finally {
-                        settle(route);
+                        settle(route, route != null);
                     }
                 } else if (step == Check.ROUTES) {
                     ran = relay.probe(until, true);
@@ -589,27 +595,28 @@ final class Engine {
 
     /**
      * The relay out of reach by every route: its read-only copy on Yandex Disk where allowed (every 5 min at most),
-     * else, while the app is active on an unmetered network, the friends' records in the DHT; the route it was.
+     * else, while the app is active on an unmetered network, the friends' records in the DHT (every 30 minutes while
+     * the window helps and no chat waits); the route that read something now, null for none.
      */
     @Nullable
     private String fallback(BooleanSupplier stop) {
         long now = SystemClock.elapsedRealtime();
+        boolean read = false; // the window read in this call, and it helped
         if (!yandex()) { // asked now, right before the window would be read
             windowOk = false;
         } else if (Rhythm.due(now, window.readAt, DiskWindow.EVERY_MS)) {
-            windowOk = window(now, stop);
-            if (DiskWindow.enough(windowOk, window.inbox)) {
-                return DiskWindow.LABEL;
-            }
+            read = windowOk = window(now, stop);
         }
+        String via = read ? DiskWindow.LABEL : null;
         now = SystemClock.elapsedRealtime(); // the window may have taken its 40 s
         java.util.Set<String> open = chatting();
         boolean gate = gate(here || playing);
         // on a metered network only the friends of an open chat, a few packets each
         boolean chats = !gate && !open.isEmpty() && (here || playing) && !saver();
-        boolean helped = DiskWindow.enough(windowOk, window.inbox); // my inbox shard failed: the DHT is still asked
+        // my inbox shard failed, a chat is open or a message of mine unacknowledged: the DHT at its 5-minute cadence
+        boolean helped = DiskWindow.enough(windowOk, window.inbox) && open.isEmpty();
         if (stop.getAsBoolean() || !dhtOpen() || !DhtClient.readDue(helped, gate || chats, now, dht.readAt)) {
-            return windowOk ? DiskWindow.LABEL : null;
+            return via;
         }
         List<Peer> targets = new ArrayList<>();
         for (Peer p : friends()) {
@@ -617,8 +624,7 @@ final class Engine {
                 targets.add(p);
             }
         }
-        return dht.read(sync, targets, open, network, now, stop) ? DhtClient.LABEL : windowOk ? DiskWindow.LABEL
-                : null;
+        return dht.read(sync, targets, open, network, now, stop) ? DhtClient.LABEL : via;
     }
 
     /** The friends whose chat is open: on screen, or with messages of mine they have not acknowledged (keys in hex). */

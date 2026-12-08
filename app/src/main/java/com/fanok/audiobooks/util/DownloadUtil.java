@@ -317,9 +317,9 @@ public class DownloadUtil {
     }
 
     /**
-     * The download holding the chapter {@code url} of {@code entry}: its current id (a stream only when requested for
-     * the same host and path), else a legacy download that is this chapter's (same URL, or a legacy id no other
-     * chapter shares). Downloads being removed are ignored.
+     * The download holding the chapter {@code url} of {@code entry}: its current id (a chapter id only when requested
+     * for the chapter's file, a stream for the same host and path), else a legacy download that is this chapter's
+     * (same URL, or a legacy id no other chapter shares). Downloads being removed are ignored.
      */
     @Nullable
     public static Download find(@NonNull DownloadIndex index, @NonNull DownloadIds.Entry entry, @Nullable String url) {
@@ -341,6 +341,19 @@ public class DownloadUtil {
         if (holds(download, entry, url, false)) return download;
         download = byId.get(entry.legacyId);
         return holds(download, entry, url, true) ? download : null;
+    }
+
+    /** True when the chapter's own id holds a download of another chapter's file ({@link DownloadIds#holdsCurrent}). */
+    private static boolean holdsOther(@NonNull DownloadIndex index, @NonNull DownloadIds.Entry entry,
+                                      @Nullable String url) {
+        if (entry.id.equals(entry.legacyId)) return false;
+        try {
+            Download download = index.getDownload(entry.id);
+            return download != null && download.state != Download.STATE_REMOVING && !holds(download, entry, url, false);
+        } catch (IOException e) {
+            Log.w(TAG, "Download index unreadable", e);
+            return false;
+        }
     }
 
     private static boolean holds(@Nullable Download download, @NonNull DownloadIds.Entry entry, @Nullable String url,
@@ -414,8 +427,8 @@ public class DownloadUtil {
 
     /**
      * Queues the downloads of the chosen chapters of {@code book}. A progressive chapter is one download keyed by its
-     * chapter id; HLS chapters sharing a stream URL are one download of that stream. Completed ones are skipped.
-     * Returns the number of downloads queued.
+     * chapter id; HLS chapters sharing a stream URL are one download of that stream. Completed ones are skipped; a
+     * download the id holds for another chapter's file is removed first. Returns the number of downloads queued.
      */
     public static int addDownloads(@NonNull Context context, @NonNull BookPOJO book, @NonNull List<AudioPOJO> chapters,
                                    @NonNull Collection<String> chosenUrls) {
@@ -451,6 +464,10 @@ public class DownloadUtil {
             if (!needed.contains(entry.id) || !DeletionPlanner.isRemote(url) || !queued.add(entry.id)) continue;
             Download existing = find(index, entry, url);
             if (existing != null && existing.state == Download.STATE_COMPLETED) continue;
+            // the id holds another chapter's file (the list moved): added onto it, the download would keep its bytes
+            if (holdsOther(index, entry, url)) {
+                DownloadService.sendRemoveDownload(context, ExoDownloadService.class, entry.id, foreground);
+            }
             DownloadRequest request = new DownloadRequest.Builder(entry.id, Uri.parse(url))
                     .setCustomCacheKey(entry.cacheKey)
                     .setMimeType(entry.hls ? MimeTypes.APPLICATION_M3U8 : null)
@@ -483,11 +500,14 @@ public class DownloadUtil {
     /**
      * Playback of {@code playlist[index]} of {@code bookUrl}: a local file directly; a remote chapter from its own
      * exported copy, else its completed download (by its own id and cache key, legacy downloads by theirs), else the
-     * network, both through the read-only download cache and the book's request context.
+     * network, both through the read-only download cache and the book's request context; an id whose download is
+     * another chapter's file ({@link DownloadIds#holdsCurrent}) lends neither. A {@code sample} (a sold
+     * book's fragment) is none of the book's chapters: no copy or download is looked up, no cache key given, but it
+     * still goes the book site's route.
      */
     @NonNull
     public static Playback playbackFor(@NonNull Context context, @Nullable String bookUrl,
-                                       @NonNull List<AudioPOJO> playlist, int index) {
+                                       @NonNull List<AudioPOJO> playlist, int index, boolean sample) {
         String url = playlist.get(index).getUrl();
         MediaItem.Builder item = new MediaItem.Builder();
         if (url == null || !DeletionPlanner.isRemote(url)) {
@@ -495,7 +515,7 @@ public class DownloadUtil {
         }
         DownloadIds.Entry entry = null;
         Download download = null;
-        if (bookUrl != null && !bookUrl.isEmpty()) {
+        if (!sample && bookUrl != null && !bookUrl.isEmpty()) {
             List<String> urls = new ArrayList<>(playlist.size());
             for (AudioPOJO audio : playlist) urls.add(audio.getUrl());
             List<BooksAudioEntity> rows = new AudioListDBModel(context).getRows(bookUrl);
@@ -514,8 +534,12 @@ public class DownloadUtil {
                     .setStreamKeys(download.request.streamKeys);
         } else {
             boolean hls = Util.inferContentType(Uri.parse(url)) == C.CONTENT_TYPE_HLS;
+            // the id's cached bytes only while its download is this chapter's: else they are another chapter's, as
+            // they still are while a replaced download restarts (addDownloads), until its removal has run
+            boolean ownDownload = download != null && download.request.id.equals(entry.id)
+                    && download.state != Download.STATE_RESTARTING;
             item.setUri(Uri.parse(url))
-                    .setCustomCacheKey(entry != null && !hls ? entry.cacheKey : null)
+                    .setCustomCacheKey(ownDownload && !hls ? entry.cacheKey : null)
                     .setMimeType(hls ? MimeTypes.APPLICATION_M3U8 : null);
         }
         DataSource.Factory factory = new CacheDataSource.Factory()

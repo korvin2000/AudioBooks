@@ -18,6 +18,7 @@ import okhttp3.HttpUrl;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.Proxy;
 import java.net.SocketAddress;
 import java.net.SocketTimeoutException;
 import java.net.URL;
@@ -25,6 +26,7 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * The one way to fetch a provider page: shared defaults (user agent, referrer, timeout, bounded body),
@@ -253,7 +255,12 @@ public final class SiteHttp {
             throw new RateLimitedException(url, wait); // the site asked not to be asked before then
         }
         asXhrIfAjax(connection.request());
-        SocketAddress proxy = AppProxy.autoProxyFor(requestedHost); // the automatic proxy in use, if it carries this
+        Proxy route = routeOf(connection.request(), AppProxy::isDirect);
+        if (route != null) {
+            connection.proxy(route);
+        }
+        // the automatic proxy in use, if it carries this (a request on a route of its own does not take it)
+        SocketAddress proxy = route == null ? AppProxy.autoProxyFor(requestedHost) : null;
         Connection.Response response;
         try {
             response = connection.execute();
@@ -273,7 +280,7 @@ public final class SiteHttp {
                 && requestedHost.equals(Url.hostOf(response.url().toString()))) {
             throw new CookesExeption(url); // the page asked for: the check is passed and verified on it
         }
-        if (response.statusCode() == 403 || response.statusCode() == 429) {
+        if (route == null && (response.statusCode() == 403 || response.statusCode() == 429)) {
             // the automatic proxy may be the one refused, by the host that answered (after redirects)
             AppProxy.reportSuspect(Url.hostOf(response.url().toString()));
         }
@@ -282,6 +289,24 @@ public final class SiteHttp {
             JAR.computeIfAbsent(requestedHost, k -> new ConcurrentHashMap<>()).putAll(cookies);
         }
         return response;
+    }
+
+    /**
+     * The proxy {@code request} goes through when it has a route of its own; null when it follows the app's per-host
+     * route. Its explicit proxy, else the device's own route ({@link AppProxy#deviceProxy}) for a request that a page
+     * of a source set {@code direct} made (its Referer) to a host that is no site's own (a playlist on a CDN several
+     * sites share): the per-host route would send it through the mode's proxy, which may not serve it, and the book
+     * would have no chapters. The default Referer and a source on the proxy route change nothing.
+     */
+    static Proxy routeOf(Connection.Request request, Predicate<Provider> direct) {
+        if (request.proxy() != null) {
+            return request.proxy();
+        }
+        String url = request.url().toString();
+        String referer = request.header("Referer");
+        Provider from = referer == null ? null : Provider.ofUrl(referer);
+        return from != null && direct.test(from) && Provider.ofNetworkHost(Url.hostOf(url)) == null
+                ? AppProxy.deviceProxy(url) : null;
     }
 
     /**
@@ -390,9 +415,16 @@ public final class SiteHttp {
         return status == 502 || status == 503 || status == 504 || status >= 521 && status <= 524;
     }
 
-    /** The route changed ({@link AppProxy#routeChanged}): a 429 given to the old address may not hold for the new. */
-    public static void clearLimits() {
-        LIMITED_UNTIL.clear();
+    /**
+     * The route of the hosts {@code changed} accepts changed ({@link AppProxy#routeChanged}, {@link
+     * AppProxy#autoProxyChanged}): a 429 given to the old address may not hold for the new.
+     */
+    static void clearLimits(Predicate<String> changed) {
+        for (String host : LIMITED_UNTIL.keySet()) {
+            if (changed.test(host)) {
+                LIMITED_UNTIL.remove(host);
+            }
+        }
     }
 
     /** Throws for an HTTP error: 429 → {@link RateLimitedException} with its wait, other ≥ 400 → {@link HttpStatusException}. */

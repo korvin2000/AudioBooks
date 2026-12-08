@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.fanok.audiobooks.model.BookPages;
 import com.fanok.audiobooks.model.OtherSourceModel;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -280,6 +281,27 @@ public class BazaKnigInfoTest {
         });
         assertEquals(Arrays.asList(S + "/authors/let-%D0%90", S + "/authors/let-%D0%90?page=40",
                 S + "/authors/let-%D0%91"), fetched);
+    }
+
+    /** A letter page with a pager but no row the parser keeps is passed over once, never read again. */
+    @Test
+    public void authorsWalkPassesAnUnparsablePage() throws IOException {
+        Document index = page("authors.html", S + "/authors");
+        final Document broken = Jsoup.parse("<div class=\"authors_list\"><div>no link</div></div>"
+                + "<ul class=\"pagination\"><li><a href=\"?page=3\">3</a></li></ul>", S + "/authors/let-А");
+        final List<String> fetched = new ArrayList<>();
+        BookPages.Fetch pages = url -> {
+            if (fetched.contains(url)) {
+                throw new AssertionError("read twice: " + url);
+            }
+            fetched.add(url);
+            return fetched.size() == 1 ? broken : page("authors-let-a.html", url);
+        };
+        SourceParser.PeopleCursor cursor = new SourceParser.PeopleCursor();
+        assertEquals(50, site.people(index, 1, cursor, pages).items.size());
+        site.people(index, 2, cursor, pages);
+        assertEquals(Arrays.asList(S + "/authors/let-%D0%90", S + "/authors/let-%D0%90?page=2",
+                S + "/authors/let-%D0%90?page=3"), fetched);
     }
 
     // ---------------------------------------------------------------- book page

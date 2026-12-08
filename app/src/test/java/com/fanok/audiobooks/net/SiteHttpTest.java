@@ -2,6 +2,8 @@ package com.fanok.audiobooks.net;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -11,6 +13,8 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -21,7 +25,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 import com.fanok.audiobooks.CookesExeption;
+import com.fanok.audiobooks.search.Provider;
 import org.jsoup.Connection;
 import org.jsoup.HttpStatusException;
 import org.jsoup.UnsupportedMimeTypeException;
@@ -54,6 +60,24 @@ public class SiteHttpTest {
         SiteHttp.asXhrIfAjax(navigation);
         assertEquals("navigate", navigation.header("Sec-Fetch-Mode"));
         assertEquals("?1", navigation.header("Sec-Fetch-User"));
+    }
+
+    /** A direct source's playlist on a shared CDN takes the device's route, as its page; nothing else changes. */
+    @Test
+    public void aDirectSourcesRequestToASharedHostTakesTheDeviceRoute() {
+        String cdn = "https://9giiu0g54k8c.redirectto.cc/s01/list.json";
+        String book = Provider.AKNIGA.server + "/book";
+        Predicate<Provider> direct = p -> p == Provider.AKNIGA;
+        assertEquals("the selector is not installed: the device's route is direct", Proxy.NO_PROXY,
+                SiteHttp.routeOf(SiteHttp.connect(cdn).referrer(book).request(), direct));
+        assertNull("the default Referer", SiteHttp.routeOf(SiteHttp.connect(cdn).request(), direct));
+        assertNull("a source on the proxy route: its CDN follows the mode", SiteHttp.routeOf(
+                SiteHttp.connect(cdn).referrer(Provider.UKNIG.server + "/book").request(), direct));
+        assertNull("a site's own host keeps its per-host route",
+                SiteHttp.routeOf(SiteHttp.connect(Provider.UKNIG.server + "/a.json").referrer(book).request(), direct));
+        Proxy own = new Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved("proxy.example", 1080));
+        assertSame("an explicit proxy is kept", own,
+                SiteHttp.routeOf(SiteHttp.connect(cdn).referrer(book).proxy(own).request(), direct));
     }
 
     @Test

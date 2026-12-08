@@ -121,6 +121,82 @@ public class DownloadIdsTest {
         assertFalse(DownloadIds.holdsCurrent(after.get(0), bLater, a));
     }
 
+    /** F12: a chapter id is a position; after the list moved, the download under it is another chapter's file. */
+    @Test
+    public void aChapterIdHoldsNoOtherChaptersFileAfterTheListMoved() {
+        String book = "https://akniga.org/bulgakov-master";
+        String a = "https://cdn.akniga.org/m/01.mp3?res=1";
+        String b = "https://cdn.akniga.org/m/02.mp3?res=1";
+        String c = "https://cdn.akniga.org/m/03.mp3?res=1";
+        List<DownloadIds.Entry> before = DownloadIds.forBook(book, Arrays.asList(a, b, c), new int[]{0, 1, 2});
+        Map<String, String> stored = new java.util.HashMap<>();
+        for (int i = 0; i < 3; i++) stored.put(before.get(i).id, Arrays.asList(a, b, c).get(i));
+
+        // [A, B, C] then [B, C] (an error track dropped): B takes A's id, C takes B's; new signatures too
+        String b2 = b.replace("res=1", "res=2");
+        String c2 = c.replace("res=1", "res=2");
+        List<DownloadIds.Entry> shifted = DownloadIds.forBook(book, Arrays.asList(b2, c2), new int[]{0, 1});
+        assertEquals(before.get(0).id, shifted.get(0).id);
+        assertFalse(DownloadIds.holdsCurrent(shifted.get(0), b2, a));
+        assertFalse(DownloadIds.holdsCurrent(shifted.get(1), c2, b));
+        assertTrue(DownloadIds.ownedIds(shifted.get(0), b2, stored).isEmpty());
+        assertTrue(DownloadIds.ownedIds(shifted.get(1), c2, stored).isEmpty());
+
+        // X inserted at the front of [A, B]: X takes A's id, A takes B's
+        String x = "https://cdn.akniga.org/m/00.mp3?res=1";
+        List<DownloadIds.Entry> inserted = DownloadIds.forBook(book, Arrays.asList(x, a, b), new int[]{0, 1, 2});
+        assertFalse(DownloadIds.holdsCurrent(inserted.get(0), x, a));
+        assertFalse(DownloadIds.holdsCurrent(inserted.get(1), a, b));
+
+        // query-addressed files share one path: only the full address tells them apart
+        List<DownloadIds.Entry> query = DownloadIds.forBook(BOOK, Arrays.asList(
+                "https://baza-knig.top/get.php?file=2", "https://baza-knig.top/get.php?file=3"), new int[]{0, 1});
+        assertFalse(DownloadIds.holdsCurrent(query.get(0), "https://baza-knig.top/get.php?file=2",
+                "https://baza-knig.top/get.php?file=1"));
+        assertTrue(DownloadIds.holdsCurrent(query.get(0), "https://baza-knig.top/get.php?file=2",
+                "https://baza-knig.top/get.php?file=2"));
+
+        // volumes repeat file names: reordered, the request is nearer the other chapter of that name
+        String v1 = "https://cdn.akniga.org/m/vol1/0001.mp3";
+        String v2 = "https://cdn.akniga.org/m/vol2/0001.mp3";
+        List<DownloadIds.Entry> reordered = DownloadIds.forBook(book, Arrays.asList(v2, v1), new int[]{0, 1});
+        assertFalse(DownloadIds.holdsCurrent(reordered.get(0), v2, v1));
+        assertFalse(DownloadIds.holdsCurrent(reordered.get(1), v1, v2));
+        // query-addressed files on two CDN hosts share no path, only the file name
+        List<DownloadIds.Entry> hosts = DownloadIds.forBook(BOOK, Arrays.asList(
+                "https://s2.h.org/get.php?file=2", "https://s1.h.org/get.php?file=3"), new int[]{0, 1});
+        assertFalse(DownloadIds.holdsCurrent(hosts.get(0), "https://s2.h.org/get.php?file=2",
+                "https://s1.h.org/get.php?file=1"));
+    }
+
+    /** The download a chapter made keeps holding it while its file is the same, whatever its address became. */
+    @Test
+    public void aChapterIdKeepsItsOwnFileUnderANewSignatureTokenOrHost() {
+        List<String> fresh = Arrays.asList(signed("c001", "new"), signed("c002", "new"));
+        List<DownloadIds.Entry> e = DownloadIds.forBook(BOOK, fresh, new int[]{0, 1});
+        assertTrue(DownloadIds.holdsCurrent(e.get(1), fresh.get(1), fresh.get(1)));
+        assertTrue("a new signature in the query", DownloadIds.holdsCurrent(e.get(1), fresh.get(1), signed("c002", "old")));
+        assertTrue("the file moved to another host",
+                DownloadIds.holdsCurrent(e.get(1), fresh.get(1), signed("c002", "old").replace("r4.", "r5.")));
+        assertFalse(DownloadIds.holdsCurrent(e.get(1), fresh.get(1), signed("c001", "old")));
+
+        // audiokniga-online: a token rotates in the path; volumes repeat the file names in their folders
+        String book = "https://audiokniga-online.ru/klassika/123-voina-i-mir.html";
+        String dir = "https://audiokniga-online.ru/f/audiobooks%s/lev-tolstoi/voina-i-mir/Том_%d/%s";
+        List<String> now = Arrays.asList(String.format(dir, "777", 1, "0001.mp3"), String.format(dir, "777", 1, "0002.mp3"),
+                String.format(dir, "777", 2, "0001.mp3"));
+        List<DownloadIds.Entry> v = DownloadIds.forBook(book, now, new int[]{0, 1, 2});
+        assertEquals(DownloadIds.chapterId(book, 2), v.get(2).id);
+        assertTrue(DownloadIds.holdsCurrent(v.get(0), now.get(0), String.format(dir, "513925", 1, "0001.mp3")));
+        assertTrue(DownloadIds.holdsCurrent(v.get(2), now.get(2), String.format(dir, "513925", 2, "0001.mp3")));
+        assertFalse("moved by one",
+                DownloadIds.holdsCurrent(v.get(1), now.get(1), String.format(dir, "513925", 1, "0001.mp3")));
+
+        assertEquals("Глава 1.mp3", DownloadIds.fileName("https://h.org/a/%D0%93%D0%BB%D0%B0%D0%B2%D0%B0%201.mp3#t"));
+        assertEquals("123", DownloadIds.fileName("https://h.org/track/123/?x=1"));
+        assertEquals("", DownloadIds.fileName("https://h.org/?file=1"));
+    }
+
     @Test
     public void aRetainedRowHasItsLegacyIdOnlyAndNeverTakesPositionZero() {
         List<DownloadIds.Entry> e = DownloadIds.forBook(BOOK, Arrays.asList("https://h/old.mp3", "https://h/new.mp3"),

@@ -23,7 +23,9 @@ import java.util.regex.Pattern;
  * by its position, so streams added or dropped around it never renumber it. {@code <book>} is the canonical book URL
  * without scheme, {@code www.}, trailing slash or fragment, so mirrors of one book and moved hosts give one id.
  * Downloads made before these ids keep the legacy id: the chapter URL without its query ({@link #legacyId}); a row
- * retained only for its exported copy (negative ordinal below -1) is identified by that legacy id alone.
+ * retained only for its exported copy (negative ordinal below -1) is identified by that legacy id alone. A chapter id
+ * names a position, not a file: its download holds the chapter only when it was made for the chapter's file
+ * ({@link #holdsCurrent}).
  */
 public final class DownloadIds {
 
@@ -40,13 +42,16 @@ public final class DownloadIds {
         public final String legacyId;
         /** True when another chapter URL of the book has the same legacy id (query-addressed files). */
         public final boolean legacyShared;
+        /** The book's chapter URLs with this chapter's {@link #fileName}, this one's included. */
+        final List<String> sameName;
 
-        Entry(String id, String cacheKey, boolean hls, String legacyId, boolean legacyShared) {
+        Entry(String id, String cacheKey, boolean hls, String legacyId, boolean legacyShared, List<String> sameName) {
             this.id = id;
             this.cacheKey = cacheKey;
             this.hls = hls;
             this.legacyId = legacyId;
             this.legacyShared = legacyShared;
+            this.sameName = sameName;
         }
     }
 
@@ -96,10 +101,59 @@ public final class DownloadIds {
 
     /**
      * Whether a download stored under {@code entry.id} and requested for {@code requestUrl} holds chapter {@code url}:
-     * a chapter id always does; a stream id only when the request has the stream's host and path.
+     * a stream id when the request has the stream's host and path; a chapter id when the request is the chapter's
+     * file ({@link #sameChapterFile}), since its ordinal is a position the site's list may give to another chapter.
      */
     public static boolean holdsCurrent(Entry entry, String url, String requestUrl) {
-        return !isStreamId(entry.id) || streamKey(url).equals(streamKey(requestUrl));
+        return isStreamId(entry.id) ? streamKey(url).equals(streamKey(requestUrl))
+                : sameChapterFile(entry, url, requestUrl);
+    }
+
+    /**
+     * Whether {@code requestUrl}, the address a chapter-id download was made or renewed with, is chapter {@code url}'s
+     * file: the same address; else, unless other chapters of the book share its path (query-addressed files, told
+     * apart by the full address only), the same file name ({@link #fileName}), so a new signature in the query or a
+     * new token or host before the name keep the download. A chapter dropped or inserted earlier in the list gives
+     * the id to a chapter of another file name: that download is another chapter's. Where other chapters have the
+     * file name too (volumes in folders), the request must be strictly nearer this chapter's address than theirs
+     * ({@link #distance}): a token in a folder keeps the volume, a reordered volume does not.
+     */
+    static boolean sameChapterFile(Entry entry, String url, String requestUrl) {
+        if (url == null || requestUrl == null) return false;
+        if (url.equals(requestUrl)) return true;
+        if (entry.legacyShared) return false;
+        String name = fileName(url);
+        if (name.isEmpty() || !name.equals(fileName(requestUrl))) return false;
+        int own = distance(url, requestUrl);
+        for (String other : entry.sameName) {
+            if (other != null && !other.equals(url) && distance(other, requestUrl) <= own) return false;
+        }
+        return true;
+    }
+
+    /** How many host and path segments of two URLs differ ({@link #streamKey}), aligned from the file name back. */
+    static int distance(String a, String b) {
+        String[] x = streamKey(a).split("/");
+        String[] y = streamKey(b).split("/");
+        int d = Math.abs(x.length - y.length);
+        for (int i = 1; i <= Math.min(x.length, y.length); i++) {
+            if (!x[x.length - i].equals(y[y.length - i])) d++;
+        }
+        return d;
+    }
+
+    /** The last non-empty path segment of {@code url}, decoded; "" when it has none. */
+    static String fileName(String url) {
+        int cut = indexOfAny(url, "?#");
+        String path = cut >= 0 ? url.substring(0, cut) : url;
+        int scheme = path.indexOf("://");
+        if (scheme >= 0) {
+            int slash = path.indexOf('/', scheme + 3);
+            path = slash >= 0 ? path.substring(slash) : "";
+        }
+        int end = path.length();
+        while (end > 0 && path.charAt(end - 1) == '/') end--;
+        return decode(path.substring(path.lastIndexOf('/', end - 1) + 1, end));
     }
 
     /**
@@ -199,7 +253,10 @@ public final class DownloadIds {
         Map<String, Boolean> legacyShared = new HashMap<>();
         SourceParser site = Provider.parserOf(bookUrl);
         boolean filesAreStreams = site != null && site.downloadsSharedFiles();
-        for (String url : urls) {
+        String[] names = new String[urls.size()];
+        Map<String, List<String>> byName = new HashMap<>();
+        for (int i = 0; i < urls.size(); i++) {
+            String url = urls.get(i);
             String legacy = legacyId(url);
             String owner = legacyOwner.get(legacy);
             if (owner == null) {
@@ -207,25 +264,30 @@ public final class DownloadIds {
             } else if (!owner.equals(url)) {
                 legacyShared.put(legacy, true);
             }
+            names[i] = url == null ? "" : fileName(url);
+            List<String> same = byName.get(names[i]);
+            if (same == null) byName.put(names[i], same = new ArrayList<>());
+            same.add(url);
         }
         for (int i = 0; i < urls.size(); i++) {
             String url = urls.get(i);
             String legacy = legacyId(url);
             boolean shared = legacyShared.containsKey(legacy);
+            List<String> same = byName.get(names[i]);
             int recorded = ordinals != null && i < ordinals.length ? ordinals[i] : -1;
             if (isHls(url)) {
-                entries.add(new Entry(streamId(bookUrl, url), null, true, legacy, shared));
+                entries.add(new Entry(streamId(bookUrl, url), null, true, legacy, shared, same));
             } else if (recorded < -1) {
-                entries.add(new Entry(legacy, null, false, legacy, shared));
+                entries.add(new Entry(legacy, null, false, legacy, shared, same));
             } else if (filesAreStreams) {
                 // the file's own id whatever chapters share it, so one row alone, or a book of one chapter, finds it;
                 // a re-uploaded file (its v parameter) is another download
                 Matcher version = FILE_VERSION.matcher(url);
                 String id = streamId(bookUrl, url) + (version.find() ? "?v=" + version.group(1) : "");
-                entries.add(new Entry(id, id, false, legacy, shared));
+                entries.add(new Entry(id, id, false, legacy, shared, same));
             } else {
                 String id = chapterId(bookUrl, recorded >= 0 ? recorded : i);
-                entries.add(new Entry(id, id, false, legacy, shared));
+                entries.add(new Entry(id, id, false, legacy, shared, same));
             }
         }
         return entries;

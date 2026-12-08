@@ -180,11 +180,26 @@ public final class AppProxy {
      * them, and the sites' rate limits, which held for the old address, are forgotten.
      */
     public static void routeChanged() {
+        newRoute();
+        SiteHttp.clearLimits(host -> true);
+    }
+
+    /**
+     * The automatic proxy in use changed (the finder's switch): as {@link #routeChanged}, but only the rate limits of
+     * the hosts that take it are forgotten; a host on the device's route keeps its wait. Another mode: no host's.
+     */
+    static void autoProxyChanged() {
+        newRoute();
+        if (MODE_AUTO.equals(mode)) {
+            SiteHttp.clearLimits(AppProxy::proxied);
+        }
+    }
+
+    private static void newRoute() {
         App.evictConnections();
         if (listener != null) { // installed; before that the platform's selector stays
             installSelector();
         }
-        SiteHttp.clearLimits();
     }
 
     /** Stores and applies a mode; the automatic mode starts a search when no proxy is verified yet. */
@@ -251,14 +266,23 @@ public final class AppProxy {
     }
 
     /** Stores the user's choice whether {@code provider} goes direct, as hand-set; the listener applies it. */
-    public static synchronized void setDirect(@NonNull SharedPreferences prefs, @NonNull Provider provider,
-            boolean goesDirect) {
+    public static void setDirect(@NonNull SharedPreferences prefs, @NonNull Provider provider, boolean goesDirect) {
+        setRoute(prefs, provider, goesDirect, true);
+    }
+
+    /**
+     * Stores whether {@code provider} goes direct and whether that is hand-set ({@code manual}; not: the region's
+     * defaults may move it), in one write, so one change of route; none when both hold already. A route offer's try
+     * that failed puts both back this way.
+     */
+    public static synchronized void setRoute(@NonNull SharedPreferences prefs, @NonNull Provider provider,
+            boolean goesDirect, boolean manual) {
         Set<String> now = new HashSet<>(readDirect(prefs)); // nothing stored reads as an immutable empty set
-        Set<String> manual = readManual(prefs);
+        Set<String> hand = readManual(prefs);
         boolean routed = goesDirect ? now.add(provider.prefValue) : now.remove(provider.prefValue);
-        boolean marked = manual.add(provider.prefValue);
+        boolean marked = manual ? hand.add(provider.prefValue) : hand.remove(provider.prefValue);
         if (routed || marked || storedManual(prefs) == null) {
-            prefs.edit().putStringSet(PREF_DIRECT, now).putStringSet(PREF_MANUAL, manual).apply();
+            prefs.edit().putStringSet(PREF_DIRECT, now).putStringSet(PREF_MANUAL, hand).apply();
         }
     }
 
@@ -400,6 +424,18 @@ public final class AppProxy {
         ProxyFinder f = finder;
         return MODE_BUILTIN.equals(mode) && configured() ? custom.toProxy()
                 : MODE_AUTO.equals(mode) && f != null ? f.currentProxy() : null;
+    }
+
+    /**
+     * The automatic mode's verified spares after its proxy in use ({@link ProxyFinder#SPARES_IN_ROUTE} at most), for a
+     * client that builds its own route (the friends network) and tries them after {@link #inUse}; never starts a
+     * search and never moves the proxy in use. Empty in another mode (a user's own proxy is never replaced).
+     */
+    @NonNull
+    public static List<Proxy> spares() {
+        ProxyFinder f = finder;
+        List<Proxy> route = MODE_AUTO.equals(mode) && f != null ? f.proxiesNow() : Collections.<Proxy>emptyList();
+        return route.size() < 2 ? Collections.<Proxy>emptyList() : route.subList(1, route.size());
     }
 
     /** {@code client} on the device's own route for every host ({@link #deviceProxy}). */

@@ -375,7 +375,10 @@ public class BookinfoTest {
             SITE.tracks(json("book-fragment.json", fragment), fragment);
             fail("a 10-minute LitRes trial is not the book");
         } catch (FragmentOnlyException expected) {
-            // the book's own page
+            // the book's own page, its trial listened to
+            assertEquals(1, expected.fragment.size());
+            assertEquals(S + "/audio_files/1258087/file.mp3", expected.fragment.get(0).getUrl());
+            assertEquals(600, expected.fragment.get(0).getTime());
         }
         String empty = API + "books/breksten/k-linn";
         try {

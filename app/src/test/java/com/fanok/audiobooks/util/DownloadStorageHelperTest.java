@@ -6,9 +6,14 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import androidx.media3.exoplayer.offline.Download;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.Test;
 
 public class DownloadStorageHelperTest {
@@ -84,5 +89,35 @@ public class DownloadStorageHelperTest {
         assertTrue(DeletionPlanner.isImportedBook(a));
         assertNotEquals(a, DownloadStorageHelper.importedBookUrl("/storage/emulated/0/Download/AudioBooks", "Локально",
                 "Мастер и Маргарита", "Другой"));
+    }
+
+    @Test
+    public void completionsOfABookQueueOneExportUntilItStarts() {
+        Set<String> pending = new HashSet<>();
+        List<Runnable> worker = new ArrayList<>();
+        List<String> runs = new ArrayList<>();
+        assertTrue(DownloadStorageHelper.queueOnce(pending, "a", worker::add, () -> runs.add("a")));
+        assertFalse("queued, not started: it covers this one", DownloadStorageHelper.queueOnce(pending, "a",
+                worker::add, () -> runs.add("a")));
+        assertTrue("another book", DownloadStorageHelper.queueOnce(pending, "b", worker::add, () -> runs.add("b")));
+        assertEquals(2, worker.size());
+
+        // a completion during the run (after it started) queues exactly one more
+        worker.set(0, wrap(worker.get(0), () -> assertTrue(DownloadStorageHelper.queueOnce(pending, "a", worker::add,
+                () -> runs.add("a again")))));
+        worker.remove(0).run();
+        worker.remove(0).run();
+        assertEquals(1, worker.size());
+        assertFalse(DownloadStorageHelper.queueOnce(pending, "a", worker::add, () -> runs.add("a")));
+        worker.remove(0).run();
+        assertEquals(Arrays.asList("a", "b", "a again"), runs);
+        assertTrue("nothing left pending", pending.isEmpty());
+    }
+
+    private static Runnable wrap(Runnable task, Runnable after) {
+        return () -> {
+            task.run();
+            after.run();
+        };
     }
 }

@@ -27,18 +27,26 @@ model → `BooksDBAbstract.getDatabase()` → DAO.
 1. **Start-up** (`App.onCreate`): `Sources.load` → `AppProxy.install` → `Friends.install` → `CloudSync.install` →
    crash handler (`filesDir/crash.txt`) and `RxJavaPlugins.setErrorHandler` → shared OkHttp client and Picasso →
    one-time pref migrations → `AppThemes.applyNightMode` → cookies → speed → `Consts.setSOURCE(pref "sorce_books")` →
-   `getDownloadManager()` → `DownloadMonitor.get()` → `DownloadStorageHelper.exportPending`. `AppDatabase` and
+   `getDownloadManager()` → `DownloadMonitor.get()` → `DownloadStorageHelper.exportPending`; on a network change
+   `retryFailedDownloads` re-queues failed downloads with their stop reason (a paused one stays paused). `AppDatabase` and
    `FavoritePeople` are created lazily.
 2. **Book list.** `MainPresenter.onItemSelected` → `BooksFragment.newInstance(url, title, MODEL_*)` →
    `BooksPresenter` → `onFirstViewAttach` → `loadBoks` → `getData` → `model.BooksModel.getBooks` →
    `Provider.ofUrl(url).parser.loadListing` → `onPage` → `ListingCursor.apply` → `BooksView.showDataBooks`.
-3. **Open a book.** `BookActivity` → `BookPresenter` (writes `addHistory`) → `getAudio` (offline fallback +
-   `fetchAudio`) → `AudioModel.getAudio` → `BookPages.get(page, parser::fetch)` → `SourceParser.tracks` →
-   `AudioListDBModel.syncChapters`. In parallel `BookDescriptionPresenter.getData` →
+3. **Open a book.** `BookActivity` → `BookPresenter` (writes `addHistory`) → `getAudio` (the held chapters listed and
+   playable at once at their recorded ordinals, `loadOfflineLocalAudioSync`, rows kept only for an export left out
+   online; then `fetchAudio`, whose list replaces them, in the player too via `MediaPlayerService.offerList`, unless
+   the player has them and it does not fit them (`keepsHeld`), and whose failure leaves them; a place in a chapter
+   not held waits for it) →
+   `AudioModel.getAudio` → `BookPages.get(page, parser::fetch)` → `SourceParser.tracks` →
+   `AudioListDBModel.syncChapters`. After the site's list came or failed, `findOnOtherSites` →
+   `OtherSourceModel.getOtherArtist` (6 sites at once, each with its timeout; every site found re-emits the list in
+   provider order, and the «На других сайтах» tab shows at the first). In parallel `BookDescriptionPresenter.getData` →
    `BookDescriptionModel.getDescription` (the same cached page) → `parser.description`; on error the saved copy
    (`BooksDBModel.getSomewhere`: saved → favorite → history). Chapters that do not load and are not held →
    `BookActivity.showLoadError` (retry unless taken down, the report, «Найти в других источниках» = the app's search
-   by the title; a sold book's trial → «Слушать фрагмент» = `BookPresenter.playFragment`, never stored as its list).
+   by the title; a sold book's trial → «Слушать фрагмент» = `BookPresenter.playFragment`, never stored as its list, played as a
+   `Request.sample` that stores no place, and not downloadable).
 4. **Favourites and history.** Write: `activity/BookFavorites.toggleBook` → `BooksDBModel.addFavorite` (keeps the
    existing id). Read: `FavoritePresenter` → `FavoriteModel.getBooks/getHistory` → `ListeningProgress.of` +
    `HistoryFilter.shows`. The cloud sync broadcasts `BooksDBModel.ACTION_CHANGED`; `FavoriteFragment` reloads.

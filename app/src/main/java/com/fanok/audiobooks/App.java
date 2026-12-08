@@ -657,25 +657,26 @@ public class App extends Application {
 
     /**
      * The internet came back (the network is validated again): downloads that ran out of retries meanwhile, on a
-     * network that was up but could not reach anything, are queued again and keep the bytes already in the cache.
+     * network that was up but could not reach anything, are queued again and keep the bytes already in the cache;
+     * one the user paused keeps its stop reason, so it stays paused.
      */
     @OptIn(markerClass = UnstableApi.class)
     private static void retryFailedDownloads(@androidx.annotation.NonNull DownloadManager dm,
                                              @androidx.annotation.NonNull android.os.Handler main) {
         DownloadUtil.runInBackground(() -> {
-            java.util.List<androidx.media3.exoplayer.offline.DownloadRequest> failed = new java.util.ArrayList<>();
+            java.util.List<androidx.media3.exoplayer.offline.Download> failed = new java.util.ArrayList<>();
             try (androidx.media3.exoplayer.offline.DownloadCursor cursor =
                          dm.getDownloadIndex().getDownloads(androidx.media3.exoplayer.offline.Download.STATE_FAILED)) {
                 while (cursor.moveToNext()) {
-                    failed.add(cursor.getDownload().request);
+                    failed.add(cursor.getDownload());
                 }
             } catch (IOException e) {
                 android.util.Log.w("App", "failed downloads not read", e);
             }
             if (!failed.isEmpty()) {
                 main.post(() -> {
-                    for (androidx.media3.exoplayer.offline.DownloadRequest request : failed) {
-                        dm.addDownload(request);
+                    for (androidx.media3.exoplayer.offline.Download download : failed) {
+                        dm.addDownload(download.request, download.stopReason);
                     }
                 });
             }

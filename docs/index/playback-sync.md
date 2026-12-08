@@ -21,6 +21,9 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
    `util/DownloadUtil.playbackFor` (exported own copy → completed download → network through a read-only
    `CacheDataSource`; the network side is the HTTP/1.1 client `App.getDownloadHttpClient`, also used by downloads —
    HTTP/2 stalled streams after buffer pauses) → `onSourceResolved` (`gen` check, clipping by `timeStart/timeFinish`) → `player.prepare`.
+   A sold book's fragment (`BookPresenter.playFragment`) is a `Request.sample`: `playbackFor` skips the copy/download
+   lookup and the cache key (still the book's route), and `snapshot()` is null, so no checkpoint, listener, legacy
+   title/seconds, chapter length or bookmark is written under the book.
 2. **Save and resume the place.** `progressTick` every 10 s, and pause, error, chapter change → `checkpointNow` →
    `pojo/StorageUtil.storeCheckpoint` (prefs file `STORAGE`: `checkpoint:<url>`, `checkpoint_last`) →
    `CheckpointListener`s (`CloudSync`, `friends/Engine`). Cold start (media button, car): `restoreBook` →
@@ -33,9 +36,13 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
    playing; clock mode always) → `onSleepTimerTick` (beeps, fade) → `onSleepTimerFired` (pause + 60 s shake-to-wake
    window, or `stop()`). End-of-chapter timer: `onChapterEnded`.
 5. **Download, play offline.** `DownloadUtil.addDownloads` (data = Gson `BookPOJO`) → `ExoDownloadService` → COMPLETED:
-   `addSaved` + `DownloadStorageHelper.exportBooks` → row `localUri` → `playbackFor` returns the own copy (no
-   clipping). Failure: `DownloadMonitor.onDownloadChanged` → `DownloadRenewal.failed` (401/403/410: an expired signed
-   link is renewed); failed downloads are queued again when the internet comes back or the default network changes.
+   `addSaved` + `DownloadStorageHelper.exportCompleted` (one export queued per book; a completion during a run
+   queues one more) → row `localUri` → `playbackFor` returns the own copy (no
+   clipping). The held chapters (`Request.ordinals`) are swapped for the site's whole list in place by
+   `offerList` → `takeList` (at the end of `apply`, or the `TakeChapterList` broadcast): no reload; a last held
+   chapter that ended before it goes on to the next one at Play. Failure:
+   `DownloadMonitor.onDownloadChanged` → `DownloadRenewal.failed` (401/403/410: an expired signed link is renewed); failed downloads are queued again when the internet comes back or the default network changes
+   (`App.retryFailedDownloads`, keeping each one's stop reason: a paused one stays paused).
 6. **Sync round.** Trigger (activity start/stop, checkpoint after 30 s paused or 5 min playing, manual) →
    `CloudSync.request` (20 s gap) → `SyncRun.run`: read remote → `Snapshot.merge(base, mine, theirs)` → retry if the
    remote `tag()` moved (≤3) → `DeviceState.apply` → `cloud.write` → save base.
@@ -55,7 +62,11 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 - **Downloads:** Media3 store `<external files volume>/media3_downloads` (`App.DOWNLOAD_CACHE_DIR`). Exports under
   `DownloadStorageHelper.getDownloadPath` (app external `Download`, a picked folder or a SAF URI), laid out
   `<source>/<book>/<reader|author|DefaultVoice>/` or flat `Author - Title (Reader)`. Ids: `v1/<bookKey>/chapter/<n>`
-  or `/stream/<host/path>` plus legacy ids (`DownloadIds`).
+  or `/stream/<host/path>` plus legacy ids (`DownloadIds`). `<n>` is a position: a `chapter/<n>` download holds the
+  chapter only if requested for its file (same URL; else, path not shared by other chapters, the same last path
+  segment: new query, token or host kept; where other chapters share that name, the request must be nearest this
+  one's address) — `DownloadIds.holdsCurrent`. Otherwise (the list moved) it is another chapter's: not played,
+  exported or listed for this one, no cache key lent (nor while it restarts), and `addDownloads` removes it first.
 - **Sync file** `audiobooks-sync.json.gz`: `v`, `seq` (vector clock), `at`, `books`, `fav`, `hist`, `people`,
   `pos{c,ms,t,n}`, `prefs`. Only unknown **top-level** members round-trip (in `rest`, taken from the remote side);
   a new field inside a known section is dropped by older clients on rewrite — check old-reader behaviour before
@@ -81,7 +92,8 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 - ExoPlayer owns audio focus and becoming-noisy. A non-user `playWhenReady=false` becomes the user's intent; a
   transient focus loss over 30 min becomes a pause.
 - Errors: backoff 2/5/10/30/60 s, 30 min cap (`PlaybackErrorPolicy`). AUTH → one chapter-list refresh, only when
-  `ordinals == null`; a different chapter count gives up. Network back → the pending TRANSIENT retry runs at once.
+  `ordinals == null` and not a sample; fewer chapters, or another chapter at the current index (neither its name nor its file without the query), gives up (chapters added
+  at the end are taken; lengths are kept only for the same list). Network back → the pending TRANSIENT retry runs at once.
 - Logs carry host and status only, never a URL (signed URLs).
 - A place moved by another writer (the sync) is never overwritten; Play adopts it once. A book only loaded paused
   keeps its stored place.

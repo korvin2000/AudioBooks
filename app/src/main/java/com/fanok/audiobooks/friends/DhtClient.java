@@ -33,7 +33,8 @@ import java.util.function.BooleanSupplier;
  * after; only the answers to its own queries are read (it says "ro" and sits in nobody's table). Lookups start from
  * the up to 64 nodes that last answered, kept in the database, then, when none of them answers, from the routers,
  * whose names resolve on a helper thread (3 s at most, one at a time: a filtered network's resolver may hang). A
- * round's DHT work has 30 s from when it starts; a network where sent queries went unanswered is left for a day.
+ * round's DHT work has 30 s from when it starts; a network where sent queries went unanswered is left for a day, or
+ * until the device joins a new network.
  * The module's thread only.
  */
 final class DhtClient {
@@ -74,7 +75,7 @@ final class DhtClient {
     long readAt;
     long bridgedAt;
     private final Map<String, Long> renewed = new HashMap<>();
-    /** My MSG my record carries ({@link Sync#dhtMessage}: while the store is out of reach), null for none. */
+    /** My MSG my record carries ({@link Sync#dhtMessage}), null for none. */
     TrObject message;
     private final Map<String, Long> looked = new HashMap<>();
     /** The last lookup: how many nodes answered; the last look for my own record: whether it was there (1 or 0). */
@@ -82,6 +83,8 @@ final class DhtClient {
     private Routes.Seen record;
     /** The last lookup went out (packets sent). */
     private boolean asked;
+    /** When the device last joined a new network (wall ms), 0 not in this process. */
+    private long changedAt;
 
     DhtClient(Db db, Keys keys, byte[] project) {
         this.db = db;
@@ -104,11 +107,12 @@ final class DhtClient {
     }
 
     /**
-     * Pure (ANDROID.md 9.5): once the relay failed by every route, friends' records are read when the window did not
-     * help (not allowed, or nothing of use came), through the open {@link #gate}; every 5 minutes.
+     * Pure (ANDROID.md 9.5): once the relay failed by every route, friends' records are read through the open
+     * {@link #gate}: every 5 minutes, every 30 while the window helps ({@code windowOk}: my inbox came, no chat open
+     * nor a message of mine unacknowledged), since a message may be only in a friend's record.
      */
     static boolean readDue(boolean windowOk, boolean gate, long now, long readAt) {
-        return !windowOk && gate && Rhythm.due(now, readAt, READ_EVERY);
+        return gate && Rhythm.due(now, readAt, windowOk ? BRIDGE_EVERY : READ_EVERY);
     }
 
     /**
@@ -125,6 +129,14 @@ final class DhtClient {
     }
 
     /**
+     * Pure: the same, a mark made before the device last joined a new network ({@code changedAt}, wall ms, 0 none)
+     * not counted: the network key is shared (every VPN, a hashed Wi-Fi), so each new network has one fresh try.
+     */
+    static boolean closed(long wall, long closedAt, long changedAt) {
+        return closed(wall, closedAt) && closedAt >= changedAt;
+    }
+
+    /**
      * Pure: whose records to look up at wall time {@code wall}, {@code n} at most. In a fallback ({@code stalest}
      * false) the friends looked up least lately first, the most recently heard among equals, so the targets rotate;
      * for a bridge the one whose news is the stalest (heard or looked up), none heard within the hour.
@@ -133,7 +145,10 @@ final class DhtClient {
         return targets(friends, looked, wall, n, stalest, Collections.<String>emptySet());
     }
 
-    /** The same, the friends of {@code first} (keys in hex: an open chat) ahead of the others. */
+    /**
+     * The same, the friends of {@code first} (keys in hex: an open chat) ahead of the others; when they would take
+     * every one of {@code n} slots (more than one), the last goes to the other friend looked up least lately, so none starves.
+     */
     static List<byte[]> targets(List<Peer> friends, Map<String, Long> looked, long wall, int n, boolean stalest,
             java.util.Set<String> first) {
         List<Peer> order = new ArrayList<>();
@@ -152,8 +167,17 @@ final class DhtClient {
             return stalest ? Long.compare(Math.max(la, a.at * 1000), Math.max(lb, b.at * 1000))
                     : la != lb ? Long.compare(la, lb) : Long.compare(b.at, a.at);
         });
+        List<Peer> picked = new ArrayList<>(order.subList(0, Math.min(n, order.size())));
+        if (n > 1 && order.size() > n && first.contains(Books.hex(order.get(n - 1).pk))) {
+            for (Peer p : order.subList(n, order.size())) { // the others in their own order: the stalest first
+                if (!first.contains(Books.hex(p.pk))) {
+                    picked.set(n - 1, p);
+                    break;
+                }
+            }
+        }
         List<byte[]> out = new ArrayList<>();
-        for (Peer p : order.subList(0, Math.min(n, order.size()))) {
+        for (Peer p : picked) {
             out.add(p.pk);
         }
         return out;
@@ -209,14 +233,24 @@ final class DhtClient {
         return now < until;
     }
 
-    /** Whether the DHT was found closed on {@code network} within the day; the expired marks go. */
+    /** The device joined a new network (Android's default network changed): the marks made before it do not count. */
+    void networkChanged() {
+        changedAt = System.currentTimeMillis();
+    }
+
+    /**
+     * Whether the DHT was found closed on {@code network} within the day, since the device last joined a new network;
+     * the expired marks go.
+     */
     boolean closed(String network) {
         byte[] kept = db.value(CLOSED);
-        Map<String, Long> c = closures(kept, System.currentTimeMillis());
+        long wall = System.currentTimeMillis();
+        Map<String, Long> c = closures(kept, wall);
         if (kept != null && !java.util.Arrays.equals(kept, text(c))) {
             db.value(CLOSED, text(c));
         }
-        return c.containsKey(network);
+        Long at = c.get(network);
+        return at != null && closed(wall, at, changedAt);
     }
 
     /** Marks the DHT closed on {@code network} for a day ({@code closed}), or open again: something answered there. */

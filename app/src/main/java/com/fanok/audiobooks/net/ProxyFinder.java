@@ -339,7 +339,7 @@ public final class ProxyFinder {
                     finder = new ProxyFinder(prefs, new OkNetwork(), handler::post,
                             Executors.newSingleThreadExecutor(daemon("proxy-finder")),
                             () -> !Consts.isOffline(app), () -> targetOf(prefs), System::currentTimeMillis,
-                            new Random(), ProxySources.ALL, PROBE_THREADS, AppProxy::routeChanged);
+                            new Random(), ProxySources.ALL, PROBE_THREADS, AppProxy::autoProxyChanged);
                     instance = finder;
                 }
             }
@@ -387,6 +387,12 @@ public final class ProxyFinder {
             scanIfDue();
         }
         return proxies;
+    }
+
+    /** The same route as it is now, never starting a search: for a client that only borrows it. */
+    @NonNull
+    List<Proxy> proxiesNow() {
+        return route;
     }
 
     /** The automatic mode was chosen: search unless a proxy is known (an automatic search, so rate-limited). */
@@ -598,7 +604,9 @@ public final class ProxyFinder {
     /**
      * The proxy in use on {@code page}, a site's home page. It passes: nothing changes. It fails: the first spare is
      * asked the same; it passes, the two swap ({@link #promote}); it fails too (or there is none), nothing changes and
-     * the site is not compared again for {@link #SITE_COOLDOWN_MS}. A site never makes a proxy leave the list.
+     * the site is not compared again for {@link #SITE_COOLDOWN_MS}. A site never makes a proxy leave the list. While
+     * the site's host waits out a 429 ({@link SiteHttp#limitedFor}) the proxy in use counts as failed unasked: only
+     * the spare, another address, is asked.
      */
     private void confirmSite(@NonNull String page) {
         ProxyCandidate candidate = current;
@@ -610,12 +618,15 @@ public final class ProxyFinder {
         if (!online.getAsBoolean()) {
             return;
         }
-        try {
-            network.site(candidate, page, RECHECK_TIMEOUT_MS);
-            quietFor(page, CONFIRM_QUIET_MS);
-            return;
-        } catch (IOException | RuntimeException e) {
-            // the spare decides
+        // a host that asked to wait (its 429, SiteHttp) is known to refuse the proxy in use: not asked through it again
+        if (SiteHttp.limitedFor(Url.hostOf(page), clock.getAsLong()) == 0) {
+            try {
+                network.site(candidate, page, RECHECK_TIMEOUT_MS);
+                quietFor(page, CONFIRM_QUIET_MS);
+                return;
+            } catch (IOException | RuntimeException e) {
+                // the spare decides
+            }
         }
         if (!online.getAsBoolean() || current != candidate) {
             return;

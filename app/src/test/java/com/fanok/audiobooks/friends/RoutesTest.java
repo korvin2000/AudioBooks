@@ -2,15 +2,20 @@ package com.fanok.audiobooks.friends;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLPeerUnverifiedException;
@@ -166,5 +171,63 @@ public class RoutesTest {
         SSLHandshakeException other = new SSLHandshakeException("connection reset");
         assertFalse(Routes.certificate(other));
         assertFalse(Routes.certificate(new IOException(new CertificateException())));
+    }
+
+    /**
+     * F1: the automatic mode's spares come after the proxy in use, once each, none without it; tried last, and one
+     * that answers is the route the next call starts with, while the routes before it rest as any failed one.
+     */
+    @Test
+    public void theSparesComeAfterTheProxyInUseAndOneThatAnswersLeads() {
+        Proxy now = new Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("p", 8080));
+        Proxy spare = new Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved("s", 1080));
+        assertTrue(Relay.proxied(null, Collections.singletonList(spare)).isEmpty());
+        Map<String, Proxy> ways = Relay.proxied(now, Arrays.asList(now, spare, spare));
+        assertEquals(Arrays.asList("http://p:8080", "socks5://s:1080"), new ArrayList<>(ways.keySet()));
+        assertSame(spare, ways.get("socks5://s:1080"));
+        List<String> vias = new ArrayList<>(Collections.singletonList(""));
+        vias.addAll(ways.keySet());
+        List<String> urls = Collections.singletonList(Routes.RELAY);
+        Routes routes = new Routes(new Random(1));
+        List<Routes.Route> first = routes.order(urls, vias, "w", 0);
+        assertEquals(Arrays.asList(Routes.RELAY, "http://p:8080 " + Routes.RELAY, "socks5://s:1080 " + Routes.RELAY),
+                ids(first));
+        assertEquals("прокси", first.get(2).label());
+        routes.failed(first.get(0), 0);
+        routes.failed(first.get(1), 0);
+        routes.answered(first.get(2), "w", 1_000);
+        assertEquals(Collections.singletonList("socks5://s:1080 " + Routes.RELAY),
+                ids(routes.order(urls, vias, "w", 10))); // the two before it rest
+        assertEquals("socks5://s:1080 " + Routes.RELAY, ids(routes.order(urls, vias, "w", 3_600_000)).get(0));
+    }
+
+    /** A 429 through a proxy rests that route alone for the time asked; the others go on, its failures count anew. */
+    @Test
+    public void a429ThroughAProxyRestsThatRouteAlone() {
+        Routes routes = new Routes(new Random(1));
+        routes.rest(new Routes.Route(Routes.RELAY, "socks5://p:1080"), 120_000);
+        assertFalse(routes.paused(10));
+        assertEquals(Arrays.asList(Routes.RELAY, Routes.DOOR, "https://door.example/",
+                "socks5://p:1080 " + Routes.DOOR, "socks5://p:1080 https://door.example/"),
+                ids(routes.order(URLS, VIAS, "w", 10)));
+        assertEquals(6, routes.order(URLS, VIAS, "w", 120_000).size());
+        routes.failed(new Routes.Route(Routes.RELAY, "socks5://p:1080"), 120_000); // a first failure: 30 s ± 20 %
+        assertEquals(5, routes.order(URLS, VIAS, "w", 120_000 + 23_000).size());
+        assertEquals(6, routes.order(URLS, VIAS, "w", 120_000 + 37_000).size());
+    }
+
+    /** The proxy in use and its spares make one line of the map: an answer over a failure, else the later. */
+    @Test
+    public void theProxyAndItsSparesShowAsOneLine() {
+        Routes.Seen failed = new Routes.Seen("w", 200, 0, 50);
+        Routes.Seen answered = new Routes.Seen("w", 100, 1, 80);
+        Routes.Seen later = new Routes.Seen("w", 300, 1, 40);
+        assertNull(Routes.better(null, null));
+        assertSame(failed, Routes.better(null, failed));
+        assertSame(failed, Routes.better(failed, null));
+        assertSame(answered, Routes.better(failed, answered));
+        assertSame(answered, Routes.better(answered, failed));
+        assertSame(later, Routes.better(answered, later));
+        assertSame(failed, Routes.better(new Routes.Seen("w", 100, 0, -1), failed));
     }
 }

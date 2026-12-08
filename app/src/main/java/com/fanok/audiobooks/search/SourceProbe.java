@@ -14,6 +14,7 @@ import io.reactivex.schedulers.Schedulers;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.function.ToLongFunction;
 
 /**
  * The live check of a source ("can the app use it from here?"): the first page of its catalog, fetched and parsed
@@ -23,9 +24,6 @@ import java.util.function.LongSupplier;
  * a wall that is no known challenge.
  */
 public final class SourceProbe {
-
-    /** The bound of one check, queueing excluded: a hanging site is "timeout", not a stuck list. */
-    public static final long TIMEOUT_SECONDS = 15;
 
     /** The outcome of one check. */
     public static final class Result {
@@ -110,18 +108,19 @@ public final class SourceProbe {
     }
 
     /**
-     * Checks {@code providers}, at most {@code parallel} at once, each cut off after {@link #TIMEOUT_SECONDS} from its
-     * own start; the results come in the order of {@code providers}.
+     * Checks {@code providers}, at most {@code parallel} at once, each cut off after its own request budget
+     * ({@link Provider#requestSeconds}) from its own start, queueing excluded: a hanging site is "timeout", not a stuck
+     * list, and a slow working one is not; the results come in the order of {@code providers}.
      */
     @NonNull
     public static Single<List<Result>> probeAll(@NonNull List<Provider> providers, int parallel,
             @NonNull Scheduler io) {
-        return probeAll(providers, parallel, io, SourceProbe::firstPage, TIMEOUT_SECONDS);
+        return probeAll(providers, parallel, io, SourceProbe::firstPage, Provider::requestSeconds);
     }
 
     @NonNull
     static Single<List<Result>> probeAll(@NonNull List<Provider> providers, int parallel, @NonNull Scheduler io,
-            @NonNull Loader loader, long timeoutSeconds) {
+            @NonNull Loader loader, @NonNull ToLongFunction<Provider> timeoutSeconds) {
         return probeEach(providers, parallel, io, loader, timeoutSeconds).toList();
     }
 
@@ -129,20 +128,22 @@ public final class SourceProbe {
     @NonNull
     public static Observable<Result> probeEach(@NonNull List<Provider> providers, int parallel,
             @NonNull Scheduler io) {
-        return probeEach(providers, parallel, io, SourceProbe::firstPage, TIMEOUT_SECONDS);
+        return probeEach(providers, parallel, io, SourceProbe::firstPage, Provider::requestSeconds);
     }
 
     @NonNull
     static Observable<Result> probeEach(@NonNull List<Provider> providers, int parallel, @NonNull Scheduler io,
-            @NonNull Loader loader, long timeoutSeconds) {
+            @NonNull Loader loader, @NonNull ToLongFunction<Provider> timeoutSeconds) {
         return Observable.fromIterable(providers)
-                .concatMapEager(provider -> Single.fromCallable(() -> probe(provider, loader, System::nanoTime))
-                        .subscribeOn(io)
-                        // the timer is not {@code io}: a busy io thread must not hold back the timeout it bounds
-                        .timeout(timeoutSeconds, TimeUnit.SECONDS, Schedulers.computation(),
-                                Single.just(new Result(provider, ProviderPage.Status.TIMEOUT,
-                                        TimeUnit.SECONDS.toMillis(timeoutSeconds),
-                                        "no answer in " + timeoutSeconds + " s")))
-                        .toObservable(), parallel, 1);
+                .concatMapEager(provider -> {
+                    long seconds = timeoutSeconds.applyAsLong(provider);
+                    return Single.fromCallable(() -> probe(provider, loader, System::nanoTime))
+                            .subscribeOn(io)
+                            // the timer is not {@code io}: a busy io thread must not hold back the timeout it bounds
+                            .timeout(seconds, TimeUnit.SECONDS, Schedulers.computation(),
+                                    Single.just(new Result(provider, ProviderPage.Status.TIMEOUT,
+                                            TimeUnit.SECONDS.toMillis(seconds), "no answer in " + seconds + " s")))
+                            .toObservable();
+                }, parallel, 1);
     }
 }

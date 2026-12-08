@@ -286,29 +286,65 @@ public class DownloadStorageHelper {
                                    @Nullable ExportCallback callback) {
         final Context app = context.getApplicationContext();
         final List<String> urls = new ArrayList<>(bookUrls);
-        STORAGE.execute(() -> {
-            if (automatic && !autoExport(app)) {
-                return;
-            }
-            Tally tally = new Tally();
-            try {
-                Cache cache = DownloadUtil.getDownloadCache();
-                DownloadIndex index = DownloadUtil.getDownloadManager().getDownloadIndex();
-                AudioListDBModel model = new AudioListDBModel(app);
-                BooksDBModel books = new BooksDBModel(app);
-                for (String bookUrl : urls) {
-                    exportBook(app, cache, index, model, books, bookUrl, tally);
-                }
-            } catch (Exception e) {
-                tally.fail(e);
-                android.util.Log.e("DownloadStorageHelper", "Export failed", e);
-            }
-            app.sendBroadcast(new Intent(BookActivity.Broadcast_UPDATE_ADAPTER).setPackage(app.getPackageName()));
-            if (callback != null) {
-                new android.os.Handler(android.os.Looper.getMainLooper())
-                        .post(() -> callback.onExported(tally.exported, tally.failed, tally.error));
-            }
+        STORAGE.execute(() -> exportNow(app, urls, automatic, callback));
+    }
+
+    /** Books with an automatic export queued that has not started yet. */
+    private static final Set<String> AUTO_PENDING = Collections.synchronizedSet(new HashSet<>());
+
+    /**
+     * The automatic export of {@code bookUrl} after one of its downloads completed ({@link #exportBooks}): one queued
+     * per book. A completion while one is queued joins it (it starts later, so it sees this chapter); one while it runs
+     * queues the next, so a big book is not walked once per chapter.
+     */
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    public static void exportCompleted(@NonNull Context context, @NonNull String bookUrl,
+                                       @Nullable ExportCallback callback) {
+        final Context app = context.getApplicationContext();
+        queueOnce(AUTO_PENDING, bookUrl, STORAGE,
+                () -> exportNow(app, Collections.singletonList(bookUrl), true, callback));
+    }
+
+    /**
+     * Pure: {@code task} for {@code key} on {@code worker} unless one is queued and not started yet ({@code pending});
+     * the key is let go as the task starts, so a call during its run queues exactly one more. True when queued.
+     */
+    static boolean queueOnce(@NonNull Set<String> pending, @NonNull String key,
+                             @NonNull java.util.concurrent.Executor worker, @NonNull Runnable task) {
+        if (!pending.add(key)) {
+            return false;
+        }
+        worker.execute(() -> {
+            pending.remove(key);
+            task.run();
         });
+        return true;
+    }
+
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    private static void exportNow(@NonNull Context app, @NonNull List<String> urls, boolean automatic,
+                                  @Nullable ExportCallback callback) {
+        if (automatic && !autoExport(app)) {
+            return;
+        }
+        Tally tally = new Tally();
+        try {
+            Cache cache = DownloadUtil.getDownloadCache();
+            DownloadIndex index = DownloadUtil.getDownloadManager().getDownloadIndex();
+            AudioListDBModel model = new AudioListDBModel(app);
+            BooksDBModel books = new BooksDBModel(app);
+            for (String bookUrl : urls) {
+                exportBook(app, cache, index, model, books, bookUrl, tally);
+            }
+        } catch (Exception e) {
+            tally.fail(e);
+            android.util.Log.e("DownloadStorageHelper", "Export failed", e);
+        }
+        app.sendBroadcast(new Intent(BookActivity.Broadcast_UPDATE_ADAPTER).setPackage(app.getPackageName()));
+        if (callback != null) {
+            new android.os.Handler(android.os.Looper.getMainLooper())
+                    .post(() -> callback.onExported(tally.exported, tally.failed, tally.error));
+        }
     }
 
     /**

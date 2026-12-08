@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import okhttp3.HttpUrl;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -174,15 +175,60 @@ public class OtherSourceModelTest {
 
         TestObserver<ArrayList<OtherArtistPOJO>> observer =
                 OtherSourceModel.searchAll(lookups, Arrays.asList(10L, 10L, 10L, 10L, 30L), time).test();
-        time.advanceTimeBy(11, TimeUnit.SECONDS);
-        observer.assertNoValues().assertNotComplete();
+        // each site found is delivered at once with those found before, in the sites' order
+        observer.assertValueCount(1).assertNotComplete();
+        assertEquals(Collections.singletonList("https://akniga.org/a"), urls(observer.values().get(0)));
+        time.advanceTimeBy(5, TimeUnit.SECONDS);
+        observer.assertValueCount(2);
+        assertEquals(Arrays.asList("https://akniga.org/a", "https://izib.uk/b"), urls(observer.values().get(1)));
+        time.advanceTimeBy(6, TimeUnit.SECONDS);
+        observer.assertValueCount(2).assertNotComplete(); // the slow one was cut off at 10 s, adding nothing
         time.advanceTimeBy(1, TimeUnit.SECONDS);
-        observer.assertComplete().assertNoErrors().assertValueCount(1);
-        List<OtherArtistPOJO> all = observer.values().get(0);
-        assertEquals(3, all.size());
-        assertEquals("https://akniga.org/a", all.get(0).getUrl());
-        assertEquals("https://izib.uk/b", all.get(1).getUrl());
-        assertEquals("https://audioknigi.fun/c", all.get(2).getUrl());
+        observer.assertComplete().assertNoErrors().assertValueCount(3);
+        assertEquals(Arrays.asList("https://akniga.org/a", "https://izib.uk/b", "https://audioknigi.fun/c"),
+                urls(observer.values().get(2)));
+    }
+
+    @Test
+    public void atMostSixSitesAreSearchedAtOnce() {
+        TestScheduler time = new TestScheduler();
+        AtomicInteger inFlight = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        List<Single<ArrayList<OtherArtistPOJO>>> lookups = new ArrayList<>();
+        List<Long> limits = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            String url = "https://site" + i + ".example.com/";
+            lookups.add(Single.timer(1, TimeUnit.SECONDS, time)
+                    .doOnSubscribe(d -> most.accumulateAndGet(inFlight.incrementAndGet(), Math::max))
+                    .doOnSuccess(t -> inFlight.decrementAndGet())
+                    .map(t -> found(url)));
+            limits.add(10L);
+        }
+        TestObserver<ArrayList<OtherArtistPOJO>> observer =
+                OtherSourceModel.searchAll(lookups, limits, time).test();
+        assertEquals(OtherSourceModel.MAX_CONCURRENT, inFlight.get());
+        time.advanceTimeBy(1, TimeUnit.SECONDS);
+        observer.assertValueCount(6).assertNotComplete();
+        time.advanceTimeBy(1, TimeUnit.SECONDS);
+        observer.assertComplete().assertValueCount(8);
+        assertEquals(OtherSourceModel.MAX_CONCURRENT, most.get());
+        assertEquals(8, observer.values().get(7).size());
+    }
+
+    @Test
+    public void nothingFoundIsOneEmptyList() {
+        List<Single<ArrayList<OtherArtistPOJO>>> lookups = Arrays.asList(
+                Single.just(new ArrayList<>()), Single.error(new IOException("connection reset")));
+        OtherSourceModel.searchAll(lookups, Arrays.asList(10L, 10L), new TestScheduler()).test()
+                .assertValue(List::isEmpty).assertComplete();
+    }
+
+    private static List<String> urls(List<OtherArtistPOJO> found) {
+        List<String> urls = new ArrayList<>();
+        for (OtherArtistPOJO pojo : found) {
+            urls.add(pojo.getUrl());
+        }
+        return urls;
     }
 
     @Test

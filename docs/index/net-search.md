@@ -27,17 +27,20 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
 
 1. **Site page.** Adapter → `SiteHttp.get` → `connect` (`BrowserHeaders.asBrowser(userAgentOf)`, jar cookies,
    `parser.cookies()` for its own host only, `parser.timeoutMs()`) → `execute` (`executePosted` with manual redirects
-   for `postsPages()` sites) → `executeOnce` (`limitedFor`, `asXhrIfAjax`, `AppProxy.autoProxyFor`, `readFully`) →
-   `parse`. `/__bgate` → `CookesExeption`; 403/429 → `AppProxy.reportSuspect`. HTTP/2 sites go through
+   for `postsPages()` sites) → `executeOnce` (`limitedFor`, `asXhrIfAjax`, `routeOf`, `AppProxy.autoProxyFor`,
+   `readFully`) → `parse`. `routeOf`: a request whose Referer is a direct site's page, to a host of no site (its
+   playlist on a shared CDN), gets `AppProxy.deviceProxy` per request; then no proxy hint is reported. `/__bgate` →
+   `CookesExeption`; 403/429 → `AppProxy.reportSuspect`. HTTP/2 sites go through
    `org.jsoup.helper.OkHttpExecutor`.
 2. **Shared OkHttp client** (`App.onCreate`), in order: image guard (`DefaultCover.replaces` → synthetic 404),
    default headers (UA, `BrowserHeaders.resource`, `Provider.refererOf`), event listener →
    `AppProxy.reportConnectFailure`/`reportTransportFailure`, `fastFallback(false)`, proxy login kept on the proxy.
    Users: media (`AppProxy.mediaClient`), Picasso, `EmbeddedCover`, `Updater`. Glide gets `Covers.glide`.
 3. **Proxy.** `App.onCreate` → `Sources.load` → `AppProxy.install` (`ProxySelector.setDefault(new Selector)` +
-   `Authenticator`). A change of `PREF_MODE`, `PREF_DIRECT`, the built-in server, the automatic proxy in use or the
-   default network (`App`) → `AppProxy.routeChanged` (`App.evictConnections` + `installSelector` +
-   `SiteHttp.clearLimits`). `Selector.select` (`AppProxy.isProxied`): a web host follows the mode (the proxy route) **unless**
+   `Authenticator`). A change of `PREF_MODE`, `PREF_DIRECT`, the built-in server or the default network (`App`) →
+   `AppProxy.routeChanged` (`App.evictConnections` + `installSelector` + `SiteHttp.clearLimits` of every host); the
+   automatic proxy in use (the finder's switch) → `AppProxy.autoProxyChanged` (the same, but only the proxied hosts'
+   429 waits go). `ProxyFinder.confirmSite` does not ask a host waiting out a 429 through the proxy in use, only the spare. `Selector.select` (`AppProxy.isProxied`): a web host follows the mode (the proxy route) **unless**
    `Provider.ofNetworkHost` maps it to a source in the direct set (`PREF_DIRECT`; covers the site's subdomains and
    `SourceParser.hosts()`); an unknown host, e.g. a shared CDN, follows the mode too. The mode's proxies are followed by the
    captured system selector's route (a dead proxy falls back to it); if the mode supplies no route, that route alone. A source's route is the user's (`PREF_MANUAL`) or
@@ -49,13 +52,14 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    `BooksModel.search` → `SearchUrls.url` → `parser.fetch` → `searchResults` on io, timeout
    `max(20 s, requestSeconds())`, `onErrorReturn(ProviderPage::failed)`, `merge(MAX_PARALLEL=13)` → main. `apply`:
    drops old generations, auto-retries a 429 with a wait ≤ 10 s once, dedups by `Url.canonical`, retries an empty
-   page 1 once in the other letter case. Then `SearchUi.Input` → `throttleLatest(300 ms)` → `SearchUi.reduce`
+   page 1 once in the other letter case, asks the next page at once after a page of only filtered cards (OK, 0
+   kept, a next page; at most `FILTERED_SKIPS` = 2 a load). Then `SearchUi.Input` → `throttleLatest(300 ms)` → `SearchUi.reduce`
    (score, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` → `SearchSnapshot.Store`.
 5. **Region → routes.** `MainActivity` → `AppRegion.start` → after 5 s `RegionCheck.run` (country services → IP table
    by device address/STUN/IP echo → telephony/time zone) → region prefs → `AppProxy.applyRegionDefaults`
    (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again when a VPN comes or goes
    (`App`'s network callback → `AppRegion.vpnChanged`). A failed listing →
-   `BooksPresenter.offerRoute` → `RouteOffer`.
+   `BooksPresenter.offerRoute` → `RouteOffer`; a failed try restores the route and its hand-set flag (`AppProxy.setRoute`).
 6. **Policy.** `ParentalControl.isAllowed`: `Genre.allOf(book.getGenre()) ⊆ allowedGenres`. Covers: `OwnCover` →
    `DefaultCover.replaces` → `EmbeddedCover.cached`, else the gradient.
 
@@ -68,7 +72,7 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   host only; page vs XHR is decided per request by `X-Requested-With`; `Accept-Encoding` is never set. Change the
   fingerprint only in `Consts.USER_AGENT` and `net/BrowserHeaders`, and only when the owner asks (CLAUDE.md).
 - Cookies: no jar write after a cross-host redirect; two separate jars (jsoup `JAR`, `MemoryCookieJar`); both are
-  process-static, as are `LIMITED_UNTIL` (cleared on a route change), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
+  process-static, as are `LIMITED_UNTIL` (cleared on a route change, its own hosts only), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
 - No cut pages: an oversized body is refused, an interrupted thread raises `InterruptedIOException`, a 503
   `Retry-After` is not stored.
 - Audioboo: pages are POST only (the finder's site check POSTs too); its images are never requested with GET
@@ -77,7 +81,8 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   are direct and cookie-free; `ProxyFinder` fetches its lists and the comparison probe directly, but a candidate's
   control check must cross the candidate proxy; the updater starts with the shared app client and can fall back to
   a configured proxy and a device route (its forum client uses WebView cookies); the friends network builds its own
-  clients on `AppProxy.inUse` (the mode's proxy now: built-in, or the automatic mode's verified one), never the selector.
+  clients on `AppProxy.inUse` (the mode's proxy now: built-in, or the automatic mode's verified one) and, in the automatic
+  mode, `AppProxy.spares` (its verified spares, read without starting a search: `ProxyFinder.proxiesNow`), never the selector.
 - A site's `"blocked"` in `info.json` has three states: missing = unknown, `[]` = clear everywhere, a listed region =
   blocked there. Treating unknown as clear changes users' routes.
 - `SearchSession` runs wholly on the main scheduler with a generation counter; `merge` subscribes lazily, so a

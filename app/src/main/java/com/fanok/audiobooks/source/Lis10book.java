@@ -81,6 +81,8 @@ public class Lis10book implements SourceParser {
     static final int COMMENTS_PAGE = 50;
     /** Bound of the comment pages read for one book. */
     static final int MAX_COMMENT_PAGES = 20;
+    /** How long the book waits for its optional similar books. */
+    private static final int SIMILAR_TIMEOUT_MS = 5_000;
     /** Where {@link #fetch} puts a book's similar books into its record. */
     static final String SIMILAR = "similar";
     /** Durations of the server's {@code dur} buckets, in minutes. */
@@ -161,9 +163,9 @@ public class Lis10book implements SourceParser {
         }
         String record = site.server + "/api/books/" + book.group(1);
         JsonPage page = SiteHttp.getJson(record);
-        try {
-            withSimilar(page, SiteHttp.getJson(record + "/similar"));
-        } catch (IOException | IllegalStateException noSimilar) {
+        try { // optional: a short wait, and a failure of any kind (a challenge too) only drops the similar books
+            withSimilar(page, SiteHttp.json(SiteHttp.connect(record + "/similar").timeout(SIMILAR_TIMEOUT_MS)));
+        } catch (IOException | RuntimeException noSimilar) {
             // the book without its similar books
         }
         return page;
@@ -636,21 +638,24 @@ public class Lis10book implements SourceParser {
 
     /**
      * The playlist of {@code bookUrl}: an MP3 per chapter, without durations. A playlist the site blocks (premium
-     * only) is a {@link BookRemovedException}, one it cuts to a fragment a {@link FragmentOnlyException}.
+     * only) is a {@link BookRemovedException}, one it cuts to a fragment a {@link FragmentOnlyException} carrying it.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document playlist, String bookUrl) {
         JsonObject o = object(playlist);
         if (flag(o, "blocked")) {
             throw new BookRemovedException(bookUrl);
         }
-        if (flag(o, "fragment")) {
-            throw new FragmentOnlyException(bookUrl);
-        }
         Players.Chapters chapters = new Players.Chapters(string(o, "title"), bookUrl);
-        chapters.each(arrayOf(o, "chapters"), item -> {
-            JsonObject c = item.getAsJsonObject();
-            return chapters.chapter(string(c, "title"), string(c, "src"), Json.seconds(c.get("durationSec")));
-        });
+        boolean fragment = flag(o, "fragment");
+        if (!fragment || o.has("chapters") && o.get("chapters").isJsonArray()) { // a fragment without its list is one
+            chapters.each(arrayOf(o, "chapters"), item -> {
+                JsonObject c = item.getAsJsonObject();
+                return chapters.chapter(string(c, "title"), string(c, "src"), Json.seconds(c.get("durationSec")));
+            });
+        }
+        if (fragment) {
+            throw new FragmentOnlyException(bookUrl, chapters.isEmpty() ? null : chapters.done(bookUrl));
+        }
         return chapters.done(bookUrl);
     }
 

@@ -43,7 +43,7 @@ public class DiskWindowTest {
         assertFalse(DiskWindow.useful(Arrays.asList(DiskWindow.Fate.MISSING, DiskWindow.Fate.FAILED)));
         assertTrue(DhtClient.readDue(false, true, now, 0)); // so the DHT is read
         assertTrue(DiskWindow.useful(Arrays.asList(DiskWindow.Fate.FAILED, DiskWindow.Fate.UNCHANGED)));
-        assertFalse(DhtClient.readDue(true, true, now, 0)); // a window that helped
+        assertFalse(DhtClient.readDue(true, true, now, now - 5 * MINUTE)); // a window that helped: every 30 minutes
     }
 
     /** An unchanged mirror file is no inbox: when my p-shard failed, the DHT still has its turn for my messages. */
@@ -86,6 +86,12 @@ public class DiskWindowTest {
         assertFalse(DiskWindow.wanted("m1", false, null)); // applied at this MD5: a new ref is a plain miss
         assertFalse(DiskWindow.wanted("m1", true, "m1")); // refused at this MD5
         assertTrue(DiskWindow.wanted("m2", true, "m1")); // it changed
+
+        byte[] body = "not a window file".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String md5 = com.fanok.audiobooks.friends.core.Window.md5(body);
+        assertTrue(DiskWindow.malformed(body, md5)); // what the listing named, and it does not parse: refused
+        assertTrue(DiskWindow.malformed(body, md5.toUpperCase(java.util.Locale.ROOT)));
+        assertFalse(DiskWindow.malformed(body, "0123456789abcdef0123456789abcdef")); // cut or changed: read again
     }
 
     @Test

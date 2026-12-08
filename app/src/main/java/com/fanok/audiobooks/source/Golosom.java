@@ -218,15 +218,25 @@ public final class Golosom implements SourceParser {
 
     /**
      * The {@code App.playerInit} playlist. A LitRes trial (its buy item, or a {@code litres.ru} chapter, which
-     * {@link Players#xsPlaylist} tells) is a {@link FragmentOnlyException}: the card does not tell it, and
-     * {@code "blocked"} stays false.
+     * {@link Players#xsPlaylist} tells) is a {@link FragmentOnlyException} carrying the trial when the playlist
+     * gives it: the card does not tell it, and {@code "blocked"} stays false.
      */
     public static ArrayList<AudioPOJO> parseTracks(Document doc, String bookUrl) {
-        if (doc.selectFirst(".PlayerPlaylistBuyItem") != null) {
-            throw new FragmentOnlyException(bookUrl);
+        boolean sold = doc.selectFirst(".PlayerPlaylistBuyItem") != null;
+        ArrayList<AudioPOJO> tracks;
+        try {
+            tracks = Players.xsPlaylist(Json.object(Players.playerScript(doc, "App.playerInit(", '{')),
+                    bookUrl, text(doc, "h1[itemprop=name]"), "golosom player");
+        } catch (RuntimeException noPlaylist) {
+            if (!sold || noPlaylist instanceof FragmentOnlyException) {
+                throw noPlaylist;
+            }
+            throw new FragmentOnlyException(bookUrl); // sold, its trial unreadable
         }
-        return Players.xsPlaylist(Json.object(Players.playerScript(doc, "App.playerInit(", '{')),
-                bookUrl, text(doc, "h1[itemprop=name]"), "golosom player");
+        if (sold) {
+            throw new FragmentOnlyException(bookUrl, tracks);
+        }
+        return tracks;
     }
 
     /** The "Цикл" tab: every book of the series with its number, the open one included. */

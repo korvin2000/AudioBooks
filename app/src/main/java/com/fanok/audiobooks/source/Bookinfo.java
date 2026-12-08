@@ -373,20 +373,13 @@ public final class Bookinfo implements SourceParser {
 
     /**
      * The chapters of the record, by position: a whole MP3 each with its seconds, resolved against {@code base}. A
-     * LitRes trial fragment is a {@link FragmentOnlyException}; a book without audio files a
-     * {@link BookRemovedException} (the site keeps its page, asking again gets the same).
+     * LitRes trial fragment is a {@link FragmentOnlyException} carrying the trial when it plays; a book without audio
+     * files a {@link BookRemovedException} (the site keeps its page, asking again gets the same).
      */
     public static ArrayList<AudioPOJO> parseTracks(Document page, String base) {
         JsonObject o = book(page);
         String url = bookUrl(o).isEmpty() ? base : bookUrl(o);
         List<JsonObject> files = objects(o.get("audio_files"));
-        if (isFragment(o, files)) {
-            throw new FragmentOnlyException(url);
-        }
-        JsonElement listed = o.get("audio_files");
-        if (files.isEmpty() && listed != null && listed.isJsonArray() && listed.getAsJsonArray().size() == 0) {
-            throw new BookRemovedException(url); // the book's record says it has no audio; anything else is a parse error
-        }
         Collections.sort(files, (a, b) -> Integer.compare(number(a, "position"), number(b, "position")));
         Players.Chapters chapters = new Players.Chapters(string(o, "title"), base);
         for (JsonObject file : files) {
@@ -395,6 +388,13 @@ public final class Bookinfo implements SourceParser {
                 name = "Глава " + (name.isEmpty() ? string(file, "position") : name);
             }
             chapters.add(chapters.chapter(name, string(file, "file"), Json.seconds(file.get("duration"))));
+        }
+        if (isFragment(o, files)) {
+            throw new FragmentOnlyException(url, chapters.isEmpty() ? null : chapters.done(url));
+        }
+        JsonElement listed = o.get("audio_files");
+        if (files.isEmpty() && listed != null && listed.isJsonArray() && listed.getAsJsonArray().size() == 0) {
+            throw new BookRemovedException(url); // the book's record says it has no audio; anything else is a parse error
         }
         return chapters.done(url);
     }

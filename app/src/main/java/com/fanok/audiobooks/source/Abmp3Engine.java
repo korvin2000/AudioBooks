@@ -681,11 +681,10 @@ public class Abmp3Engine implements SourceParser {
                     : rows(list.children(), item -> row(item, false));
             boolean more = more(doc, page);
             boolean lastLetter = letter == letters.size() - 1;
-            boolean empty = found.isEmpty() && !lastLetter;
-            if (!more) {
-                // the rest of the letter's slots; this very one too for an empty letter, read again as the next
-                skipped += LETTER_SLOTS - page + (empty ? 1 : 0);
-            }
+            boolean empty = found.isEmpty() && (more || !lastLetter);
+            // the rest of the letter's slots after its last page; this very one too for an empty page, read again as
+            // the next: each turn reads a new page or ends
+            skipped += (more ? 0 : LETTER_SLOTS - page) + (empty ? 1 : 0);
             if (!empty) {
                 cursor.skipped = skipped;
                 return ProviderPage.of(found, more || !lastLetter);

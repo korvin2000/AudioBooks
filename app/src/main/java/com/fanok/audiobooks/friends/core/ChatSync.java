@@ -39,6 +39,12 @@ final class ChatSync {
     private static final long AHEAD_S = 24 * 3600;
     /** What a DHT record carries of a chat: one MSG within 320 bytes, its plaintext within 228 (92 of framing). */
     static final int DHT = 320, DHT_WINDOW = DHT - 92;
+    /**
+     * A chat whose oldest message of mine still waits for its acknowledgement this long ({@link Msg.Row#at}), or whose
+     * friend still carries a message I acknowledged written this long ago, goes by my DHT record too, the store
+     * answering or not: the friend may reach only the DHT (the owner's decisions, F18).
+     */
+    static final long WAITS_MS = 30 * 60_000L;
     /** An item's framing in a window at most: id 5 ‖ kind 1 ‖ length 2; a plaintext's own: fmt 1 ‖ ack 5 ‖ count 1. */
     private static final int ITEM_HEAD = 8, HEAD = 7;
     /**
@@ -562,7 +568,9 @@ final class ChatSync {
         byte[] sid = TrObject.shortId(pk);
         String stream = TrObject.stream(keys.pk, Msg.TYPE, sid);
         Msg.Counters c = counters(pk);
-        List<Msg.Row> window = friend(pk) ? window(pk) : Collections.<Msg.Row>emptyList();
+        List<Msg.Row> box = friend(pk) ? local.outbox(pk) : Collections.<Msg.Row>emptyList();
+        boolean small = small(pk, box);
+        List<Msg.Row> window = window(box, small);
         for (int k = window.size(); ; k--) {
             List<Msg.Item> items = new ArrayList<>();
             for (Msg.Row r : window.subList(0, k)) {
@@ -577,7 +585,7 @@ final class ChatSync {
                 }
                 throw e;
             }
-            if (offline && o.raw.length > DHT && k > 1) {
+            if (small && o.raw.length > DHT && k > 1) {
                 continue; // a record carries it only within 320 bytes
             }
             List<Msg.Row> sent = window.subList(0, k);
@@ -612,7 +620,8 @@ final class ChatSync {
             return true;
         }
         boolean friend = friend(pk);
-        List<Msg.Row> window = friend ? window(pk) : Collections.<Msg.Row>emptyList();
+        List<Msg.Row> box = friend ? local.outbox(pk) : Collections.<Msg.Row>emptyList();
+        List<Msg.Row> window = window(box, friend && small(pk, box));
         TrObject said = local.object(stream);
         said = said == null || said.expired(minute) ? null : said;
         Msg.Body was = said == null ? null : open(said, keys.pk, to, true);
@@ -653,14 +662,15 @@ final class ChatSync {
     }
 
     /**
-     * The window to {@code pk}: the oldest of my unacknowledged messages, in order, 8 at most and within the
-     * plaintext's room by their framing at its most (so it never depends on the numbers given), the first always.
+     * The window of {@code box} (my unacknowledged messages to a friend, in order): the oldest of them, 8 at most and
+     * within the plaintext's room by their framing at its most (so it never depends on the numbers given), the first
+     * always; the room a DHT record's when {@code small} ({@link #small}).
      */
-    private List<Msg.Row> window(byte[] pk) {
-        int room = offline ? DHT_WINDOW : Msg.WINDOW;
+    private List<Msg.Row> window(List<Msg.Row> box, boolean small) {
+        int room = small ? DHT_WINDOW : Msg.WINDOW;
         List<Msg.Row> out = new ArrayList<>();
         int size = HEAD;
-        for (Msg.Row r : local.outbox(pk)) {
+        for (Msg.Row r : box) {
             int add = ITEM_HEAD + r.body.length;
             if (out.size() == Msg.ITEMS || !out.isEmpty() && size + add > room) {
                 break;
@@ -672,21 +682,46 @@ final class ChatSync {
     }
 
     /**
-     * While the store is out of reach, the one MSG my DHT record carries: the chats' objects that fit 320 bytes
-     * signed, with messages or acknowledging only (a reader on the DHT alone moves on by them too), in turn
-     * ({@link #dhtNext}). A chat whose first message does not fit is left to the store and the window. Null
-     * otherwise.
+     * Whether the chat with {@code pk} goes by my DHT record, its window cut to what the record carries: the store is
+     * out of reach, or the oldest of my messages in {@code box} has waited {@link #WAITS_MS} for its acknowledgement,
+     * or their object I hold still carries a message of theirs I acknowledged, written that long ago (my
+     * acknowledgement has not reached them: they may read only the DHT); till that is over.
+     */
+    private boolean small(byte[] pk, List<Msg.Row> box) {
+        if (offline) {
+            return true;
+        }
+        long old = clock.getAsLong() - WAITS_MS;
+        for (Msg.Row r : box) {
+            if (r.at <= old) {
+                return true;
+            }
+        }
+        Identity from = local.identity(pk);
+        TrObject theirs = from == null ? null : local.object(theirs(pk));
+        Msg.Body b = theirs == null || theirs.expired(minute()) ? null : open(theirs, pk, from, false);
+        long ackIn = counters(pk).ackIn, written = now.getAsLong() * 1000 - WAITS_MS; // ids: store seconds
+        for (Msg.Item i : b == null ? Collections.<Msg.Item>emptyList() : b.items) {
+            if (i.id <= ackIn && ms(i.id) <= written) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The one MSG my DHT record carries: the objects that fit 320 bytes signed, with messages or acknowledging only (a
+     * reader on the DHT alone moves on by them too), of every chat while the store is out of reach, else of the chats
+     * whose message or acknowledgement has waited long ({@link #small}); in turn ({@link #dhtNext}). A chat whose first message does not
+     * fit is left to the store and the window. Null for none.
      */
     TrObject forDht() {
-        if (!offline) {
-            return null;
-        }
         long minute = minute();
         TreeMap<String, TrObject> ready = new TreeMap<>(); // a stable turn
         for (byte[] pk : local.chats()) {
             Identity to = local.identity(pk);
             String s = mine(pk);
-            TrObject o = to == null || !friend(pk) ? null : local.object(s);
+            TrObject o = to == null || !friend(pk) || !small(pk, local.outbox(pk)) ? null : local.object(s);
             if (o != null && !o.expired(minute) && o.raw.length <= DHT && open(o, keys.pk, to, true) != null) {
                 ready.put(s, o);
             }
