@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -85,6 +86,8 @@ final class Relay implements Sync.Transport {
     /** The app's proxy the clients were built for, null when none is used, and that with the built-in one's login. */
     private Proxy proxy;
     private List<Object> proxyKey;
+    /** The ways out through a proxy by label ({@link #proxied}): that proxy, then the automatic mode's spares. */
+    private Map<String, Proxy> proxies = Collections.emptyMap();
     private String net = "";
     /** What the last answer came through ("узел", "дверь", "прокси"); calls made, for pacing; the check's end. */
     String label;
@@ -167,7 +170,9 @@ final class Relay implements Sync.Transport {
      * fail, and is left out. While the store asks all to wait (429) none is called. Whether it ran.
      */
     boolean probe(long until, boolean all) {
-        List<Routes.Route> stale = routes.probe(urls(), vias(), net, all ? Long.MAX_VALUE : System.currentTimeMillis());
+        List<String> vias = vias();
+        vias = all ? vias : vias.subList(0, Math.min(2, vias.size())); // the spares: by the button or a round's need
+        List<Routes.Route> stale = routes.probe(urls(), vias, net, all ? Long.MAX_VALUE : System.currentTimeMillis());
         long now = SystemClock.elapsedRealtime();
         if (until <= now || routes.paused(now)) {
             return false; // not checked: the time is up, or the store asks all to wait
@@ -207,16 +212,22 @@ final class Relay implements Sync.Transport {
         return true;
     }
 
-    /** The reachability map's routes on this network: every address through every way out, as it last fared. */
+    /**
+     * The reachability map's routes on this network: every address straight and through the proxy, as it last fared;
+     * the proxy in use and the automatic mode's spares make one line ({@link Routes#better}).
+     */
     List<Friends.Reach> reach() {
         List<Friends.Reach> out = new ArrayList<>();
-        for (String via : vias()) {
+        List<String> vias = vias();
+        for (int way = 0; way < Math.min(2, vias.size()); way++) {
             for (String url : urls()) {
-                Routes.Route r = new Routes.Route(url, via);
-                Routes.Seen s = routes.seen(r, net);
+                Routes.Seen s = null;
+                for (String via : way == 0 ? vias.subList(0, 1) : vias.subList(1, vias.size())) {
+                    s = Routes.better(s, routes.seen(new Routes.Route(url, via), net));
+                }
                 String name = Routes.RELAY.equals(url) ? "Узел" : Routes.DOOR.equals(url) ? "Дверь"
                         : java.net.URI.create(url).getHost();
-                out.add(new Friends.Reach(Friends.Reach.Kind.STORE, via.isEmpty() ? name : name + " через прокси",
+                out.add(new Friends.Reach(Friends.Reach.Kind.STORE, way == 0 ? name : name + " через прокси",
                         s == null ? Friends.Reach.State.NOT_TRIED : s.n != 0 ? Friends.Reach.State.OK
                                 : Friends.Reach.State.FAILED, s == null ? -1 : s.ms, s == null ? 0 : s.at, -1, -1));
             }
@@ -241,7 +252,9 @@ final class Relay implements Sync.Transport {
 
     /**
      * The ways out now: the device's own ("") and, while the app takes its sources through a proxy, that proxy (its
-     * label): the built-in one, or the automatic mode's verified one, the proxy the user sees working.
+     * label): the built-in one, or the automatic mode's verified one, the proxy the user sees working; in the
+     * automatic mode its verified spares after it ({@link AppProxy#spares}), tried last, never moving the app's own.
+     * The route that answers is remembered as any other, so the next call starts with it.
      */
     List<String> vias() {
         List<String> vias = new ArrayList<>(Collections.singletonList(""));
@@ -255,10 +268,21 @@ final class Relay implements Sync.Transport {
             }
             clients.clear();
         }
-        if (proxy != null) {
-            vias.add(label(proxy));
-        }
+        proxies = proxied(proxy, proxy == null ? Collections.<Proxy>emptyList() : AppProxy.spares());
+        vias.addAll(proxies.keySet());
         return vias;
+    }
+
+    /** Pure: the ways out through a proxy by label, in order: {@code now}, then the spares of other addresses. */
+    static Map<String, Proxy> proxied(Proxy now, List<Proxy> spares) {
+        Map<String, Proxy> out = new LinkedHashMap<>();
+        if (now != null) {
+            out.put(label(now), now);
+            for (Proxy p : spares) {
+                out.putIfAbsent(label(p), p);
+            }
+        }
+        return out;
     }
 
     /** {@code type://host:port}, as {@link ProxyConfig#label}: the built-in proxy's routes keep their stored ids. */
@@ -320,11 +344,15 @@ final class Relay implements Sync.Transport {
                     if (o != null) {
                         silent.remove(o.route.id());
                         last = o.error;
-                        if (o.wait > 0) {
+                        if (o.wait > 0 && o.route.via.isEmpty()) {
                             routes.pause(now + o.wait * 1000); // the store, not this route, asks to wait
                             throw o.error;
+                        } else if (o.wait > 0) { // through a proxy: only its address, shared with others, is held
+                            routes.rest(o.route, now + o.wait * 1000);
+                            routes.seen(o.route, net, System.currentTimeMillis(), false, o.ms);
+                        } else {
+                            failed(o.route, o.ms);
                         }
-                        failed(o.route, o.ms);
                     }
                     if (next < order.size()) { // silent for 3 s, or failed: the next one goes
                         start(order.get(next++), false, request, outcomes, calls, silent);
@@ -419,9 +447,9 @@ final class Relay implements Sync.Transport {
 
     /**
      * The client of a route: the device's own way ({@link AppProxy#deviceClient}, never the app's selector) or the
-     * app's proxy (the built-in one with its login, or the automatic mode's, without; never the selector, so a failure
-     * here never moves the proxy the books play through); for Russia and an unknown region a new connection for every
-     * request to a door.
+     * app's proxy (the built-in one with its login, or the automatic mode's or one of its spares, without; never the
+     * selector, so a failure here never moves the proxy the books play through); for Russia and an unknown region a
+     * new connection for every request to a door.
      */
     private OkHttpClient client(Routes.Route route, boolean lenient) {
         RegionCheck.Result region = AppRegion.last(app);
@@ -431,7 +459,8 @@ final class Relay implements Sync.Transport {
         OkHttpClient client = clients.get(key);
         if (client == null) {
             OkHttpClient.Builder b = route.via.isEmpty() ? AppProxy.deviceClient(base).newBuilder()
-                    : base.newBuilder().proxy(proxy).proxyAuthenticator(AppProxy::proxyLogin)
+                    : base.newBuilder().proxy(proxies.getOrDefault(route.via, proxy))
+                            .proxyAuthenticator(AppProxy::proxyLogin)
                             .addNetworkInterceptor(AppProxy::keepProxyLoginToProxy);
             if (fresh) {
                 b.connectionPool(new ConnectionPool(0, 1, TimeUnit.SECONDS));

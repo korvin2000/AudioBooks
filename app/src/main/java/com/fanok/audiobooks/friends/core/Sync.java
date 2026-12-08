@@ -547,15 +547,17 @@ public final class Sync {
 
     /**
      * Whether the store answered the last round: while it does not, a chat's window is cut to what a DHT record
-     * carries ({@link #dhtMessage}), the record then being the only way out.
+     * carries ({@link #dhtMessage}), the record then being the only way out; so is one whose message of mine has
+     * waited 30 minutes for its acknowledgement, whatever the store does (the friend may reach only the DHT).
      */
     public void reachable(boolean reached) {
         chats.offline = !reached;
     }
 
     /**
-     * The MSG my DHT record carries while the store is out of reach (320 bytes at most, the chats in turn), never
-     * from an install that only reads or before my own stream was read again; null otherwise.
+     * The MSG my DHT record carries (320 bytes at most, the chats in turn): any chat's while the store is out of
+     * reach, else only one whose message (mine, or theirs I acknowledged) has waited 30 minutes; never from an
+     * install that only reads or before my own stream was read again; null otherwise.
      */
     public TrObject dhtMessage() {
         return chatOpen() ? chats.forDht() : null;

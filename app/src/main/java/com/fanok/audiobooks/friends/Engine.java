@@ -424,7 +424,7 @@ final class Engine {
                     }
                     roundCalls = relay.calls - calls;
                     caughtUp = failed == null && sync.caughtUp();
-                    sync.reachable(failed == null); // out of reach: a chat's window fits my DHT record
+                    sync.reachable(failed == null); // out of reach: windows fit my DHT record (ChatSync.small)
                     record(); // the DHT is one more store, whatever else answered
                     probe();
                     if (failed != null) {

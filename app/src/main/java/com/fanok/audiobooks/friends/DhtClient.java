@@ -75,7 +75,7 @@ final class DhtClient {
     long readAt;
     long bridgedAt;
     private final Map<String, Long> renewed = new HashMap<>();
-    /** My MSG my record carries ({@link Sync#dhtMessage}: while the store is out of reach), null for none. */
+    /** My MSG my record carries ({@link Sync#dhtMessage}), null for none. */
     TrObject message;
     private final Map<String, Long> looked = new HashMap<>();
     /** The last lookup: how many nodes answered; the last look for my own record: whether it was there (1 or 0). */

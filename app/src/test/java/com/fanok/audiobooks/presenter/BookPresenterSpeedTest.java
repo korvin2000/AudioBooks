@@ -2,13 +2,20 @@ package com.fanok.audiobooks.presenter;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.service.PlaybackSettings;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.Test;
 
-/** The book screen's speed as text, on the slider (touch) and by minus / plus (TV), and the chapter data fed to BookProgress. */
+/**
+ * The book screen's speed as text, on the slider (touch) and by minus / plus (TV), the chapter data fed to
+ * BookProgress, and whether the downloaded chapters listed stay when the site's list comes.
+ */
 public class BookPresenterSpeedTest {
 
     @Test
@@ -117,5 +124,37 @@ public class BookPresenterSpeedTest {
         first.setTime(600);
         AudioPOJO unknown = new AudioPOJO();
         assertArrayEquals(new int[]{600, 0}, BookPresenter.secondsOf(Arrays.asList(first, unknown)));
+    }
+
+    @Test
+    public void aWholeDownloadedBookTakesTheSiteListOnlyWithChaptersAddedAtItsEnd() {
+        List<AudioPOJO> held = chapters("1", "2");
+        int[] all = {0, 1};
+        assertTrue(BookPresenter.keepsHeld(held, all, chapters("1", "2"), true, true));
+        assertTrue(BookPresenter.keepsHeld(held, all, chapters("1", "2 (new name)"), true, false));
+        assertTrue(BookPresenter.keepsHeld(held, all, chapters("1"), true, false));
+        assertFalse(BookPresenter.keepsHeld(held, all, chapters("1", "2", "3"), true, true));
+    }
+
+    @Test
+    public void aPartlyDownloadedBookTakesTheSiteListUnlessItListsJustTheHeldChapters() {
+        List<AudioPOJO> held = chapters("2", "4"); // two of five downloaded
+        int[] at = {1, 3};
+        assertFalse(BookPresenter.keepsHeld(held, at, chapters("1", "2", "3", "4", "5"), false, true));
+        assertTrue(BookPresenter.keepsHeld(held, at, chapters("2", "4"), false, false));
+        // the site changed the book: its list, unless the player has the held chapters, which it could not go on in
+        assertFalse(BookPresenter.keepsHeld(held, at, chapters("1", "2"), false, false));
+        assertTrue(BookPresenter.keepsHeld(held, at, chapters("1", "2"), false, true));
+        assertTrue(BookPresenter.keepsHeld(held, at, chapters("1", "3", "2", "4", "5"), false, true));
+    }
+
+    private static List<AudioPOJO> chapters(String... names) {
+        List<AudioPOJO> list = new ArrayList<>();
+        for (String name : names) {
+            AudioPOJO chapter = new AudioPOJO();
+            chapter.setName(name);
+            list.add(chapter);
+        }
+        return list;
     }
 }

@@ -81,7 +81,8 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   are direct and cookie-free; `ProxyFinder` fetches its lists and the comparison probe directly, but a candidate's
   control check must cross the candidate proxy; the updater starts with the shared app client and can fall back to
   a configured proxy and a device route (its forum client uses WebView cookies); the friends network builds its own
-  clients on `AppProxy.inUse` (the mode's proxy now: built-in, or the automatic mode's verified one), never the selector.
+  clients on `AppProxy.inUse` (the mode's proxy now: built-in, or the automatic mode's verified one) and, in the automatic
+  mode, `AppProxy.spares` (its verified spares, read without starting a search: `ProxyFinder.proxiesNow`), never the selector.
 - A site's `"blocked"` in `info.json` has three states: missing = unknown, `[]` = clear everywhere, a listed region =
   blocked there. Treating unknown as clear changes users' routes.
 - `SearchSession` runs wholly on the main scheduler with a generation counter; `merge` subscribes lazily, so a

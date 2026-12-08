@@ -623,9 +623,13 @@ public class ChatTest {
         assertEquals(Msg.FEATURE, a.sync.features(b.keys.pk));
     }
 
-    /** The DHT record: STATUS, my one MSG while the store is out of reach, LINKs saying yes, friends' statuses. */
+    /**
+     * The DHT record: STATUS, my one MSG while the store is out of reach, LINKs saying yes, friends' statuses; with
+     * the store back, my MSG only once a message of mine has waited 30 minutes for its acknowledgement (the friend
+     * may reach only the DHT), in a window cut to the record's, till it is acknowledged.
+     */
     @Test
-    public void theDhtRecordCarriesMyMessageOnlyWhileTheStoreIsOutOfReach() throws Exception {
+    public void theDhtRecordCarriesMyMessageWhileTheStoreIsOutOfReachOrAMessageWaitsLong() throws Exception {
         Phone a = new Phone("Алиса");
         Phone b = new Phone("Борис");
         Phone c = new Phone("Вера");
@@ -676,6 +680,98 @@ public class ChatTest {
         assertNull(a.sync.dhtMessage());
         rounds(a);
         assertEquals(2, onStore(a, b).items.size()); // back on the store: the whole window again
+        assertNull(a.sync.dhtMessage()); // nothing of mine has waited long yet
+
+        tick(ChatSync.WAITS_MS); // Борис has not acknowledged them for 30 minutes: he may reach only the DHT
+        rounds(a);
+        TrObject waits = a.sync.dhtMessage();
+        assertNotNull(waits);
+        assertTrue(waits.raw.length <= 320);
+    }
+
+    /**
+     * F18: Алиса reaches the store, Борис only the DHT. A message of hers unacknowledged for 30 minutes goes in her
+     * record too, in a window cut to the record's (the store gets the same object), till he acknowledges it through
+     * his record; then her record carries no MSG again. Nothing is lost or doubled.
+     */
+    @Test
+    public void aMessageUnacknowledgedFor30MinutesGoesByTheDhtTooTillItIsAcknowledged() throws Exception {
+        Phone a = new Phone("Алиса");
+        Phone b = new Phone("Борис");
+        friends(a, b);
+        List<String> said = Arrays.asList(MsgTest.words(50, 170), MsgTest.words(51, 170)); // a record's window: one
+        for (String s : said) {
+            a.sync.send(b.keys.pk, s);
+        }
+        rounds(a);
+        assertEquals(2, onStore(a, b).items.size()); // the store's window holds both
+        tick(ChatSync.WAITS_MS - 60_000);
+        rounds(a);
+        assertNull(a.sync.dhtMessage()); // 29 minutes: the store alone
+        assertEquals(2, onStore(a, b).items.size());
+
+        tick(60_000);
+        rounds(a);
+        TrObject waits = a.sync.dhtMessage();
+        assertNotNull(waits);
+        assertTrue(waits.raw.length <= 320);
+        assertEquals(1, onStore(a, b).items.size()); // one object for both ways
+        assertArrayEquals(relay.object(a.keys.pk, Msg.TYPE, b.keys.shortId).raw, waits.raw);
+        List<Integer> delivered = Arrays.asList(Msg.DELIVERED, Msg.DELIVERED);
+        for (int i = 0; i < 8 && !delivered.equals(states(a.mine(b))); i++) {
+            assertNotNull(a.sync.dhtMessage()); // till both are acknowledged
+            dht(a, b); // Борис reads her record only
+            offline(b); // and acknowledges in his
+            dht(b, a); // which reaches her (a bridge, or her own lookup)
+            rounds(a); // her store answers: the next window is sealed
+        }
+        assertEquals(delivered, states(a.mine(b)));
+        assertEquals(said, b.texts(a, false));
+        assertNull(a.sync.dhtMessage()); // nothing waits: no MSG in her record while the store answers
+    }
+
+    /**
+     * F18 the other way: Борис on the DHT alone writes to Алиса, who reaches the store and reads his record (a
+     * bridge). Her acknowledgement goes in her record once his still carries a message she acknowledged, written 30
+     * minutes ago, till his record lets it go; so his window never stalls and his later messages go on.
+     */
+    @Test
+    public void myAcknowledgementGoesByTheDhtWhileTheFriendStillCarriesWhatIAcknowledged() throws Exception {
+        Phone a = new Phone("Алиса");
+        Phone b = new Phone("Борис");
+        friends(a, b);
+        List<String> said = new ArrayList<>(Arrays.asList(MsgTest.words(60, 170), MsgTest.words(61, 170)));
+        for (String s : said) {
+            b.sync.send(a.keys.pk, s); // a record's window holds one
+        }
+        offline(b);
+        dht(b, a);
+        rounds(a); // she acknowledges on the store, which he does not reach
+        assertEquals(said.subList(0, 1), a.texts(b, false));
+        assertNull(a.sync.dhtMessage()); // written just now: the store alone
+        offline(b);
+        dht(b, a);
+        assertFalse(states(b.mine(a)).contains(Msg.DELIVERED)); // he never heard of it
+
+        tick(ChatSync.WAITS_MS);
+        said.add("и ещё одно");
+        b.sync.send(a.keys.pk, said.get(2));
+        List<Integer> delivered = Arrays.asList(Msg.DELIVERED, Msg.DELIVERED, Msg.DELIVERED);
+        for (int i = 0; i < 12 && !delivered.equals(states(b.mine(a))); i++) {
+            offline(b);
+            dht(b, a); // a bridge
+            rounds(a);
+            if (a.sync.dhtMessage() == null) {
+                tick(ChatSync.WAITS_MS); // the newest of his, acknowledged on the store only: 30 minutes on
+                continue;
+            }
+            dht(a, b); // her acknowledgement, from her record
+        }
+        assertEquals(delivered, states(b.mine(a)));
+        assertEquals(said, a.texts(b, false));
+        offline(b); // his window empty now
+        dht(b, a);
+        assertNull(a.sync.dhtMessage()); // he carries nothing she acknowledged: her record has no MSG again
     }
 
     @Test

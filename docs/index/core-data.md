@@ -33,8 +33,12 @@ model → `BooksDBAbstract.getDatabase()` → DAO.
 2. **Book list.** `MainPresenter.onItemSelected` → `BooksFragment.newInstance(url, title, MODEL_*)` →
    `BooksPresenter` → `onFirstViewAttach` → `loadBoks` → `getData` → `model.BooksModel.getBooks` →
    `Provider.ofUrl(url).parser.loadListing` → `onPage` → `ListingCursor.apply` → `BooksView.showDataBooks`.
-3. **Open a book.** `BookActivity` → `BookPresenter` (writes `addHistory`) → `getAudio` (offline fallback +
-   `fetchAudio`) → `AudioModel.getAudio` → `BookPages.get(page, parser::fetch)` → `SourceParser.tracks` →
+3. **Open a book.** `BookActivity` → `BookPresenter` (writes `addHistory`) → `getAudio` (the held chapters listed and
+   playable at once at their recorded ordinals, `loadOfflineLocalAudioSync`, rows kept only for an export left out
+   online; then `fetchAudio`, whose list replaces them, in the player too via `MediaPlayerService.offerList`, unless
+   the player has them and it does not fit them (`keepsHeld`), and whose failure leaves them; a place in a chapter
+   not held waits for it) →
+   `AudioModel.getAudio` → `BookPages.get(page, parser::fetch)` → `SourceParser.tracks` →
    `AudioListDBModel.syncChapters`. After the site's list came or failed, `findOnOtherSites` →
    `OtherSourceModel.getOtherArtist` (6 sites at once, each with its timeout; every site found re-emits the list in
    provider order, and the «На других сайтах» tab shows at the first). In parallel `BookDescriptionPresenter.getData` →

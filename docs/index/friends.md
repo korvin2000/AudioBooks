@@ -17,7 +17,9 @@ key (shared by a LINK, for friends' objects) and pair keys (LINK, MSG). Encrypti
 Ed25519 signature covers the ciphertext. Library: BouncyCastle lightweight API (`bcprov-jdk18on`), no JCA provider.
 
 Data travels as signed TR/1 objects (≤600 B) through any reachable store: the PHP relay (ops INFO, SYNC, CARDS, FIND),
-its Cloudflare door, the app's proxy in use (`AppProxy.inUse`: built-in or the automatic mode's), the relay's read-only public Yandex Disk "window", and the BitTorrent DHT
+its Cloudflare door, the app's proxy in use (`AppProxy.inUse`: built-in or the automatic mode's; in the automatic mode also its
+verified spares, `AppProxy.spares`, tried last and never moving the app's proxy; the map shows them as one "через прокси"
+line, `Routes.better`; a 429 through a proxy rests that route only, `Routes.rest`, one on the device's route all), the relay's read-only public Yandex Disk "window", and the BitTorrent DHT
 (BEP 44). A project key pinned in `friends/Project.java` signs the MANIFEST of entry points.
 
 **The relay, the door, the window tooling, the protocol guide and the reference code live in a separate project,
@@ -60,7 +62,10 @@ The module uses of the app (among others): `MediaPlayerService` checkpoints, `Bo
    calls, subscriptions OWNER/INBOX/peers/ALL) → `pick` → `applying(absorb)` in one transaction → cards, `sealPages`,
    `cards.friends`. Relay down → `Engine.fallback`: window (`DiskWindow.read`), then DHT (`DhtClient.readDue`: every
    5 min, every 30 while the window helps and no chat or unacked message waits; 3 lookups, open chats first but the
-   last slot to another friend). Then `record` (my DHT record), `probe`, `queued`, INFO, `notices`, `changed`, `plan`.
+   last slot to another friend). Then `record` (my DHT record; my MSG in it while the store is out of reach, or for a
+   chat whose message of mine has waited 30 min for its acknowledgement, or whose friend still carries a message I
+   acknowledged written 30 min ago, `ChatSync.WAITS_MS`; its window then cut to 320 B on the store too), `probe`,
+   `queued`, INFO, `notices`, `changed`, `plan`.
    kv `reached` = the relay or a door answered this round; `synced` = something was read this round (store, window or
    DHT). A DHT "closed" mark (a day) is ignored once Android joins a new network (`DhtClient.networkChanged`); a window
    file whose body differs from the listed MD5 is read again next run, refused only when it matches and does not parse.

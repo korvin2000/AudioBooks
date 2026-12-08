@@ -211,7 +211,7 @@ public final class Dht {
 
     /**
      * My record's content (ANDROID.md 9.2), in this order while it fits in 990 bytes: my STATUS, then {@code msg}
-     * (my one MSG while the store is out of reach, null otherwise), my LINKs saying yes newest first (never one
+     * (my one MSG, {@link Sync#dhtMessage}; null for none), my LINKs saying yes newest first (never one
      * saying no: what it ends is ended with the store too, and it would crowd out the friends' statuses), the
      * freshest STATUS of up to 8 friends, each object under its own signature, then the MANIFEST of {@code project}
      * (null for none), so the list of entries spreads through the DHT too. An object that does not fit is passed

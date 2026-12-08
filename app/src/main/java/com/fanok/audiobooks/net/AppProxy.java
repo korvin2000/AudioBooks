@@ -426,6 +426,18 @@ public final class AppProxy {
                 : MODE_AUTO.equals(mode) && f != null ? f.currentProxy() : null;
     }
 
+    /**
+     * The automatic mode's verified spares after its proxy in use ({@link ProxyFinder#SPARES_IN_ROUTE} at most), for a
+     * client that builds its own route (the friends network) and tries them after {@link #inUse}; never starts a
+     * search and never moves the proxy in use. Empty in another mode (a user's own proxy is never replaced).
+     */
+    @NonNull
+    public static List<Proxy> spares() {
+        ProxyFinder f = finder;
+        List<Proxy> route = MODE_AUTO.equals(mode) && f != null ? f.proxiesNow() : Collections.<Proxy>emptyList();
+        return route.size() < 2 ? Collections.<Proxy>emptyList() : route.subList(1, route.size());
+    }
+
     /** {@code client} on the device's own route for every host ({@link #deviceProxy}). */
     @NonNull
     public static okhttp3.OkHttpClient deviceClient(@NonNull okhttp3.OkHttpClient client) {

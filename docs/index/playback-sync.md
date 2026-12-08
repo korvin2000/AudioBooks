@@ -38,8 +38,10 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 5. **Download, play offline.** `DownloadUtil.addDownloads` (data = Gson `BookPOJO`) → `ExoDownloadService` → COMPLETED:
    `addSaved` + `DownloadStorageHelper.exportCompleted` (one export queued per book; a completion during a run
    queues one more) → row `localUri` → `playbackFor` returns the own copy (no
-   clipping). Failure: `DownloadMonitor.onDownloadChanged` → `DownloadRenewal.failed` (401/403/410: an expired signed
-   link is renewed); failed downloads are queued again when the internet comes back or the default network changes
+   clipping). The held chapters (`Request.ordinals`) are swapped for the site's whole list in place by
+   `offerList` → `takeList` (at the end of `apply`, or the `TakeChapterList` broadcast): no reload; a last held
+   chapter that ended before it goes on to the next one at Play. Failure:
+   `DownloadMonitor.onDownloadChanged` → `DownloadRenewal.failed` (401/403/410: an expired signed link is renewed); failed downloads are queued again when the internet comes back or the default network changes
    (`App.retryFailedDownloads`, keeping each one's stop reason: a paused one stays paused).
 6. **Sync round.** Trigger (activity start/stop, checkpoint after 30 s paused or 5 min playing, manual) →
    `CloudSync.request` (20 s gap) → `SyncRun.run`: read remote → `Snapshot.merge(base, mine, theirs)` → retry if the
@@ -60,7 +62,11 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 - **Downloads:** Media3 store `<external files volume>/media3_downloads` (`App.DOWNLOAD_CACHE_DIR`). Exports under
   `DownloadStorageHelper.getDownloadPath` (app external `Download`, a picked folder or a SAF URI), laid out
   `<source>/<book>/<reader|author|DefaultVoice>/` or flat `Author - Title (Reader)`. Ids: `v1/<bookKey>/chapter/<n>`
-  or `/stream/<host/path>` plus legacy ids (`DownloadIds`).
+  or `/stream/<host/path>` plus legacy ids (`DownloadIds`). `<n>` is a position: a `chapter/<n>` download holds the
+  chapter only if requested for its file (same URL; else, path not shared by other chapters, the same last path
+  segment: new query, token or host kept; where other chapters share that name, the request must be nearest this
+  one's address) — `DownloadIds.holdsCurrent`. Otherwise (the list moved) it is another chapter's: not played,
+  exported or listed for this one, no cache key lent (nor while it restarts), and `addDownloads` removes it first.
 - **Sync file** `audiobooks-sync.json.gz`: `v`, `seq` (vector clock), `at`, `books`, `fav`, `hist`, `people`,
   `pos{c,ms,t,n}`, `prefs`. Only unknown **top-level** members round-trip (in `rest`, taken from the remote side);
   a new field inside a known section is dropped by older clients on rewrite — check old-reader behaviour before

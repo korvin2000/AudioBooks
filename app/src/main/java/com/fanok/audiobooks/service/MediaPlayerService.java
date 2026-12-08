@@ -168,6 +168,9 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
     public static final String ACTION_START = "start";
 
+    /** In-app broadcast of {@link #offerList}: the player holding the book takes {@link #offeredList}. */
+    private static final String Broadcast_TAKE_LIST = "TakeChapterList";
+
     public static final String ACTION_PLAY = "audioBook.ACTION_PLAY";
 
     /** Of {@link #ACTION_PLAY}: the URL of a book the database knows, played from its checkpoint as a browser asks. */
@@ -246,6 +249,8 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private static volatile BookPOJO currentBook;
 
     private static final AtomicReference<Request> pendingRequest = new AtomicReference<>();
+    /** The book's whole chapter list {@link #offerList} gave, until the player holding the book takes or drops it. */
+    private static final AtomicReference<Request> offeredList = new AtomicReference<>();
 
     private static volatile DataSource.Factory upstreamForTest;
 
@@ -465,6 +470,22 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         } catch (RuntimeException e) {
             pendingRequest.compareAndSet(request, null);
             throw e;
+        }
+    }
+
+    /**
+     * The book's whole chapter list (its site's), come after its downloaded chapters were listed: a player holding
+     * them, or about to by a request on its way, takes it in place ({@link #takeList}), the playing chapter, its
+     * position and the play intent untouched. Anything else is left as it is.
+     */
+    public static void offerList(@NonNull Context context, @NonNull String bookUrl, @NonNull List<AudioPOJO> chapters) {
+        Request pending = pendingRequest.get();
+        if (!bookUrl.equals(currentBookUrl) && (pending == null || !bookUrl.equals(pending.bookUrl))) {
+            return; // the player neither holds the book nor is about to
+        }
+        offeredList.set(new Request(null, bookUrl, chapters, null, 0, 0, false));
+        if (pending == null) { //else the request on its way takes it once applied (apply)
+            context.sendBroadcast(new Intent(Broadcast_TAKE_LIST).setPackage(context.getPackageName()));
         }
     }
 
@@ -984,10 +1005,11 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
             return;
         }
         int state = player.getPlaybackState();
-        if (!resolving && (state == Player.STATE_ENDED || finishedEarly) && chapterIndex >= chapters.size() - 1) {
-            //the finished book starts over
+        if (!resolving && (state == Player.STATE_ENDED || finishedEarly)) {
+            //the finished book starts over; the last downloaded chapter, ended before the whole list came
+            //(takeList), goes on to the next one
             pausedAt = -1;
-            loadChapter(0, 0, true);
+            loadChapter(chapterIndex >= chapters.size() - 1 ? 0 : chapterIndex + 1, 0, true);
             return;
         }
         if (!resolving && pausedAt >= 0 && state != Player.STATE_IDLE) {
@@ -1339,6 +1361,34 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         }
         loadChapter(index, position, true);
         notifyChildrenChanged(MY_MEDIA_ROOT_ID);
+        notifyChildrenChanged(BrowseTree.NODE_CURRENT);
+        takeList(offeredList.getAndSet(null)); //the whole list offered while this request was on its way
+    }
+
+    /**
+     * {@link #offerList}: the book's whole list in place of the downloaded chapters this player holds, when the
+     * playing one has its name at its place there. Nothing is reloaded: that chapter goes on from its copy, playing
+     * or paused, at its position; the ones after it come from the whole list, held or not.
+     */
+    private void takeList(@Nullable Request offered) {
+        if (offered == null || !hasBook() || sample || ordinals == null || !Objects.equals(bookUrl, offered.bookUrl)) {
+            return;
+        }
+        int at = ordinalOf(chapterIndex);
+        if (at >= offered.chapters.size()
+                || !Objects.equals(offered.chapters.get(at).getName(), chapters.get(chapterIndex).getName())) {
+            return;
+        }
+        if (seekUndo.take() != null) {
+            sendInternal(new Intent(Broadcast_SEEK_UNDO_OFFER)); //its place is an index in the list that goes
+        }
+        chapters = offered.chapters;
+        ordinals = null;
+        chapterIndex = at;
+        publishQueue();
+        publishMetadata();
+        publishState();
+        sendChapterToUi();
         notifyChildrenChanged(BrowseTree.NODE_CURRENT);
     }
 
@@ -2810,7 +2860,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 Broadcast_SEEK_TO, Broadcast_SEEK_UNDO, Broadcast_SEEK_NEXT_30, Broadcast_SEEK_PREVIOUS_10,
                 BookPresenter.Broadcast_ADD_BOOKMARK, Broadcast_SET_SPEED,
                 Broadcast_SHOW_TITLE, Broadcast_SleepTimer, Broadcast_UPDATE_TIMER_START, Broadcast_Equalizer,
-                Broadcast_EqualizerEnabled, Broadcast_ReverbChanged}) {
+                Broadcast_EqualizerEnabled, Broadcast_ReverbChanged, Broadcast_TAKE_LIST}) {
             filter.addAction(action);
         }
         ContextCompat.registerReceiver(this, commandReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -2893,6 +2943,9 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 break;
             case Broadcast_ReverbChanged:
                 applyReverb();
+                break;
+            case Broadcast_TAKE_LIST:
+                takeList(offeredList.getAndSet(null));
                 break;
             default:
         }

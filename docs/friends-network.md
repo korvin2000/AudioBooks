@@ -124,7 +124,9 @@ and unused; FEED (op 1) is legacy and the app does not use it.
   `DhtLiveTest` (`FRIENDS_DHT=1`). Each run **creates identities on the target relay**. Owner decisions: no bots on
   the live network, do not touch the live database — use `ref_relay.py`.
 - The relay itself: `test_client.py` (55 checks). The 05.12.2026 relay changes (MSG, stream quota, purge, schema 2)
-  were checked only against `ref_relay.py`, not on PHP.
+  were checked only against `ref_relay.py`, not on PHP. The 08.12.2026 window upload order in `t.php` `windowRun`
+  (while shards wait, the first slot goes in turn to a shard, `now.bin`, `base.bin`; a forced publish re-queues every
+  uploaded shard; names and contents unchanged) was checked only on a Python model of the loop; the previous file is in `p2p/backup/`.
 
 ## Status
 
@@ -149,7 +151,9 @@ device; whether the MSG-aware `t.php` of 05.12.2026 was uploaded to the hosting;
 | `p2p/relay/DEPLOYED.md` | DHT "not yet in the app" | In the app (`core/Dht`, `DhtClient`) |
 | `tasks/friends-network.md` | Spec of this repository | Brought to the 8.6.5 state on 2026-12-07; §13 (formats) is authoritative, the personal-box design is kept as not implemented |
 
-The p2p documents were not edited from this repository's sessions; correcting them is a task in that project.
+The p2p documents were not edited from this repository's sessions, except `ANDROID.md` §9.5 and §9.7 (when the
+client uses the DHT) and `relay/README.md`'s window paragraph on 2026-12-08; correcting the rest is a task in that
+project.
 
 ## Reading order for an agent
 

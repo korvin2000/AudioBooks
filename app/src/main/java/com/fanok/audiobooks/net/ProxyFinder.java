@@ -389,6 +389,12 @@ public final class ProxyFinder {
         return proxies;
     }
 
+    /** The same route as it is now, never starting a search: for a client that only borrows it. */
+    @NonNull
+    List<Proxy> proxiesNow() {
+        return route;
+    }
+
     /** The automatic mode was chosen: search unless a proxy is known (an automatic search, so rate-limited). */
     public void ensureProxy() {
         if (currentProxy == null) {
