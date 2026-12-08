@@ -30,6 +30,7 @@ import com.arellomobile.mvp.InjectViewState;
 import com.arellomobile.mvp.MvpPresenter;
 import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.FragmentOnlyException;
+import com.fanok.audiobooks.NoAudioException;
 import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.Consts;
@@ -719,9 +720,12 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         }
     }
 
+    /** The player's chapter title: shown only while it plays this book, as {@link #setSelected}. */
     @Override
     public void showTitle(@NonNull String title) {
-        getViewState().showTitle(title);
+        if (playsThisBook()) { // another book's chapter would replace this one's place
+            getViewState().showTitle(title);
+        }
     }
 
     @Override
@@ -1140,7 +1144,8 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         if (mLastError instanceof BookRemovedException) {
             getViewState().showLongToast(mLastError instanceof VideoOnlyException
                     ? R.string.book_video_only_partial : mLastError instanceof FragmentOnlyException
-                    ? R.string.book_fragment_only_partial : R.string.book_taken_down_partial);
+                    ? R.string.book_fragment_only_partial : mLastError instanceof NoAudioException
+                    ? R.string.book_no_audio_partial : R.string.book_taken_down_partial);
         }
     }
 

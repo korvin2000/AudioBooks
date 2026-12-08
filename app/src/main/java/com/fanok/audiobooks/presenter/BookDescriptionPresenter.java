@@ -11,6 +11,7 @@ import com.fanok.audiobooks.BookUnavailableException;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.FragmentOnlyException;
+import com.fanok.audiobooks.NoAudioException;
 import com.fanok.audiobooks.VideoOnlyException;
 import com.fanok.audiobooks.net.RateLimitedException;
 import com.fanok.audiobooks.net.SiteHttp;
@@ -183,6 +184,9 @@ public class BookDescriptionPresenter extends MvpPresenter<Description> implemen
         }
         if (e instanceof FragmentOnlyException) {
             return R.string.book_fragment_only;
+        }
+        if (e instanceof NoAudioException) {
+            return R.string.book_no_audio;
         }
         if (e instanceof BookRemovedException) {
             return R.string.book_taken_down;

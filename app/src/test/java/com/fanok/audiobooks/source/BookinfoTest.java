@@ -7,8 +7,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.BookPageFixtures;
-import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.FragmentOnlyException;
+import com.fanok.audiobooks.NoAudioException;
 import com.fanok.audiobooks.net.JsonPage;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -386,8 +386,8 @@ public class BookinfoTest {
             fail("no audio files");
         } catch (FragmentOnlyException wrong) {
             fail("no fragment either");
-        } catch (BookRemovedException expected) {
-            // the site keeps the page of a book it has no audio of: not asked again
+        } catch (NoAudioException expected) {
+            // the site keeps the page of a book it has no audio of (a text one): not asked again, not "taken down"
         }
         assertEquals("Брэкстен", SITE.description(json("book-noaudio.json", empty),
                 S + "/lyubovnye-romany/k-linn/breksten").getTitle());

@@ -59,6 +59,9 @@ public class BookDescriptionPresenterTest {
                 new VideoOnlyException("https://audioknigivse.ru/a/4007-b.html", "https://www.youtube.com/watch?v=x")));
         assertEquals(R.string.book_unavailable,
                 BookDescriptionPresenter.errorMessage(new BookUnavailableException("https://akniga.org/b")));
+        // F14(c): bookinfo's text book has no audio; nobody took it down
+        assertEquals(R.string.book_no_audio, BookDescriptionPresenter.errorMessage(
+                new com.fanok.audiobooks.NoAudioException("https://bookinfo.net/a/b/c")));
         assertEquals(R.string.error_load_data,
                 BookDescriptionPresenter.errorMessage(new UncheckedIOException(new IOException("cut body"))));
         // nothing was asked: the device is offline
