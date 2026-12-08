@@ -163,8 +163,10 @@ public class Lis10book implements SourceParser {
         }
         String record = site.server + "/api/books/" + book.group(1);
         JsonPage page = SiteHttp.getJson(record);
-        try { // optional: a short wait, and a failure of any kind (a challenge too) only drops the similar books
-            withSimilar(page, SiteHttp.json(SiteHttp.connect(record + "/similar").timeout(SIMILAR_TIMEOUT_MS)));
+        // optional: a short wait; a failure of any kind (a challenge too) only drops the similar books, and a 429 of
+        // theirs holds up no playlist (SiteHttp.optionalJson)
+        try {
+            withSimilar(page, SiteHttp.optionalJson(SiteHttp.connect(record + "/similar").timeout(SIMILAR_TIMEOUT_MS)));
         } catch (IOException | RuntimeException noSimilar) {
             // the book without its similar books
         }

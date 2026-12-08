@@ -49,6 +49,8 @@ public final class SiteHttp {
     private static final Map<String, Map<String, String>> JAR = new ConcurrentHashMap<>();
     /** Hosts that answered 429 with a {@code Retry-After}: until when (epoch millis) they are not asked. */
     private static final Map<String, Long> LIMITED_UNTIL = new ConcurrentHashMap<>();
+    /** Set while this thread asks for an optional extra of a page ({@link #optionalJson}). */
+    private static final ThreadLocal<Boolean> OPTIONAL = new ThreadLocal<>();
 
     private SiteHttp() {
     }
@@ -261,10 +263,11 @@ public final class SiteHttp {
         }
         // the automatic proxy in use, if it carries this (a request on a route of its own does not take it)
         SocketAddress proxy = route == null ? AppProxy.autoProxyFor(requestedHost) : null;
+        boolean optional = OPTIONAL.get() != null;
         Connection.Response response;
         try {
             response = connection.execute();
-            if (response.statusCode() == RateLimitedException.STATUS) { // kept even if the body is then cut
+            if (response.statusCode() == RateLimitedException.STATUS && !optional) { // kept even if the body is then cut
                 long answered = System.currentTimeMillis(); // the wait counts from the answer, not from the ask
                 limit(requestedHost, Url.hostOf(response.url().toString()),
                         RateLimitedException.retryAfterSeconds(response.header("Retry-After"), answered), answered);
@@ -280,7 +283,7 @@ public final class SiteHttp {
                 && requestedHost.equals(Url.hostOf(response.url().toString()))) {
             throw new CookesExeption(url); // the page asked for: the check is passed and verified on it
         }
-        if (route == null && (response.statusCode() == 403 || response.statusCode() == 429)) {
+        if (route == null && (response.statusCode() == 403 || response.statusCode() == 429 && !optional)) {
             // the automatic proxy may be the one refused, by the host that answered (after redirects)
             AppProxy.reportSuspect(Url.hostOf(response.url().toString()));
         }
@@ -327,6 +330,20 @@ public final class SiteHttp {
         Connection.Response response = execute(connection.ignoreContentType(true)).bufferUp();
         parse(response);
         return response.body();
+    }
+
+    /**
+     * {@link #json} of an optional extra of a page (a book's similar books): its 429 neither makes the host wait nor
+     * blames the automatic proxy, so the page's own next request (the chapters) still goes; it gets its own 429 if the
+     * whole host is limited. A wait the host asked for before holds as for any request.
+     */
+    public static JsonPage optionalJson(Connection connection) throws IOException {
+        OPTIONAL.set(Boolean.TRUE);
+        try {
+            return json(connection);
+        } finally {
+            OPTIONAL.remove();
+        }
     }
 
     /** {@link #json} of a GET of {@code url}. */
