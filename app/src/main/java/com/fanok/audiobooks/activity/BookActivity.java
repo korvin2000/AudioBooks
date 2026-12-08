@@ -2066,9 +2066,13 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
 
     }
 
+    /** The chapter the name line shows, or will again once the chosen count gives way ({@link #bindSelectionBar}). */
+    private CharSequence mChapterShown;
+
     @Override
     public void showTitle(@NotNull @NonNull String name) {
         CharSequence chapter = ChapterText.colored(name, mDigitColor, mSymbolColor);
+        mChapterShown = chapter;
         if (!mShowingCount) {
             mNameCurent.setText(chapter);
         }
@@ -2100,6 +2104,9 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         if (!selecting) {
             if (mShowingCount) {
                 mShowingCount = false;
+                if (mChapterShown != null) { // the player answers only for its own book
+                    mNameCurent.setText(mChapterShown);
+                }
                 broadcastSend(new Intent(Broadcast_SHOW_TITLE));
             }
             return;

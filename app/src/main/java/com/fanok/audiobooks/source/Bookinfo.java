@@ -2,8 +2,8 @@ package com.fanok.audiobooks.source;
 
 import static com.fanok.audiobooks.source.Json.string;
 
-import com.fanok.audiobooks.BookRemovedException;
 import com.fanok.audiobooks.FragmentOnlyException;
+import com.fanok.audiobooks.NoAudioException;
 import com.fanok.audiobooks.model.OtherSourceModel;
 import com.fanok.audiobooks.net.JsonPage;
 import com.fanok.audiobooks.net.SiteHttp;
@@ -374,7 +374,7 @@ public final class Bookinfo implements SourceParser {
     /**
      * The chapters of the record, by position: a whole MP3 each with its seconds, resolved against {@code base}. A
      * LitRes trial fragment is a {@link FragmentOnlyException} carrying the trial when it plays; a book without audio
-     * files a {@link BookRemovedException} (the site keeps its page, asking again gets the same).
+     * files (a text one) a {@link NoAudioException} (the site keeps its page, asking again gets the same).
      */
     public static ArrayList<AudioPOJO> parseTracks(Document page, String base) {
         JsonObject o = book(page);
@@ -394,7 +394,7 @@ public final class Bookinfo implements SourceParser {
         }
         JsonElement listed = o.get("audio_files");
         if (files.isEmpty() && listed != null && listed.isJsonArray() && listed.getAsJsonArray().size() == 0) {
-            throw new BookRemovedException(url); // the book's record says it has no audio; anything else is a parse error
+            throw new NoAudioException(url); // the book's record says it has no audio; anything else is a parse error
         }
         return chapters.done(url);
     }

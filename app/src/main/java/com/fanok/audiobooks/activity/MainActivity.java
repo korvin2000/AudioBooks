@@ -563,6 +563,7 @@ public class MainActivity extends MvpAppCompatActivity
             dialogs.add(this::showNotificationRationale);
         }
         if (shouldAskBatteryOptimization()) {
+            batteryAsked = true; // queued here: another main screen opened meanwhile does not ask too
             dialogs.add(this::showBatteryDialog);
         }
         if (!PreferenceManager.getDefaultSharedPreferences(this).contains(Sources.PREF_RANKED_AT)) {
@@ -739,9 +740,12 @@ public class MainActivity extends MvpAppCompatActivity
         }
     }
 
+    /** The battery question was put in this process: a new main screen (another source) does not put it again. */
+    private static boolean batteryAsked;
+
     private boolean shouldAskBatteryOptimization() {
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) {
+        if (batteryAsked || pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) {
             return false;
         }
         return !ListFocus.isTv() && !new StorageUtil(this).loadBattaryOptimizeDisenbled();
@@ -781,6 +785,7 @@ public class MainActivity extends MvpAppCompatActivity
                 .show();
     }
 
+    /** At most once a process ({@link #batteryAsked}); «Больше не показывать» for good. */
     private void showBatteryDialog(@NonNull Runnable done) {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.app_name)

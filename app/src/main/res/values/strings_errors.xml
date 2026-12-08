@@ -16,6 +16,9 @@
     <string name="book_fragment_chapter">Фрагмент</string>
     <string name="book_fragment_only_partial">Здесь у книги теперь только фрагмент. Доступны скачанные главы</string>
     <string name="book_video_only_partial">Здесь у книги теперь только видео. Доступны скачанные главы</string>
+    <!-- the site has the book without audio, as an e-book (NoAudioException), alone and with downloaded chapters -->
+    <string name="book_no_audio">Здесь у книги нет аудиоверсии. Поищите на другом источнике</string>
+    <string name="book_no_audio_partial">Здесь у книги теперь нет аудио. Доступны скачанные главы</string>
     <!-- the site says it will not play the book now (BookUnavailableException; akniga: «Аудиокнига временно недоступна») -->
     <string name="book_unavailable">Сайт пишет, что книга временно недоступна. Попробуйте позже или поищите её на другом источнике</string>
     <!-- the error dialog's link above its technical details (BookActivity.showLoadError) -->

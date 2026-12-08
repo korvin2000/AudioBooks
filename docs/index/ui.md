@@ -101,7 +101,7 @@ variant. Ids mix legacy names (`name_curent`, `dowland`, `liner_nav_view`) with 
 - Exported surface: `LoadBook` always re-checks the parental PIN; internal broadcasts are `setPackage` +
   `RECEIVER_NOT_EXPORTED`.
 - Static UI state: `BookActivity.showingView`/`sShowingOwner` (read by `LoadBook`), `MainActivity.closeApp`,
-  equalizer `Settings`.
+  `MainActivity.batteryAsked` (the battery question at most once a process), equalizer `Settings`.
 - `MainActivity.showFragment` replaces the root listing in place, relying on `BooksFragment.ARG_OPENED_URL` and the
   tag `"searchebleBooks"`.
 - Stored values keep their spelling: pref key `sorce_books`, intent-extra string values (`EXSTRA_FRAGMENT` holds
