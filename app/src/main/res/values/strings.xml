@@ -550,6 +550,7 @@
     <string name="order_year">По годам</string>
     <string name="order_title">По алфавиту</string>
     <string name="order_duration">По длительности</string>
+    <string name="order_author">По автору</string>
     <string name="knigoblud_today">Слушают сегодня</string>
     <string name="knigoblud_trending">В тренде</string>
     <string name="knigoblud_finished">Дослушивают до конца</string>

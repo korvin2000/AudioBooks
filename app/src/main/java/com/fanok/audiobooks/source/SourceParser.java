@@ -272,6 +272,14 @@ public interface SourceParser {
     }
 
     /**
+     * The address of {@code url}, a page of the site, to open in a browser or to send; by default the URL itself. A
+     * site whose links name a host that fails its pages gives its working one (audioknizhka.org's {@code www.}).
+     */
+    default String webUrl(String url) {
+        return url;
+    }
+
+    /**
      * True when a card's {@code url} is a list of books rather than a book (a site's collection): the catalog opens it
      * as a {@link #listing}, never as a book page. False by default.
      */
@@ -310,6 +318,16 @@ public interface SourceParser {
      */
     default Map<String, String> mediaCookies(String bookUrl) {
         return Collections.emptyMap();
+    }
+
+    /**
+     * The name of the media file at {@code url} that a new signature does not change, for a site that signs the
+     * file's own name (the last path segment) instead of its query; null by default: the last path segment is the
+     * name. Downloads know a chapter's file by it ({@link com.fanok.audiobooks.download.DownloadIds}), so a playlist
+     * read again with fresh signatures keeps the files already downloaded and renews the ones under way.
+     */
+    default String mediaFileName(String url) {
+        return null;
     }
 
     /**

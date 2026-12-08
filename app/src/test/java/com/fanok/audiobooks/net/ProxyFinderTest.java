@@ -78,6 +78,8 @@ public class ProxyFinderTest {
         final Set<String> down = ConcurrentHashMap.newKeySet();
         /** The control servers answer the device directly; false: its network is down. */
         volatile boolean direct = true;
+        /** Control servers down for everyone: the device asked directly too. */
+        final Set<String> gone = ConcurrentHashMap.newKeySet();
         /** Direct checks so far (not in {@link #calls}). */
         final AtomicInteger directs = new AtomicInteger();
         volatile Script script = (label, url, attempt) -> null;
@@ -112,7 +114,7 @@ public class ProxyFinderTest {
         @Override
         public void reachable(@NonNull ProxyFinder.Control control, int timeoutMs) throws IOException {
             directs.incrementAndGet();
-            if (!direct) {
+            if (!direct || gone.contains(control.url)) {
                 throw new IOException("no network");
             }
         }
@@ -172,6 +174,28 @@ public class ProxyFinderTest {
     private final AtomicInteger switches = new AtomicInteger();
 
     private final AtomicReference<String> target = new AtomicReference<>(TARGET);
+    /** The next site to rank by after {@link #target}; none by default. */
+    private final AtomicReference<String> alternate = new AtomicReference<>();
+
+    private List<String> targets() {
+        List<String> pages = new ArrayList<>();
+        for (String page : Arrays.asList(target.get(), alternate.get())) {
+            if (page != null) {
+                pages.add(page);
+            }
+        }
+        return pages;
+    }
+
+    private int siteCalls(String page) {
+        int n = 0;
+        synchronized (network.calls) {
+            for (String call : network.calls) {
+                n += call.endsWith(" " + page) ? 1 : 0;
+            }
+        }
+        return n;
+    }
 
     private ProxyFinder finder() {
         return finder(Runnable::run);
@@ -182,7 +206,7 @@ public class ProxyFinderTest {
     }
 
     private ProxyFinder finder(Executor worker, int probeThreads) {
-        ProxyFinder finder = new ProxyFinder(prefs, network, Runnable::run, worker, online::get, target::get,
+        ProxyFinder finder = new ProxyFinder(prefs, network, Runnable::run, worker, online::get, this::targets,
                 now::get, new Random(3), Arrays.asList(HTTP_LIST, MIXED_LIST), probeThreads, switches::incrementAndGet);
         finder.retryDelayMs = 0;
         finder.addListener(heard::add);
@@ -477,6 +501,100 @@ public class ProxyFinderTest {
         assertEquals(0, network.sites.get());
     }
 
+    /** A site down (or a wall for every proxy) ranks nothing: the next one does, and it is passed over for a while. */
+    @Test
+    public void aSiteThatServesNoProxyIsPassedOverAndTheNextRanks() {
+        working(12);
+        network.down.add(TARGET);
+        alternate.set(UKNIG);
+        ProxyFinder finder = finder();
+
+        finder.rescan();
+        assertEquals(UKNIG, finder.state().site);
+        assertTrue(finder.state().sitePassed > 0);
+        int asked = siteCalls(TARGET);
+        assertTrue(asked > 0);
+
+        // while it is passed over, it is neither ranked by nor compared on
+        finder.reportSuspect(Url.hostOf(TARGET));
+        finder.rescan();
+        assertEquals(asked, siteCalls(TARGET));
+        assertEquals(UKNIG, finder.state().site);
+
+        // later it is asked again
+        now.addAndGet(ProxyFinder.SITE_DOWN_MS);
+        network.down.remove(TARGET);
+        finder.rescan();
+        assertEquals(TARGET, finder.state().site);
+    }
+
+    /** A site that walls every proxy off (403) leaves this search's ranking to the next one, and is asked again. */
+    @Test
+    public void aSiteThatWallsEveryProxyOffLeavesTheRankingToTheNextAndStaysInTurn() {
+        for (String label : working(4)) {
+            network.refused.add(label + " " + TARGET);
+        }
+        alternate.set(UKNIG);
+        ProxyFinder finder = finder();
+
+        finder.rescan();
+        assertEquals(UKNIG, finder.state().site);
+        int asked = siteCalls(TARGET);
+
+        finder.rescan();
+        assertTrue("up, so not passed over", siteCalls(TARGET) > asked);
+    }
+
+    /** The proxy in use dies while three of the four control servers answer no one: a spare still takes over. */
+    @Test
+    public void aFailoverDoesNotWaitOnControlServersThatAnswerNoOne() {
+        working(12);
+        for (int i = 1; i < ProxyFinder.CONTROLS.size(); i++) {
+            network.down.add(ProxyFinder.CONTROLS.get(i).url);
+            network.gone.add(ProxyFinder.CONTROLS.get(i).url);
+        }
+        target.set(null);
+        ProxyFinder finder = finder(Runnable::run, 1);
+        finder.rescan();
+        assertTrue("" + finder.state().found, finder.state().found >= 2);
+
+        String first = finder.state().current.label();
+        network.latency.remove(first);
+        now.addAndGet(ProxyFinder.CONFIRM_QUIET_MS);
+        finder.reportFailure(finder.currentProxy().address());
+        assertNotNull(finder.state().current);
+        assertNotEquals(first, finder.state().current.label());
+    }
+
+    @Test
+    public void aControlServerThatAnswersNoProxyWhileAnotherDoesIsLeftOut() {
+        java.util.concurrent.atomic.AtomicIntegerArray passes = new java.util.concurrent.atomic.AtomicIntegerArray(4);
+        java.util.concurrent.atomic.AtomicIntegerArray failures = new java.util.concurrent.atomic.AtomicIntegerArray(4);
+        failures.set(1, ProxyFinder.WRITE_OFF_AFTER);
+        assertEquals("none proven: the turn stands", 1, ProxyFinder.inTurn(1, passes, failures));
+        passes.set(2, 1);
+        assertEquals("written off: the next in turn", 2, ProxyFinder.inTurn(1, passes, failures));
+        failures.set(1, ProxyFinder.WRITE_OFF_AFTER - 1);
+        assertEquals("not yet", 1, ProxyFinder.inTurn(1, passes, failures));
+        failures.set(1, 100);
+        passes.set(1, 1);
+        assertEquals("one answer proves it", 1, ProxyFinder.inTurn(1, passes, failures));
+    }
+
+    @Test
+    public void theSitesToRankByAreTheSelectedOneThenTheNextThatTakeTheProxy() {
+        List<Provider> active = Arrays.asList(Provider.AKNIGA, Provider.UKNIG, Provider.IZIBUK, Provider.OTRUB,
+                Provider.BIBLUS);
+        assertEquals(Arrays.asList(Provider.IZIBUK.server + "/", Provider.AKNIGA.server + "/",
+                Provider.OTRUB.server + "/", Provider.BIBLUS.server + "/"), ProxyFinder.targetsOf(Provider.IZIBUK.prefValue,
+                Collections.singleton(Provider.UKNIG.prefValue), active));
+        Set<String> all = new HashSet<>();
+        for (Provider provider : active) {
+            all.add(provider.prefValue);
+        }
+        assertTrue(ProxyFinder.targetsOf(null, all, active).isEmpty());
+    }
+
     @Test
     public void theControlServersTakeTurnsAndOneDownStopsNothing() {
         working(12);
@@ -563,7 +681,7 @@ public class ProxyFinderTest {
         now.addAndGet(ProxyFinder.CONFIRM_QUIET_MS);
         finder.reportFailure(finder.currentProxy().address());
         assertEquals("2.2.2.2:80", finder.state().current.label());
-        assertEquals(1, network.directs.get());
+        assertEquals("the judging server, then a third operator's", 2, network.directs.get());
         assertEquals(scans, network.fetches.get());
 
         // once a search is due, the next failure starts one; it finds nothing, so the list stays
@@ -748,7 +866,7 @@ public class ProxyFinderTest {
         int fetches = network.fetches.get();
         finder.reportFailure(finder.currentProxy().address(), true);
         assertEquals(3, network.calls.size());
-        assertEquals(1, network.directs.get());
+        assertEquals("the judging server, then a third operator's", 2, network.directs.get());
         assertEquals("2.2.2.2:80", finder.state().current.label());
         assertEquals(1, finder.state().spares);
         assertEquals(1, saved().index);

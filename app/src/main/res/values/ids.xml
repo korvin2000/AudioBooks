@@ -26,6 +26,7 @@
     <!-- the sorts the deleted books_audioboo_options_menu defined (Sort.TITLE, DURATION), filled in BooksFragment -->
     <item name="sort_title" type="id" />
     <item name="sort_duration" type="id" />
+    <item name="sort_author" type="id" />
     <!-- the sorts the deleted books_baza_knig_options_menu defined (Sort.POPULAR, YEARS), filled in BooksFragment -->
     <item name="popular" type="id" />
     <item name="years" type="id" />

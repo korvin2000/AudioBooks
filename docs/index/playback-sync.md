@@ -65,7 +65,8 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
   or `/stream/<host/path>` plus legacy ids (`DownloadIds`). `<n>` is a position: a `chapter/<n>` download holds the
   chapter only if requested for its file (same URL; else, path not shared by other chapters, the same last path
   segment: new query, token or host kept; where other chapters share that name, the request must be nearest this
-  one's address) — `DownloadIds.holdsCurrent`. Otherwise (the list moved) it is another chapter's: not played,
+  one's address; a site that signs the name itself gives the stable one, `SourceParser.mediaFileName`, audio-lib's
+  chapter id) — `DownloadIds.holdsCurrent`. Otherwise (the list moved) it is another chapter's: not played,
   exported or listed for this one, no cache key lent (nor while it restarts), and `addDownloads` removes it first.
 - **Sync file** `audiobooks-sync.json.gz`: `v`, `seq` (vector clock), `at`, `books`, `fav`, `hist`, `people`,
   `pos{c,ms,t,n}`, `prefs`. Only unknown **top-level** members round-trip (in `rest`, taken from the remote side);

@@ -8,6 +8,8 @@ import static com.fanok.audiobooks.source.Html.text;
 import androidx.annotation.Nullable;
 
 import com.fanok.audiobooks.BookRemovedException;
+import com.fanok.audiobooks.Url;
+import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.DescriptionPOJO;
@@ -37,6 +39,10 @@ import org.jsoup.select.Elements;
  * audioknizhka.org: DataLife Engine, template "coolserial-new", Bookish's family (probed live, 2026-11-21). Plain
  * HTML, no wall, no Referer or cookies needed; 10 {@code div.short-item} cards a page, the same on every listing and
  * the search.
+ * <p>Since 2026-12 the bare host answers every page with HTTP 500 (static {@code /uploads/} covers still load) while
+ * {@code www.} serves the site, whose pages go on linking the bare host: {@link #SERVER} is the {@code www.} one, and
+ * {@link #fetch} sends a link of the bare host there. Book links stay as the site writes them: they are the keys of
+ * the saved books.
  * <ul>
  * <li>index {@code /}, then {@code /page/N/} (last ~3799); a genre {@code /<slug>/}, an author or series
  * {@code /xfsearch/author|cycle/<name>/}, all with the index's page scheme. Cards: "Title - Author", author linked,
@@ -59,7 +65,7 @@ import org.jsoup.select.Elements;
  */
 public final class Audioknizhka implements SourceParser {
 
-    public static final String SERVER = "https://audioknizhka.org";
+    public static final String SERVER = "https://www.audioknizhka.org";
     public static final String INDEX = SERVER + "/";
     /** Any page carries the genre menu; the index is the one the catalog already loads. */
     public static final String GENRES = SERVER + "/";
@@ -76,8 +82,16 @@ public final class Audioknizhka implements SourceParser {
     private static final String CARDS = "#dle-content div.short-item, #dle-content div.popular-item";
     /** The "Автор:", "Читает:", "Жанр:", "Время:", "Серия:" rows of a card or book page. */
     private static final String ROWS = "ul.short-list li";
+    /** The bare host at the start of a link: {@link #onWww}. */
+    private static final Pattern BARE = Pattern.compile("^(?i)https?://audioknizhka\\.org(?=[/:?#]|$)");
 
     // ---------------------------------------------------------------- SourceParser
+
+    /** Every page from {@code www.}: the bare host fails them all ({@link #onWww}). */
+    @Override
+    public Document fetch(String url) throws IOException {
+        return SiteHttp.get(onWww(url));
+    }
 
     @Override
     public ProviderPage<BookPOJO> listing(Document page, String url, int pageNo) {
@@ -87,13 +101,13 @@ public final class Audioknizhka implements SourceParser {
     /** The top is one page; the rest page as DLE does. */
     @Override
     public String pageUrl(String url, int page) {
-        return TOP.equals(url) ? url : Dle.pageUrl(url, page);
+        return isTop(url) ? url : Dle.pageUrl(url, page);
     }
 
     /** The index and the top offer each other; nothing else sorts. */
     @Override
     public List<Sort.Entry> sorts(String url) {
-        return isIndex(url) || TOP.equals(url) ? MENU : Collections.<Sort.Entry>emptyList();
+        return isIndex(url) || isTop(url) ? MENU : Collections.<Sort.Entry>emptyList();
     }
 
     @Override
@@ -111,7 +125,7 @@ public final class Audioknizhka implements SourceParser {
     /** The top's cards are a title and a cover. */
     @Override
     public boolean listsDuration(String url) {
-        return !TOP.equals(url);
+        return !isTop(url);
     }
 
     @Override
@@ -156,8 +170,23 @@ public final class Audioknizhka implements SourceParser {
 
     private static boolean isIndex(String url) {
         HttpUrl parsed = HttpUrl.parse(url);
-        return parsed != null && parsed.host().equals(HttpUrl.get(SERVER).host())
-                && INDEX_PATH.matcher(parsed.encodedPath()).matches();
+        return parsed != null && Url.isHost(url, SERVER) && INDEX_PATH.matcher(parsed.encodedPath()).matches();
+    }
+
+    /** The site's pages open in a browser from {@code www.} too. */
+    @Override
+    public String webUrl(String url) {
+        return onWww(url);
+    }
+
+    /** The top on either host (a bare one restored from before the move). */
+    private static boolean isTop(String url) {
+        return TOP.equals(onWww(url));
+    }
+
+    /** {@code url} on {@link #SERVER} when the site linked its bare host, which answers its pages with HTTP 500. */
+    static String onWww(String url) {
+        return BARE.matcher(url).replaceFirst(SERVER);
     }
 
     // ---------------------------------------------------------------- listings

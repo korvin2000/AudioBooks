@@ -49,6 +49,7 @@ import com.fanok.audiobooks.search.SearchUi;
 import com.fanok.audiobooks.search.SearchUrls;
 import com.fanok.audiobooks.search.SourceHealth;
 import com.fanok.audiobooks.search.SourceProbe;
+import com.fanok.audiobooks.search.Sources;
 import com.fanok.audiobooks.search.TextNorm;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.squareup.picasso.Picasso;
@@ -807,8 +808,8 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         Set<String> caseRetried = new HashSet<>();
         for (SearchSnapshot.Source src : s.sources) {
             Provider p = providerOf(src.name);
-            if (p == null) {
-                continue;
+            if (p == null || Sources.disabled().contains(p)) {
+                continue; // a site disabled since: it would only fail
             }
             sources.add(p);
             if (src.query != null) {

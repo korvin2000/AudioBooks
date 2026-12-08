@@ -34,6 +34,7 @@ public enum Sort {
     YEARS(R.id.years, R.string.years, R.string.order_year, "audioBooksOrederYears"),
     TITLE(R.id.sort_title, R.string.order_title, R.string.order_title, "audioBooksOrderTitle"),
     DURATION(R.id.sort_duration, R.string.order_duration, R.string.order_duration, "audioBooksOrderDuration"),
+    AUTHOR(R.id.sort_author, R.string.order_author, R.string.order_author, "audioBooksOrderAuthor"),
     TODAY(R.id.knigoblud_today, R.string.knigoblud_today, R.string.knigoblud_today, "knigobludToday"),
     TRENDING(R.id.knigoblud_trending, R.string.knigoblud_trending, R.string.knigoblud_trending, "knigobludTrending"),
     FINISHED(R.id.knigoblud_finished, R.string.knigoblud_finished, R.string.knigoblud_finished, "knigobludFinished"),

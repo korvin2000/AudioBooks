@@ -76,7 +76,9 @@ public class SourcesTest {
         assertEquals(Provider.IZIBUK.sourceId, Consts.getSOURCE());
         assertEquals(Arrays.asList(Provider.IZIBUK, Provider.AKNIGA), Sources.active());
         assertFalse(Sources.isActive(Provider.UKNIG));
-        assertTrue("the rest follow, inactive", Sources.all().containsAll(Arrays.asList(Provider.values())));
+        List<Provider> known = new ArrayList<>(Sources.all());
+        known.addAll(Sources.disabled());
+        assertTrue("the rest follow, inactive", known.containsAll(Arrays.asList(Provider.values())));
     }
 
     /** Nothing stored: the default catalog (Akniga) counts as selected, so switching it off selects another one. */
@@ -171,7 +173,8 @@ public class SourcesTest {
     public void theOldLimitCutsTheStoredCountOnceAndGoes() {
         FakePrefs prefs = new FakePrefs();
         List<Provider> order = Arrays.asList(Provider.values());
-        prefs.edit().putString(Sources.PREF, Sources.format(order, 20)).putString(Sources.OLD_LIMIT, "13").apply();
+        prefs.edit().putString(Sources.PREF, Sources.format(order, 20)).putString(Sources.OLD_LIMIT, "13")
+                .putString(Sources.PREF_DISABLED, "").apply(); // every site, the default's broken ones too
         Sources.load(prefs);
         assertEquals(13, Sources.activeCount());
         assertEquals("the order stays", order, Sources.all());
@@ -236,6 +239,72 @@ public class SourcesTest {
         prefs.edit().putInt(Sources.PREF, 5).apply();
         Sources.load(prefs); // a wrongly typed value: the defaults
         assertEquals(Sources.parse(null).active, Sources.activeCount());
+    }
+
+    @Test
+    public void nothingChosenDisablesNothingAndADisabledSiteIsInNoList() {
+        FakePrefs prefs = new FakePrefs();
+        Sources.load(prefs);
+        assertTrue(Sources.disabled().isEmpty());
+        assertEquals(Provider.values().length, Sources.all().size());
+        prefs.edit().putString(Sources.PREF_DISABLED, Provider.AUDIOKNIZHKA.prefValue).apply();
+        Sources.load(prefs);
+        assertEquals(Collections.singleton(Provider.AUDIOKNIZHKA), Sources.disabled());
+        assertFalse(Sources.all().contains(Provider.AUDIOKNIZHKA));
+        assertEquals(Provider.values().length - 1, Sources.all().size());
+        assertEquals(Provider.AUDIOKNIZHKA, Provider.ofUrl("https://audioknizhka.org/1-a.html")); // links still work
+    }
+
+    @Test
+    public void aDisabledSiteLeavesTheListsAndComesBackWhereTheStoredOrderHasIt() {
+        FakePrefs prefs = new FakePrefs();
+        prefs.edit().putString(Sources.PREF, "audioknizhka,abook,uknig|otrub")
+                .putString(Sources.PREF_DISABLED, Provider.AUDIOKNIZHKA.prefValue)
+                .putString(Sources.SELECTED, Provider.AUDIOKNIZHKA.prefValue).apply();
+        Sources.load(prefs);
+        assertEquals(Arrays.asList(Provider.AKNIGA, Provider.UKNIG), Sources.active());
+        assertEquals("the catalog moves to an active site", Provider.AKNIGA.prefValue,
+                prefs.getString(Sources.SELECTED, null));
+        assertTrue(Sources.setDisabled(prefs, Collections.<Provider>emptySet()));
+        assertEquals("unsaved since: its old place", Arrays.asList(Provider.AUDIOKNIZHKA, Provider.AKNIGA,
+                Provider.UKNIG), Sources.active());
+        assertTrue(Sources.setDisabled(prefs, java.util.EnumSet.of(Provider.UKNIG)));
+        assertEquals(Arrays.asList(Provider.AUDIOKNIZHKA, Provider.AKNIGA), Sources.active());
+        Sources.save(prefs, Sources.all(), Sources.activeCount());
+        Sources.setDisabled(prefs, Collections.<Provider>emptySet());
+        assertEquals("saved without it: last and inactive", Provider.UKNIG,
+                Sources.all().get(Sources.all().size() - 1));
+        assertEquals(2, Sources.activeCount());
+    }
+
+    @Test
+    public void theOldLimitCutsTheListAsOlderVersionsReadItBeforeTheDisabledSitesLeave() {
+        FakePrefs prefs = new FakePrefs();
+        prefs.edit().putString(Sources.PREF, "audioknizhka,abook,uknig|otrub").putString(Sources.OLD_LIMIT, "2")
+                .putString(Sources.PREF_DISABLED, Provider.AUDIOKNIZHKA.prefValue).apply();
+        Sources.load(prefs);
+        assertEquals("audioknizhka and abook were the two, audioknizhka is disabled",
+                Collections.singletonList(Provider.AKNIGA), Sources.active());
+    }
+
+    @Test
+    public void anUndoSnapshotIsReadBackWithoutTheDisabledSites() {
+        FakePrefs prefs = new FakePrefs();
+        prefs.edit().putString(Sources.PREF_DISABLED, Provider.AUDIOKNIZHKA.prefValue).apply();
+        Sources.load(prefs);
+        SourceSnapshot now = SourceSnapshot.take(prefs);
+        assertEquals(now, SourceSnapshot.decode(now.encode()));
+    }
+
+    @Test
+    public void notEverySiteCanBeDisabled() {
+        FakePrefs prefs = new FakePrefs();
+        Sources.load(prefs);
+        List<Provider> before = Sources.all();
+        assertFalse(Sources.setDisabled(prefs, java.util.EnumSet.allOf(Provider.class)));
+        assertEquals(before, Sources.all());
+        Sources.State one = new Sources.State(Arrays.asList(Provider.AKNIGA, Provider.UKNIG), 1);
+        assertEquals("one site left active", 1, Sources.without(one, java.util.EnumSet.of(Provider.AKNIGA)).active);
     }
 
     // auto-ranking: sites of separate catalogs, unless a test is about mirrors

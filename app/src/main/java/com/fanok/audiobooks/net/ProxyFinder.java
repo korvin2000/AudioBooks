@@ -30,11 +30,13 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletionService;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -48,6 +50,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -62,7 +65,10 @@ import okhttp3.Response;
  * The "Автоматический подбор" proxy mode: downloads public proxy lists ({@link ProxySources}) and keeps the candidates
  * that pass a control check: one HTTPS request through the proxy to an independent connectivity-check server
  * ({@link #CONTROLS}), whose answer a proxy cannot fake. An audiobook site, often down, never judges a proxy: the
- * selected one ({@link #targetOf}) only ranks the verified proxies, those it serves first. {@link AppProxy} routes
+ * selected one ({@link #targetOf}) only ranks the verified proxies, those it serves first; a site that served none of
+ * them leaves the ranking to the next active site that takes the proxy ({@link #targetsOf}), and one that answered
+ * none (down) is passed over for {@link #SITE_DOWN_MS}. Nor does one control server: a search leaves out one that answered
+ * no proxy while another did ({@link #WRITE_OFF_AFTER}), and a confirmation asks the servers that answered last. {@link AppProxy} routes
  * traffic through the proxy in use and its spares ({@link #proxiesForRequest()}) and reports a suspect proxy: a
  * transport failure leaves the proxy when control checks fail through it and pass through a later one, or when none
  * passes but the control server answers directly (the list runs out); a site's refusal swaps it with a spare that the
@@ -211,6 +217,12 @@ public final class ProxyFinder {
     static final long SITE_BUDGET_MS = 12_000;
     /** A site on which the proxy in use and its spare both failed is not compared again for this long. */
     static final long SITE_COOLDOWN_MS = 60_000;
+    /** The sites a search may rank by, in turn: the selected one and the next active ones that take the proxy. */
+    static final int SITES = 3;
+    /** A site that answered no proxy of a search's shortlist (down) is neither ranked by nor compared on this long. */
+    static final long SITE_DOWN_MS = 10 * 60_000;
+    /** A control server that failed this many checks of a search and passed none, while another passed, is left out. */
+    static final int WRITE_OFF_AFTER = 8;
     static final int MAX_CANDIDATES = 400;
     static final int PROBE_THREADS = 24;
     /** Per connect, read and write of a check in a search or of a spare in a confirmation; its call gets twice this. */
@@ -239,8 +251,8 @@ public final class ProxyFinder {
     private final Executor main;
     private final Executor worker;
     private final BooleanSupplier online;
-    /** The home page that ranks and compares the proxies, or null when no site takes the proxy: {@link #targetOf}. */
-    private final Supplier<String> target;
+    /** The home pages that rank and compare the proxies, in turn; empty when no site takes it: {@link #targetsOf}. */
+    private final Supplier<List<String>> targets;
     private final LongSupplier clock;
     private final Random random;
     private final List<ProxySources.Source> sources;
@@ -286,6 +298,10 @@ public final class ProxyFinder {
     private boolean confirming;
     /** Home page -> until when it is not compared again. */
     private final Map<String, Long> siteQuiet = new HashMap<>();
+    /** Home page -> until when it is passed over: it answered no proxy of a search ({@link #SITE_DOWN_MS}). */
+    private final Map<String, Long> siteDown = new HashMap<>();
+    /** When each control server last answered through a proxy: the confirmations ask those first. */
+    private final Map<Control, Long> controlOkAt = new ConcurrentHashMap<>();
 
     /** Derived from verified/index under the lock; read without it by the selector. */
     private volatile ProxyCandidate current;
@@ -295,7 +311,7 @@ public final class ProxyFinder {
     private volatile long nextAutoScanAt;
 
     ProxyFinder(@NonNull SharedPreferences prefs, @NonNull Network network, @NonNull Executor main,
-            @NonNull Executor worker, @NonNull BooleanSupplier online, @NonNull Supplier<String> target,
+            @NonNull Executor worker, @NonNull BooleanSupplier online, @NonNull Supplier<List<String>> targets,
             @NonNull LongSupplier clock, @NonNull Random random, @NonNull List<ProxySources.Source> sources,
             int probeThreads, @NonNull Runnable switched) {
         this.prefs = prefs;
@@ -303,7 +319,7 @@ public final class ProxyFinder {
         this.main = main;
         this.worker = worker;
         this.online = online;
-        this.target = target;
+        this.targets = targets;
         this.clock = clock;
         this.random = random;
         this.sources = sources;
@@ -338,7 +354,7 @@ public final class ProxyFinder {
                     Handler handler = new Handler(Looper.getMainLooper());
                     finder = new ProxyFinder(prefs, new OkNetwork(), handler::post,
                             Executors.newSingleThreadExecutor(daemon("proxy-finder")),
-                            () -> !Consts.isOffline(app), () -> targetOf(prefs), System::currentTimeMillis,
+                            () -> !Consts.isOffline(app), () -> targetsOf(prefs), System::currentTimeMillis,
                             new Random(), ProxySources.ALL, PROBE_THREADS, AppProxy::autoProxyChanged);
                     instance = finder;
                 }
@@ -526,7 +542,8 @@ public final class ProxyFinder {
             if (page != null) {
                 confirmSite(page);
             }
-            String first = retarget ? target.get() : null; // the site of now; none: nothing to compare
+            List<String> now = retarget ? live(targets.get()) : Collections.<String>emptyList();
+            String first = now.isEmpty() ? null : now.get(0); // the site of now; none: nothing to compare
             if (first != null && !first.equals(page)) {
                 confirmSite(first);
             }
@@ -543,11 +560,14 @@ public final class ProxyFinder {
     }
 
     /**
-     * The proxy in use by control checks: one, and after {@link #RETRY_DELAY_MS} one of another operator. When both
-     * fail, the spares are checked in order by the second server, each within {@link #PROBE_TIMEOUT_MS}: the first that
-     * passes takes over, the proxy in use and the dead spares before it are left ({@link #advancePast}). When none
-     * passes, the same server asked directly decides: it answers, so the proxies are dead, not the network, and the
-     * list runs out; it fails too, so the network may be at fault (online means only that Android has an active
+     * The proxy in use by control checks: one, and after {@link #RETRY_DELAY_MS} one of another operator, the servers
+     * that answered through a proxy last first ({@link #controlOkAt}). When both fail, the spares are checked in order
+     * by the second server (the first when only it answered lately), each within {@link #PROBE_TIMEOUT_MS}: the first
+     * that passes takes over, the proxy in use and the dead spares before it are left ({@link #advancePast}). When none
+     * passes, the same server asked directly decides: it answers, so the network works and the proxies are dead, unless
+     * that server walls proxies off: the first spare by a third operator's server has the last word, then the list runs
+     * out; it fails, so it may be down for everyone: a third operator's server asked directly answers, and the spares
+     * are checked by it; it fails too, so the network may be at fault (online means only that Android has an active
      * network): the list stays. Either way a search starts when due.
      */
     private void confirmTransport() {
@@ -558,37 +578,62 @@ public final class ProxyFinder {
         }
         List<Control> controls = new ArrayList<>(CONTROLS);
         Collections.shuffle(controls, random); // one server per operator: the second is another operator's
+        // those that answered last first, by one snapshot (probes of a search may still record answers)
+        Map<Control, Long> seen = new HashMap<>(controlOkAt);
+        Collections.sort(controls, (a, b) -> Long.compare(at(seen, b), at(seen, a)));
         for (int attempt = 0; attempt < 2; attempt++) {
             if (!online.getAsBoolean() || current != candidate || (attempt > 0 && !pause(retryDelayMs))) {
                 return;
             }
             try {
                 refresh(candidate, network.control(candidate, controls.get(attempt), RECHECK_TIMEOUT_MS));
+                answered(controls.get(attempt));
                 return;
             } catch (IOException | RuntimeException e) {
                 // once more through another operator, then the spares decide
             }
         }
-        for (ProxyCandidate spare : spares()) {
-            if (!online.getAsBoolean() || current != candidate) {
-                return;
-            }
-            try {
-                refresh(spare, network.control(spare, controls.get(1), PROBE_TIMEOUT_MS));
-                advancePast(candidate, spare);
-                return;
-            } catch (IOException | RuntimeException e) {
-                // dead as well, or the network: the next one, then the direct check, decides
-            }
-        }
-        if (!online.getAsBoolean() || current != candidate) {
+        Control judge = at(seen, controls.get(0)) > at(seen, controls.get(1)) ? controls.get(0) : controls.get(1);
+        Control other = controls.get(2); // a third operator's
+        if (spareTakesOver(candidate, judge, Integer.MAX_VALUE)) {
             return;
         }
-        if (directWorks(controls.get(1))) {
-            advancePast(candidate, null);
-        } else {
+        if (directWorks(judge)) {
+            if (!spareTakesOver(candidate, other, 1)) {
+                advancePast(candidate, null); // the network works, the proxies do not
+            }
+        } else if (directWorks(other)) {
+            if (!spareTakesOver(candidate, other, Integer.MAX_VALUE)) {
+                advancePast(candidate, null);
+            }
+        } else if (online.getAsBoolean() && current == candidate) {
             scanIfDue(); // a common outage, not the proxies': the list stays
         }
+    }
+
+    /**
+     * The first of at most {@code max} spares that passes {@code control} takes over ({@link #advancePast}). True then,
+     * and when the network went or the proxy in use changed meanwhile: there is nothing more to decide.
+     */
+    private boolean spareTakesOver(@NonNull ProxyCandidate candidate, @NonNull Control control, int max) {
+        int asked = 0;
+        for (ProxyCandidate spare : spares()) {
+            if (!online.getAsBoolean() || current != candidate) {
+                return true;
+            }
+            if (asked++ >= max) {
+                break;
+            }
+            try {
+                refresh(spare, network.control(spare, control, PROBE_TIMEOUT_MS));
+                answered(control);
+                advancePast(candidate, spare);
+                return true;
+            } catch (IOException | RuntimeException e) {
+                // dead as well, or the server: the next one
+            }
+        }
+        return !online.getAsBoolean() || current != candidate;
     }
 
     /** True when {@code control} answers the device directly: the network works. */
@@ -611,8 +656,8 @@ public final class ProxyFinder {
     private void confirmSite(@NonNull String page) {
         ProxyCandidate candidate = current;
         synchronized (this) {
-            if (candidate == null || quiet(page)) {
-                return;
+            if (candidate == null || quiet(page) || live(Collections.singletonList(page)).isEmpty()) {
+                return; // a site that served no proxy lately tells nothing about this one
             }
         }
         if (!online.getAsBoolean()) {
@@ -653,6 +698,29 @@ public final class ProxyFinder {
 
     private synchronized void quietFor(@NonNull String page, long ms) {
         siteQuiet.put(page, clock.getAsLong() + ms);
+    }
+
+    /** {@code pages} without those passed over ({@link #siteDown}). */
+    @NonNull
+    private synchronized List<String> live(@NonNull List<String> pages) {
+        List<String> live = new ArrayList<>();
+        for (String page : pages) {
+            Long until = siteDown.get(page);
+            if (until == null || clock.getAsLong() >= until) {
+                live.add(page);
+            }
+        }
+        return live;
+    }
+
+    /** {@code control} answered through a proxy now; a late probe's answer never moves it back. */
+    private void answered(@NonNull Control control) {
+        controlOkAt.merge(control, clock.getAsLong(), Math::max);
+    }
+
+    private static long at(@NonNull Map<Control, Long> okAt, @NonNull Control control) {
+        Long at = okAt.get(control);
+        return at != null ? at : 0;
     }
 
     /** The first spare after the proxy in use, or null. */
@@ -827,14 +895,14 @@ public final class ProxyFinder {
         }
     }
 
-    /** One finished check: the candidate, the checked copy when it passed, whether a site answered and refused. */
+    /** One finished check: the candidate, the checked copy when it passed, the code of a site that refused (or 0). */
     private static final class Check {
         final ProxyCandidate candidate;
         @Nullable
         final ProxyCandidate ok;
-        final boolean refused;
+        final int refused;
 
-        Check(@NonNull ProxyCandidate candidate, @Nullable ProxyCandidate ok, boolean refused) {
+        Check(@NonNull ProxyCandidate candidate, @Nullable ProxyCandidate ok, int refused) {
             this.candidate = candidate;
             this.ok = ok;
             this.refused = refused;
@@ -849,8 +917,9 @@ public final class ProxyFinder {
     private Found scan() {
         long start = System.nanoTime();
         long deadline = start + TimeUnit.MILLISECONDS.toNanos(scanDeadlineMs);
-        String page = target.get(); // one snapshot per search
-        long discoverBy = page != null ? deadline - TimeUnit.MILLISECONDS.toNanos(siteBudgetMs) : deadline;
+        List<String> pages = live(targets.get()); // one snapshot per search
+        pages = pages.subList(0, Math.min(SITES, pages.size()));
+        long discoverBy = !pages.isEmpty() ? deadline - TimeUnit.MILLISECONDS.toNanos(siteBudgetMs) : deadline;
         Found controlled;
         ExecutorService pool = Executors.newFixedThreadPool(probeThreads, daemon("proxy-probe"));
         try {
@@ -872,12 +941,32 @@ public final class ProxyFinder {
         } finally {
             pool.shutdownNow(); // the control probes still running are not waited for
         }
-        if (page == null || controlled.verified.isEmpty()) {
+        if (pages.isEmpty() || controlled.verified.isEmpty()) {
             return controlled;
         }
+        List<ProxyCandidate> shortlist = best(controlled.verified, KEEP);
         long siteBy = Math.min(deadline, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(siteBudgetMs));
-        return new Found(controlled.verified, siteCheck(best(controlled.verified, KEEP), page, siteBy),
-                controlled.perList);
+        for (int i = 0; i < pages.size(); i++) {
+            long at = System.nanoTime();
+            if (siteBy - at <= 0) {
+                break;
+            }
+            // half of what is left, all of it for the last: a site that serves none leaves the next one time
+            String page = pages.get(i);
+            int[] walls = new int[2];
+            List<ProxyCandidate> passed = siteCheck(shortlist, page,
+                    i + 1 < pages.size() ? at + (siteBy - at) / 2 : siteBy, walls);
+            if (!passed.isEmpty()) {
+                return new Found(controlled.verified, passed, controlled.perList);
+            }
+            // every proxy answered, none below 500: down; a wall for these proxies, or a slow site, stays in turn
+            if (walls[0] == 0 && walls[1] == 0) {
+                synchronized (this) {
+                    siteDown.put(page, clock.getAsLong() + SITE_DOWN_MS);
+                }
+            }
+        }
+        return controlled;
     }
 
     /** One list per source, in the same order; a list that failed or came too late is empty. */
@@ -930,17 +1019,23 @@ public final class ProxyFinder {
         CompletionService<Check> checks = new ExecutorCompletionService<>(pool);
         AtomicBoolean stop = new AtomicBoolean();
         AtomicInteger turn = new AtomicInteger();
+        AtomicIntegerArray passes = new AtomicIntegerArray(controls.size());
+        AtomicIntegerArray failures = new AtomicIntegerArray(controls.size());
         for (ProxyCandidate candidate : candidates) {
             checks.submit(() -> {
                 if (stop.get() || System.nanoTime() > deadline) {
                     return null;
                 }
-                Control control = controls.get(Math.floorMod(turn.getAndIncrement(), controls.size()));
+                int at = inTurn(Math.floorMod(turn.getAndIncrement(), controls.size()), passes, failures);
+                Control control = controls.get(at);
                 try {
                     long ms = network.control(candidate, control, PROBE_TIMEOUT_MS);
-                    return new Check(candidate, candidate.checked(Math.max(ms, 0), clock.getAsLong()), false);
+                    passes.incrementAndGet(at);
+                    answered(control);
+                    return new Check(candidate, candidate.checked(Math.max(ms, 0), clock.getAsLong()), 0);
                 } catch (IOException | RuntimeException e) {
-                    return new Check(candidate, null, false);
+                    failures.incrementAndGet(at);
+                    return new Check(candidate, null, 0);
                 }
             });
         }
@@ -982,13 +1077,34 @@ public final class ProxyFinder {
     }
 
     /**
+     * Pure: the control server of a check, {@code turn} or the next in turn that is not written off: it failed
+     * {@link #WRITE_OFF_AFTER} checks and passed none while another passed (dead, or blocked on the way). At most
+     * every proxy is checked by the servers that answer; with none proven, the turn stands.
+     */
+    static int inTurn(int turn, @NonNull AtomicIntegerArray passes, @NonNull AtomicIntegerArray failures) {
+        int n = passes.length();
+        boolean proven = false;
+        for (int i = 0; i < n && !proven; i++) {
+            proven = passes.get(i) > 0;
+        }
+        for (int i = 0; proven && i < n; i++) {
+            int at = (turn + i) % n;
+            if (passes.get(at) > 0 || failures.get(at) < WRITE_OFF_AFTER) {
+                return at;
+            }
+        }
+        return turn;
+    }
+
+    /**
      * Asks the site's home page {@code page} through each of {@code shortlist} on a pool of its own, until
      * {@link #SITE_READY} passed, all answered or {@code deadline}. Returns the copies that passed, with the site's
-     * latency; a refusal or a timeout leaves a proxy verified, behind them.
+     * latency; a refusal or a timeout leaves a proxy verified, behind them. {@code walls[0]} counts the refusals below
+     * 500 (the site is up and walls those proxies off), {@code walls[1]} the checks that did not finish.
      */
     @NonNull
     private List<ProxyCandidate> siteCheck(@NonNull List<ProxyCandidate> shortlist, @NonNull String page,
-            long deadline) {
+            long deadline, @NonNull int[] walls) {
         siteProgress(page, 0, 0);
         ExecutorService pool = Executors.newFixedThreadPool(SITE_THREADS, daemon("proxy-site"));
         CompletionService<Check> checks = new ExecutorCompletionService<>(pool);
@@ -1000,11 +1116,11 @@ public final class ProxyFinder {
                 }
                 try {
                     long ms = network.site(candidate, page, PROBE_TIMEOUT_MS);
-                    return new Check(candidate, candidate.checked(Math.max(ms, 0), clock.getAsLong()), false);
+                    return new Check(candidate, candidate.checked(Math.max(ms, 0), clock.getAsLong()), 0);
                 } catch (SiteRefused e) {
-                    return new Check(candidate, null, true);
+                    return new Check(candidate, null, e.code);
                 } catch (IOException | RuntimeException e) {
-                    return new Check(candidate, null, false);
+                    return new Check(candidate, null, 0);
                 }
             });
         }
@@ -1022,8 +1138,9 @@ public final class ProxyFinder {
                 Check check = finished(result);
                 if (check != null && check.ok != null) {
                     passed.add(check.ok);
-                } else if (check != null && check.refused) {
+                } else if (check != null && check.refused > 0) {
                     refusals++;
+                    walls[0] += check.refused < 500 ? 1 : 0;
                 }
                 siteProgress(page, passed.size(), refusals);
             }
@@ -1033,6 +1150,7 @@ public final class ProxyFinder {
             stop.set(true);
             pool.shutdownNow();
         }
+        walls[1] = shortlist.size() - done;
         return passed;
     }
 
@@ -1195,13 +1313,40 @@ public final class ProxyFinder {
      */
     @Nullable
     static String targetOf(@NonNull SharedPreferences prefs) {
+        List<String> pages = targetsOf(prefs);
+        return pages.isEmpty() ? null : pages.get(0);
+    }
+
+    /** {@link #targetOf(SharedPreferences)} and after it the next sites a search may rank by ({@link #targetsOf}). */
+    @NonNull
+    static List<String> targetsOf(@NonNull SharedPreferences prefs) {
         String selected;
         try {
             selected = prefs.getString("sorce_books", null);
         } catch (RuntimeException e) {
             selected = null; // a wrongly typed value: the default site
         }
-        return targetOf(selected, AppProxy.readDirect(prefs));
+        return targetsOf(selected, AppProxy.readDirect(prefs), Sources.active());
+    }
+
+    /**
+     * Pure: {@link #targetOf(String, Set, List)} first, then the other active sources that take the proxy, in the
+     * user's order, none twice; a search ranks by {@link #SITES} of them at most, those not passed over.
+     */
+    @NonNull
+    static List<String> targetsOf(@Nullable String selected, @NonNull Set<String> direct,
+            @NonNull List<Provider> active) {
+        Set<String> pages = new LinkedHashSet<>();
+        String first = targetOf(selected, direct, active);
+        if (first != null) {
+            pages.add(first);
+        }
+        for (Provider provider : active) {
+            if (!direct.contains(provider.prefValue)) {
+                pages.add(provider.server + "/");
+            }
+        }
+        return new ArrayList<>(pages);
     }
 
     /** {@link #targetOf(String, Set, List)} with the active sources: what {@link AppProxy}'s direct-set listener compares. */

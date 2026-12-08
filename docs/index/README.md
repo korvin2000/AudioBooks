@@ -1,7 +1,7 @@
 # AudioBooks — navigation hub for agents
 
 Start here instead of searching the repository. Pick the row that matches the task, read that one map, then open only
-the files it names. Code root: `app/src/main/java/com/fanok/audiobooks/` (427 main Java files including one in
+the files it names. Code root: `app/src/main/java/com/fanok/audiobooks/` (431 main Java files including one in
 `org/jsoup/helper`, ~120k lines; application id `com.fanok.books`, Java package `com.fanok.audiobooks`).
 
 ## Top level

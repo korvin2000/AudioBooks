@@ -61,7 +61,8 @@ import org.jsoup.nodes.Document;
  * the site: the default one, the book page, is (both hosts belong to other sites too, so they are no {@link #hosts}).
  * A book whose {@code donorTier} is "fragment" has a blocked playlist.</li>
  * </ul>
- * The engine of knizhin.net too ({@link Knizhin}): what a site differs in is data, its {@link Site}.
+ * The engine of knizhin.net and audio-lib.club too ({@link Knizhin}, {@link AudioLib}): what a site differs in is
+ * data, its {@link Site}.
  */
 public class Lis10book implements SourceParser {
 
@@ -95,7 +96,8 @@ public class Lis10book implements SourceParser {
 
     /**
      * What a site on this engine differs in: its server, the path of its book pages, the folder of the covers its
-     * records name ({@code coverPath}), and whether its books API searches titles ({@code q}) or ignores it.
+     * records name ({@code coverPath}) or of its covers by slug ({@link #slugCovers}), and whether its books API
+     * searches titles ({@code q}) or ignores it.
      */
     public static final class Site {
         final String server;
@@ -105,6 +107,7 @@ public class Lis10book implements SourceParser {
         final String covers;
         final Pattern book;
         boolean titleSearch = true;
+        boolean slugCovers;
 
         /** {@code bookPath} is "/audio/" or the like; {@code covers} ends with a slash. */
         public Site(String server, String bookPath, String covers) {
@@ -120,6 +123,15 @@ public class Lis10book implements SourceParser {
         /** The books API ignores {@code q}: the book search is the suggestions ({@link Lis10book#suggested}). */
         public Site suggestionSearch() {
             titleSearch = false;
+            return this;
+        }
+
+        /**
+         * Every book with {@code hasCover} has its cover by its slug, {@code <covers><slug>/thumb.webp?v=2} on a card
+         * and {@code full.webp?v=2} on its page, as the site's own pages build it; the records name none.
+         */
+        public Site slugCovers() {
+            slugCovers = true;
             return this;
         }
     }
@@ -561,7 +573,7 @@ public class Lis10book implements SourceParser {
         JsonObject o = object(page);
         DescriptionPOJO d = new DescriptionPOJO();
         d.setTitle(string(o, "title"));
-        d.setPoster(cover(o));
+        d.setPoster(cover(o, "full"));
         d.setAutor(names(o, "authors"));
         d.setAutorUrl(personUrl("authors", slugOf(first(o, "authors"))));
         d.setArtist(names(o, "narrators"));
@@ -744,9 +756,18 @@ public class Lis10book implements SourceParser {
     /**
      * The cover the record names ({@code coverPath}); a record without one whose cover has a {@code coverHash} has it
      * as {@code covers/<playlistId>.jpg}, where lis10book.com keeps the covers of its recent books (knizhin.net's own
-     * copies answer 410). Cards name neither on knizhin.net, so they have none.
+     * copies answer 410). Cards name neither on knizhin.net, so they have none. A {@link Site#slugCovers} site has the
+     * cover of its slug in {@code size} ("thumb" or "full") instead.
      */
     private String cover(JsonObject o) {
+        return cover(o, "thumb");
+    }
+
+    private String cover(JsonObject o, String size) {
+        if (site.slugCovers) {
+            String slug = string(o, "slug");
+            return flag(o, "hasCover") && !slug.isEmpty() ? site.covers + slug + "/" + size + ".webp?v=2" : "";
+        }
         String path = string(o, "coverPath");
         int playlist = number(o, "playlistId");
         if (path.isEmpty() && !string(o, "coverHash").isEmpty() && playlist > 0) {

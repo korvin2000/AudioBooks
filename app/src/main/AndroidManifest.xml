@@ -287,6 +287,10 @@
                 <data android:host="www.mds-old.ru" />
                 <data android:host="staroeradio.ru" />
                 <data android:host="www.staroeradio.ru" />
+                <data android:host="aiaudiobooks.org" />
+                <data android:host="www.aiaudiobooks.org" />
+                <data android:host="audio-lib.club" />
+                <data android:host="www.audio-lib.club" />
             </intent-filter>
             <!-- a text shared from another app (Telegram, a browser): its first link to a site of the app opens -->
             <intent-filter>

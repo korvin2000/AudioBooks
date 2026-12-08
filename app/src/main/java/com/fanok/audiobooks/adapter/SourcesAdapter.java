@@ -200,7 +200,7 @@ public class SourcesAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             holder.count.setText(String.valueOf(header.count));
             return;
         }
-        int total = Provider.values().length;
+        int total = Sources.all().size();
         holder.count.setText(context.getString(R.string.sources_section_count, header.count, total));
         int accent = ContextCompat.getColor(context, R.color.sources_accent);
         int track = ContextCompat.getColor(context, R.color.sources_track);

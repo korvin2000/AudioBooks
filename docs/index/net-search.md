@@ -10,7 +10,7 @@ relative to it; `:N` is a line as of 8.6.5 — re-grep before relying on it). Cl
 | Package | Holds |
 |---|---|
 | `net/` | All HTTP plumbing. `SiteHttp` (jsoup page fetch, per-host cookie jar, challenge/429 classification), `BrowserHeaders` (the browser fingerprint, derived from the UA in use), `AppProxy` (process-wide routing, three modes: off, the built-in proxy whose server «Свой прокси» can replace, an automatically found public one; per-site direct set), `ProxyFinder` + `ProxySources` + `ProxyCandidate` (automatic mode), `ProxyConfig`, `RouteOffer`, `MemoryCookieJar`, `Covers` (Glide model with the site's Referer), `JsonPage`/`JsonSlice` (JSON shaped as a jsoup `Document`), `RateLimitedException` |
-| `search/` | `Provider` (enum: the site registry), `Sources` (active set and order), `SourceInfo` (`assets/sources/<id>/info.json`), `SourceProbe`/`SourceHealth` (availability), the multi-source engine (`SearchSession` → `ProviderPage` → `TextNorm`/`StringSim` → `SearchMatcher` → `SearchGrouper` → `SearchOrder` → `SearchUi.reduce`), `SearchSnapshot`, `SearchPlates`, `PersonSearch`, `PeopleIndex` (`assets/people/people.bin`), `Narrators` (fantlab), `Genre*`, `ListingCursor`/`ListingFilters`/`SearchUrls` |
+| `search/` | `Provider` (enum: the site registry), `Sources` (active set and order; the disabled sites, `PREF_DISABLED`, are in none of its lists), `SourceInfo` (`assets/sources/<id>/info.json`), `SourceProbe`/`SourceHealth` (availability), the multi-source engine (`SearchSession` → `ProviderPage` → `TextNorm`/`StringSim` → `SearchMatcher` → `SearchGrouper` → `SearchOrder` → `SearchUi.reduce`), `SearchSnapshot`, `SearchPlates`, `PersonSearch`, `PeopleIndex` (`assets/people/people.bin`), `Narrators` (fantlab), `Genre*`, `ListingCursor`/`ListingFilters`/`SearchUrls` |
 | `policy/` | What a user may see: `ParentalControl` (genre allow-list, salted PIN, lockout), covers (`DefaultCover` gradient, `EmbeddedCover` ID3 cover from archive.org audio, `OwnCover`) |
 | `region/` | One check per process of the connection's region (`Region`: OTHER, RUSSIA, UKRAINE, WEST) on the device's own route: `AppRegion`, `RegionCheck`, `IpRegions` (IPRT 2 table `assets/region/ip-regions.bin`), `Stun`, `DirectNet` |
 
@@ -46,7 +46,13 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    captured system selector's route (a dead proxy falls back to it); if the mode supplies no route, that route alone. A source's route is the user's (`PREF_MANUAL`) or
    else the region default. Media of a book follow the **book's** source (`AppProxy.mediaClient`), even when the
    audio host is a CDN shared with another site — do not reclassify media by CDN host. Auto mode: `ProxyFinder.proxiesForRequest` (current + 2 spares);
-   a scan = `fetchAll` (direct) → `ProxySources.select` → `discover` (against `CONTROLS`) → `siteCheck`.
+   a scan = `fetchAll` (direct) → `ProxySources.select` → `discover` (against `CONTROLS`) → `siteCheck`. No single
+   site or control server decides: `siteCheck` ranks by the first of `targetsOf` (the selected site, then the next
+   active ones on the proxy, 3 at most) that serves a shortlisted proxy; one with no answer below 500 is passed over
+   for `SITE_DOWN_MS` (scans and comparisons), a 4xx wall only passes the ranking on. `discover` writes off a control
+   server that failed `WRITE_OFF_AFTER` checks and passed none while another passed; confirmations ask the servers
+   that answered through a proxy last first (`controlOkAt`), and a judging server that fails directly, or passes
+   directly while no spare passes it, hands the last word to a third operator's (`confirmTransport`).
 4. **Cross-source search.** Queries the active sites whose search checkbox (`Provider.prefKey`) is on, at most 13
    requests at a time. `presenter/SearchbalePresenter.startBooksSearch` → `SearchSession.search` → per source
    `BooksModel.search` → `SearchUrls.url` → `parser.fetch` → `searchResults` on io, timeout

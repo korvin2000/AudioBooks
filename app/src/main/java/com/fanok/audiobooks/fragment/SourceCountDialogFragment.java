@@ -58,7 +58,7 @@ public class SourceCountDialogFragment extends DialogFragment {
         String list = names.size() > 2 ? context.getString(R.string.sources_names_more, names.get(0), names.get(1),
                 names.size() - 2) : TextUtils.join(", ", names);
         return context.getString(names.size() == 1 ? R.string.sources_count_summary_one
-                : R.string.sources_count_summary, names.size(), Provider.values().length, list);
+                : R.string.sources_count_summary, names.size(), Sources.all().size(), list);
     }
 
     @NonNull

@@ -7,8 +7,8 @@ mandatory (one build at a time, no `clean`, no emulator from subagents).
 
 | Where | What |
 |---|---|
-| `app/src/test/java/com/fanok/audiobooks/<package>/` | JVM tests, same package as the class under test: 227 files, ~2040 `@Test` (8.6.5). JUnit 4 only — no Robolectric, no Mockito, no MockWebServer |
-| `app/src/test/resources/fixtures/<site-kebab-case>/` | Saved site pages, `<kind>[-<detail>]-p<N>.html\|json` (44 folders; `fantlab/` belongs to `search/Narrators`) |
+| `app/src/test/java/com/fanok/audiobooks/<package>/` | JVM tests, same package as the class under test: 229 files, ~2090 `@Test` (8.6.6). JUnit 4 only — no Robolectric, no Mockito, no MockWebServer |
+| `app/src/test/resources/fixtures/<site-kebab-case>/` | Saved site pages, `<kind>[-<detail>]-p<N>.html\|json` (46 folders; `fantlab/` belongs to `search/Narrators`) |
 | `app/src/test/resources/genres/names.tsv` | Every site's genre names, for `GenreMatcher` tests |
 | `app/src/androidTest/java/...` | 8 instrumented classes, 44 tests: `room/MigrationTest`, `service/MediaPlayerServiceTest`, downloads/export/deletion. Need a device with a compatible debug install. The project's emulator carries the owner-signed release build, which a debug build cannot replace without uninstalling — owner's permission only |
 

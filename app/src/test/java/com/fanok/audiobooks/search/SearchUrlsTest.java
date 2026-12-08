@@ -67,6 +67,8 @@ public class SearchUrlsTest {
         PAGE_FORMAT.put(Provider.AUBOOK, "&page=%d");
         PAGE_FORMAT.put(Provider.MDS, "&page=%d");
         PAGE_FORMAT.put(Provider.STAROERADIO, "&page=%d");
+        PAGE_FORMAT.put(Provider.AIAUDIOBOOKS, "&page=%d");
+        PAGE_FORMAT.put(Provider.AUDIO_LIB, "&page=%d");
     }
 
     private static String pageToken(Provider provider, Category category, int page) {
