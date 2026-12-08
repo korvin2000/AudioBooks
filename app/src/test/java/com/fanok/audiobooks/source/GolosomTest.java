@@ -282,6 +282,8 @@ public class GolosomTest {
                 fail(name + ": a LitRes trial is no book");
             } catch (FragmentOnlyException expected) {
                 assertEquals(new FragmentOnlyException(url).getMessage(), expected.getMessage());
+                assertTrue(name + ": its trial can be listened to",
+                        expected.fragment.get(0).getUrl().contains("litres.ru/audiotrial"));
             }
         }
     }

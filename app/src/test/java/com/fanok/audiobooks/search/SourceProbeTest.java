@@ -72,7 +72,7 @@ public class SourceProbeTest {
         List<Provider> providers = Arrays.asList(Provider.AKNIGA, Provider.UKNIG);
         List<SourceProbe.Result> results = SourceProbe.probeAll(providers, 2, Schedulers.io(),
                 p -> p == Provider.UKNIG ? books(1) : ProviderPage.<BookPOJO>empty(),
-                SourceProbe.TIMEOUT_SECONDS).blockingGet();
+                Provider::requestSeconds).blockingGet();
         assertEquals(2, results.size());
         assertSame(Provider.AKNIGA, results.get(0).provider);
         assertEquals(ProviderPage.Status.EMPTY, results.get(0).status);
@@ -88,7 +88,7 @@ public class SourceProbeTest {
                 Schedulers.single(), p -> {
                     Thread.sleep(10_000);
                     return books(1);
-                }, 1).blockingGet();
+                }, p -> 1).blockingGet();
         assertEquals(ProviderPage.Status.TIMEOUT, results.get(0).status);
         assertTrue("timed out after about a second", System.nanoTime() - start < 5_000_000_000L);
     }

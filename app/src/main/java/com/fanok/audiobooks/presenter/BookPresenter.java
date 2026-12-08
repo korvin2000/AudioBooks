@@ -152,6 +152,9 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
 
     private boolean mIsOfflineFallback = false;
 
+    /** The list shown is a sold book's fragment ({@link #playFragment}): played as a sample, never downloaded. */
+    private boolean mIsSample = false;
+
     private Throwable mLastError = null;
 
     /** Numbers the chapter loads: an offline result is dropped once a newer load started or the screen is gone. */
@@ -160,6 +163,8 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
     /** The chapter load and the other-readers lookup under way: a repeated {@link #getAudio} replaces them. */
     private Disposable mAudioLoad;
     private Disposable mOtherArtistLoad;
+    /** The chapter load whose «На других сайтах» lookup was started: one per load, after its chapters came. */
+    private int mOtherSourcesLoad;
 
     private final ServiceConnection serviceConnection;
 
@@ -737,13 +742,13 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
     @UnstableApi
     @Override
     public void dowland(HashSet<String> data) {
-        if (mAudioPOJO == null) return;
+        if (mAudioPOJO == null || mIsSample) return; // a fragment is none of the book's chapters
         DownloadUtil.addDownloads(mContext, mBookPOJO, mAudioPOJO, data);
     }
     @UnstableApi
     @Override
     public void delete(HashSet<String> data) {
-        if (data == null || data.isEmpty() || mBookPOJO == null || mBookPOJO.getUrl() == null) return;
+        if (data == null || data.isEmpty() || mBookPOJO == null || mBookPOJO.getUrl() == null || mIsSample) return;
 
         final boolean isImported = mBookPOJO.getUrl().contains("/imported/");
         com.fanok.audiobooks.util.DownloadStorageHelper.deleteChapters(mContext, mBookPOJO.getUrl(), new HashSet<>(data),
@@ -761,8 +766,13 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
     public void getAudio() {
         error = false;
         mIsOfflineFallback = false;
+        mIsSample = false;
         mLastError = null;
         final int load = ++mAudioLoadId;
+        if (mOtherArtistLoad != null) {
+            mDisposables.remove(mOtherArtistLoad); // the earlier load's lookup leaves the new load's requests room
+            mOtherArtistLoad = null;
+        }
         if (mAudioLoad != null) {
             mDisposables.remove(mAudioLoad); // disposes it: the earlier load says nothing more
             mAudioLoad = null;
@@ -806,20 +816,25 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         // a book whose every chapter is downloaded plays from them at once, the site's list follows quietly; any
         // other book asks its site first and falls back to what is held (offline: at once)
         boolean online = Consts.isNetworkAvailable(mContext);
+        // online the site's list follows (fetchAudio), and «На других сайтах» after it (findOnOtherSites)
         new Thread(() -> loadOfflineLocalAudioSync(load, online), "offline-fallback-thread").start();
-        if (!online) {
+    }
+
+    /**
+     * «На других сайтах», once per chapter load and only after the book's own list came or failed: its searches do
+     * not compete with the book's page and playlist. The tab shows at the first site found and grows with the rest.
+     */
+    private void findOnOtherSites(int load) {
+        if (load != mAudioLoadId || load == mOtherSourcesLoad) {
             return;
         }
-
+        mOtherSourcesLoad = load;
         mOtherSourceModel.getOtherArtist(mBookPOJO)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(new Observer<ArrayList<OtherArtistPOJO>>() {
                     @Override
                     public void onComplete() {
-                        if (!mOtherArtistPOJOS.isEmpty()) {
-                            getViewState().showOtherSource();
-                        }
                     }
 
                     @Override
@@ -830,6 +845,9 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                     @Override
                     public void onNext(@NotNull ArrayList<OtherArtistPOJO> bookPOJOS) {
                         mOtherArtistPOJOS = bookPOJOS;
+                        if (!bookPOJOS.isEmpty()) {
+                            getViewState().showOtherSource(); // the tab once, its list replaced as more come
+                        }
                     }
 
                     @Override
@@ -862,20 +880,21 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
 
                     @Override
                     public void onComplete() {
-                        if (load != mAudioLoadId || kept) {
-                            return;
+                        if (load == mAudioLoadId && !kept) {
+                            if (quiet) {
+                                // the player keeps its queue, whose places the added chapters leave as they were
+                                mAudioListDBModel.syncChapters(mBookPOJO, mAudioPOJO);
+                            } else {
+                                onCompleteAudio();
+                            }
                         }
-                        if (quiet) {
-                            // the player keeps its queue, whose places the added chapters leave as they were
-                            mAudioListDBModel.syncChapters(mBookPOJO, mAudioPOJO);
-                        } else {
-                            onCompleteAudio();
-                        }
+                        findOnOtherSites(load); // the book is handed to the player first
                     }
                     @UnstableApi
                     @Override
                     public void onError(@NotNull Throwable e) {
                         Log.e(TAG, "getAudio network error: ", e);
+                        findOnOtherSites(load); // a book the site sells or removed is still sought elsewhere
                         if (quiet || load != mAudioLoadId) {
                             return;
                         }
@@ -894,6 +913,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                             return;
                         }
                         mIsOfflineFallback = false;
+                        mIsSample = false;
                         mAudioPOJO = bookPOJOS;
                         mOrdinals = null;
                         if (DefaultCover.replaces(mBookPOJO.getUrl()) && !bookPOJOS.isEmpty()) {
@@ -1006,6 +1026,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                     return;
                 }
                 mIsOfflineFallback = true;
+                mIsSample = false;
                 mAudioPOJO = finalLocalAudio;
                 mOrdinals = finalOrdinals;
                 feedChapters(finalRowSeconds);
@@ -1070,6 +1091,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
             fragment.get(0).setName(mContext.getString(R.string.book_fragment_chapter));
         }
         mIsOfflineFallback = true;
+        mIsSample = true; // the player stores no place, length or mark of it under the book
         mAudioPOJO = fragment;
         mOrdinals = null;
         feedChapters(secondsOf(mAudioPOJO));
@@ -1153,7 +1175,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
         }
         try {
             MediaPlayerService.start(mContext, new MediaPlayerService.Request(mBookPOJO, mBookPOJO.getUrl(),
-                    mAudioPOJO, mOrdinals, audioIndex, positionMs, play, exact));
+                    mAudioPOJO, mOrdinals, audioIndex, positionMs, play, exact, mIsSample));
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to start the player", e);
             return false;

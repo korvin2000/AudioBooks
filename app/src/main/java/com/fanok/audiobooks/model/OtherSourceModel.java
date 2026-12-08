@@ -14,17 +14,21 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
 import java.io.IOException;
+import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 /**
- * "The same book on other sites": one search per other provider, run in parallel, each bounded by
- * {@link #SOURCE_TIMEOUT_SECONDS}; a provider that fails or is slow simply contributes nothing.
+ * "The same book on other sites": one search per other provider, {@link #MAX_CONCURRENT} at once, each bounded by
+ * {@link #SOURCE_TIMEOUT_SECONDS}; a provider that fails or is slow simply contributes nothing, and the result grows
+ * as the sites answer.
  * Also holds the shared provider table, search URLs, search-page parsers and matching used by
  * {@link OtherArtistModel} and {@link SeriesModel}. Parsers are pure (no Android, no network).
  */
@@ -33,6 +37,9 @@ public class OtherSourceModel implements
 
     /** Budget per provider for the cross-source lookup. */
     static final long SOURCE_TIMEOUT_SECONDS = 10;
+
+    /** Sites searched at once: the others wait, so the searches leave room for the book's own requests. */
+    static final int MAX_CONCURRENT = 6;
 
     private static final Logger LOG = Logger.getLogger("parsers");
 
@@ -95,32 +102,42 @@ public class OtherSourceModel implements
                 limits.add(Math.max(SOURCE_TIMEOUT_SECONDS, site.requestSeconds()));
             }
         }
-        return searchAll(lookups, limits, Schedulers.computation()).toObservable();
+        return searchAll(lookups, limits, Schedulers.computation());
     }
 
     /**
-     * Runs the lookups in parallel; each is cut off after its {@code limits} seconds on {@code timer} (at least
-     * {@link #SOURCE_TIMEOUT_SECONDS}; longer for a site that declares slow pages), and a failed or timed-out lookup
-     * counts as "not found". Results keep the order of {@code lookups}.
+     * Runs the lookups, at most {@link #MAX_CONCURRENT} at once; each is cut off after its {@code limits} seconds on
+     * {@code timer} from its start (at least {@link #SOURCE_TIMEOUT_SECONDS}; longer for a site that declares slow
+     * pages), and a failed or timed-out lookup counts as "not found". Each site found emits everything found so far,
+     * in the order of {@code lookups}; nothing found at all emits one empty list.
      */
-    static Single<ArrayList<OtherArtistPOJO>> searchAll(List<Single<ArrayList<OtherArtistPOJO>>> lookups,
+    static Observable<ArrayList<OtherArtistPOJO>> searchAll(List<Single<ArrayList<OtherArtistPOJO>>> lookups,
             List<Long> limits, Scheduler timer) {
         if (lookups.isEmpty()) {
-            return Single.just(new ArrayList<>());
+            return Observable.just(new ArrayList<>());
         }
-        List<Single<ArrayList<OtherArtistPOJO>>> bounded = new ArrayList<>();
-        for (int i = 0; i < lookups.size(); i++) {
-            bounded.add(lookups.get(i).timeout(limits.get(i), TimeUnit.SECONDS, timer)
-                    .onErrorReturn(e -> new ArrayList<>()));
-        }
-        return Single.zip(bounded, results -> {
-            ArrayList<OtherArtistPOJO> all = new ArrayList<>();
-            for (Object result : results) {
-                for (Object pojo : (List<?>) result) {
-                    all.add((OtherArtistPOJO) pojo);
-                }
-            }
-            return all;
+        return Observable.defer(() -> {
+            List<List<OtherArtistPOJO>> found = new ArrayList<>(
+                    Collections.<List<OtherArtistPOJO>>nCopies(lookups.size(), null));
+            return Observable.range(0, lookups.size())
+                    .<Map.Entry<Integer, List<OtherArtistPOJO>>>flatMap(i -> lookups.get(i)
+                            .timeout(limits.get(i), TimeUnit.SECONDS, timer)
+                            .onErrorReturn(e -> new ArrayList<>())
+                            .filter(result -> !result.isEmpty())
+                            .map(result -> new AbstractMap.SimpleImmutableEntry<Integer, List<OtherArtistPOJO>>(
+                                    i, result))
+                            .toObservable(), MAX_CONCURRENT)
+                    .map(site -> { // merged: one at a time
+                        found.set(site.getKey(), site.getValue());
+                        ArrayList<OtherArtistPOJO> all = new ArrayList<>();
+                        for (List<OtherArtistPOJO> each : found) {
+                            if (each != null) {
+                                all.addAll(each);
+                            }
+                        }
+                        return all;
+                    })
+                    .defaultIfEmpty(new ArrayList<>());
         });
     }
 

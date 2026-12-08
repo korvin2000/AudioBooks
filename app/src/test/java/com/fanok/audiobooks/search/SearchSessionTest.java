@@ -561,10 +561,36 @@ public class SearchSessionTest {
         SearchSession<String> s = session(Collections.singletonList(filtered));
         s.search("1984");
         scheduler.triggerActions();
+        assertEquals("page 2 is asked at once, in the same pass", Collections.singletonList("f2"), finished);
         assertEquals(ProviderPage.Status.OK, s.statuses().get("F"));
+        assertFalse(s.hasMore());
+    }
+
+    /** Pages of nothing but filtered cards are skipped at most {@link SearchSession#FILTERED_SKIPS} a load. */
+    @Test
+    public void filteredPagesAreSkippedOnlyUpToTheLimitALoad() {
+        List<Integer> asked = new ArrayList<>();
+        SearchSession.Source<String> filtered = new SearchSession.Source<String>() {
+            @Override
+            public String name() {
+                return "F";
+            }
+
+            @Override
+            public Single<ProviderPage<String>> load(String query, int pageNo) {
+                asked.add(pageNo);
+                return Single.just(ProviderPage.<String>of(Collections.<String>emptyList(), true, 5));
+            }
+        };
+        SearchSession<String> s = session(Collections.singletonList(filtered));
+        s.search("1984");
+        scheduler.triggerActions();
+        assertEquals(Arrays.asList(1, 2, 3), asked);
+        assertEquals(Collections.singletonList(""), finished);
+        assertTrue("the cursor stays for the next load", s.hasMore("F"));
         assertTrue(s.loadNext());
         scheduler.triggerActions();
-        assertEquals("f2", finished.get(1));
+        assertEquals(Arrays.asList(1, 2, 3, 4, 5, 6), asked);
     }
     /** A source's wait starts when its page is asked for, and its retry in the other letter case goes on with it. */
     @Test

@@ -128,6 +128,14 @@ final class DiskWindow {
         return stale && !md5.equals(refused);
     }
 
+    /**
+     * Pure: a file not taken is refused at its listed MD5 only when it is what the listing named ({@code md5} its
+     * bytes' own) and still does not parse; a body that differs (cut, or changed since listed) is read again next run.
+     */
+    static boolean malformed(byte[] bytes, String md5) {
+        return Window.md5(bytes).equalsIgnoreCase(md5);
+    }
+
     /** Pure: a run helped when one file it needed was read or found unchanged; else the next folder, then the DHT. */
     static boolean useful(Collection<Fate> fates) {
         return fates.contains(Fate.APPLIED) || fates.contains(Fate.UNCHANGED);
@@ -325,10 +333,14 @@ final class DiskWindow {
             if (sync.window(name, bytes, file[0])) {
                 return Fate.APPLIED;
             }
-            refuse(name, file[0]);
+            if (malformed(bytes, file[0])) {
+                refuse(name, file[0]);
+            } else {
+                Log.i(TAG, "window: " + name + " differs from the listing"); // cut or changed under it: read again
+            }
         } catch (TooLarge e) {
             fetched = 1;
-            if (e.max >= FILE) {
+            if (e.max >= FILE && size < 0) { // listed within bounds, the body is another version: read again
                 refuse(name, file[0]);
             } else {
                 budget = 0; // over what is left of a metered run: it stops here

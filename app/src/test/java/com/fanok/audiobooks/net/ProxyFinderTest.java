@@ -900,6 +900,26 @@ public class ProxyFinderTest {
     }
 
     @Test
+    public void aHostWaitingOutA429IsAskedThroughTheSpareOnly() {
+        lists("1.1.1.1:80\n2.2.2.2:80\n", "");
+        network.latency.put("1.1.1.1:80", 100L);
+        network.latency.put("2.2.2.2:80", 200L);
+        ProxyFinder finder = finder();
+        finder.rescan();
+        String host = Url.hostOf(Provider.UKNIG.server);
+        network.calls.clear();
+        SiteHttp.limit(host, host, 60, now.get());
+        try {
+            finder.reportSuspect(host);
+        } finally {
+            SiteHttp.clearLimits(host::equals);
+        }
+        assertEquals("the proxy in use is known to be limited", Collections.singletonList("2.2.2.2:80 " + UKNIG),
+                network.calls);
+        assertEquals("2.2.2.2:80", finder.state().current.label());
+    }
+
+    @Test
     public void aSiteThatRefusesTheSpareTooIsLeftAloneForAWhile() {
         lists("1.1.1.1:80\n2.2.2.2:80\n", "");
         network.latency.put("1.1.1.1:80", 100L);

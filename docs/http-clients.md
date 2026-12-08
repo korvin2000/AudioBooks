@@ -190,7 +190,8 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
   Cloudflare challenged GETs. Redirects are followed by hand on the same site only, up to `MAX_REDIRECTS`.
 - Rate limits: a 429 with `Retry-After` marks the host in `LIMITED_UNTIL`; requests are refused locally until then
   (`net/RateLimitedException`, surfaced as `ProviderPage.Status.RATE_LIMITED`) or until the route changes
-  (`SiteHttp.clearLimits` from `AppProxy.routeChanged`).
+  (`SiteHttp.clearLimits` from `AppProxy.routeChanged`; another automatic proxy, `AppProxy.autoProxyChanged`, clears
+  only the hosts that take it).
 - Challenges: `CookesExeption` → `ProviderPage.Status.BLOCKED` with `ProviderPage.challenge` → UI message
   `R.string.site_challenge`, or for sites whose check can be passed in a browser (`ActivityCookies.passes(provider)`:
   audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`). A plain
@@ -207,7 +208,8 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
   the site closes that, the user passes the check in `ActivityCookies` and the pass (`SlushatKnigi.setCheck`, prefs
   `cookies_slushat_knigi`) goes with the page requests. The app never presses the button or computes its key itself.
 - In auto-proxy mode a challenged/blocked page reports the route as suspect (`AppProxy.reportSuspect`), which may
-  re-verify the proxy.
+  re-verify the proxy on the site's home page; a host waiting out a 429 is not asked through the proxy in use, only
+  through the spare.
 - `model/BookPages.get(url, fetch)` coalesces identical book-page requests for 60 s (description, chapters and
   audioboo comments share one request).
 
@@ -218,7 +220,8 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 to HTTP/1.1 so parallel download segments get separate connections — faster on per-connection-throttled CDNs; playback
 takes it too: over HTTP/2 the requests after a long buffer pause stalled till the read timeout).
 **Pool reset:** `AppProxy.routeChanged()` (evict, a new selector, forget the 429s) after a change of the mode, the direct
-set, the built-in proxy's server, the automatic proxy in use (the finder's switch) or the default network (`App`'s
+set, the built-in proxy's server, the automatic proxy in use (the finder's switch, `autoProxyChanged`: only the proxied
+hosts' 429s) or the default network (`App`'s
 network callback: Wi-Fi ↔ mobile, a VPN on or off). The device-route clients (`AppProxy.onDeviceRoute`) race IPv4
 beside IPv6 (`fastFallback(true)`); the shared client does not (proxy routes).
 
@@ -297,7 +300,10 @@ bound to a different IP than the app's requests (the check screen says so).
 - Installed once as the process-wide `ProxySelector` + `Authenticator`; modes `off`, `builtin` (own proxy,
   `net/ProxyConfig`), `auto` (verified public proxy from `net/ProxyFinder`).
 - Per-source route: a site set to go direct (`AppProxy.PREF_DIRECT`, region defaults via `applyRegionDefaults`)
-  bypasses the proxy for its hosts and `SourceParser.hosts()`; other hosts (shared CDNs) follow the mode.
+  bypasses the proxy for its hosts and `SourceParser.hosts()`; other hosts (shared CDNs) follow the mode, except a
+  `SiteHttp` request whose Referer is a page of a direct site (its playlist on a shared CDN): `SiteHttp.routeOf` gives
+  it the device's route (`AppProxy.deviceProxy`) per request, so it goes as the book page did. An explicit proxy is
+  kept; such a request reports no proxy failure or suspect.
 - `AppProxy.mediaClient(provider, client)` gives media requests the book's site route; `AppProxy.updateRoutes` gives
   the update check several routes to try.
 - Applies to `SiteHttp`, the shared OkHttp client and Glide. Not to WebView. Not to the special clients that set

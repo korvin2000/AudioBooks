@@ -58,8 +58,12 @@ The module uses of the app (among others): `MediaPlayerService` checkpoints, `Bo
    adds queue in kv `adds`.
 3. **Round.** `Engine.tick` → `Sync.round` (`chats.reconcile`, `statusCard`, `seal`) → `exchange` (SYNC loop, ≤8
    calls, subscriptions OWNER/INBOX/peers/ALL) → `pick` → `applying(absorb)` in one transaction → cards, `sealPages`,
-   `cards.friends`. Relay down → `Engine.fallback`: window (`DiskWindow.read`), then DHT. Then `record` (my DHT
-   record), `probe`, `queued`, INFO, `notices`, `changed`, `plan`.
+   `cards.friends`. Relay down → `Engine.fallback`: window (`DiskWindow.read`), then DHT (`DhtClient.readDue`: every
+   5 min, every 30 while the window helps and no chat or unacked message waits; 3 lookups, open chats first but the
+   last slot to another friend). Then `record` (my DHT record), `probe`, `queued`, INFO, `notices`, `changed`, `plan`.
+   kv `reached` = the relay or a door answered this round; `synced` = something was read this round (store, window or
+   DHT). A DHT "closed" mark (a day) is ignored once Android joins a new network (`DhtClient.networkChanged`); a window
+   file whose body differs from the listed MD5 is read again next run, refused only when it matches and does not parse.
 4. **Status.** The player's checkpoint listener → `Engine.saw` → `Beat` → `publish` → `Sync.status` → `seal` makes
    STATUS under the group key. The open PUBLIC copy joins that batch **only when the user switched open sharing
    on**; switching it off publishes one open "left" status and then nothing.

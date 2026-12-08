@@ -24,7 +24,8 @@ import java.util.concurrent.TimeUnit;
  * and published as they arrive, with every source's {@link State} as it starts and answers. Per-source page
  * cursors let {@link #loadNext} continue the sources that still have pages, each as soon as it is idle, and
  * {@link #loadNext(String)} / {@link #retry(String)} one source alone, whatever the others are doing. A source
- * that found nothing is asked once more, at once, in the other letter case. All methods and callbacks run on
+ * that found nothing is asked once more, at once, in the other letter case; one whose page had only filtered cards
+ * goes on to its next page at once ({@link #FILTERED_SKIPS} at most). All methods and callbacks run on
  * the {@code main} scheduler.
  */
 public final class SearchSession<T> {
@@ -123,6 +124,11 @@ public final class SearchSession<T> {
      * is over; a longer wait, or none said, leaves the page failed for the listener's retry.
      */
     static final int AUTO_RETRY_SECONDS = 10;
+    /**
+     * A page whose cards were all filtered out (demo, paid, unreadable) shows nothing: the next one is asked at once,
+     * by itself, at most this many pages a load, so a site whose first page is all demos still shows its books.
+     */
+    static final int FILTERED_SKIPS = 2;
     private final Listener<T> listener;
 
     private final CompositeDisposable running = new CompositeDisposable();
@@ -138,6 +144,8 @@ public final class SearchSession<T> {
     /** Sources whose rate-limited page was already asked again by itself; an answer of another kind clears it. */
     private final HashSet<Source<T>> limitRetried = new HashSet<>();
     private final HashSet<Source<T>> caseTried = new HashSet<>();
+    /** Pages of nothing but filtered cards each source skipped in its current load ({@link #FILTERED_SKIPS}). */
+    private final HashMap<Source<T>, Integer> filteredSkips = new HashMap<>();
     private final LinkedHashMap<Source<T>, Integer> counts = new LinkedHashMap<>();
     private int generation;
     private int pending;
@@ -167,6 +175,7 @@ public final class SearchSession<T> {
         loading.clear();
         caseTried.clear();
         limitRetried.clear();
+        filteredSkips.clear();
         counts.clear();
         query = q;
         for (Source<T> s : sources) {
@@ -391,6 +400,7 @@ public final class SearchSession<T> {
         loading.clear();
         running.clear();
         limitRetried.clear(); // a waited-out retry cancelled here was never asked: the next ask may wait again
+        filteredSkips.clear();
     }
 
     private void run(List<Source<T>> batch) {
@@ -494,6 +504,15 @@ public final class SearchSession<T> {
         }
         if (added) {
             listener.onItems(items());
+        }
+        // a page whose cards were all filtered out: the next one goes out right away, as part of the same wait
+        Integer skips = filteredSkips.remove(s);
+        int skipped = skips == null ? 0 : skips;
+        if (page.status == ProviderPage.Status.OK && page.items.isEmpty() && nextPage.containsKey(s)
+                && skipped < FILTERED_SKIPS) {
+            filteredSkips.put(s, skipped + 1);
+            run(Collections.singletonList(s), startedAt.get(s), 0);
+            return;
         }
         // a source that found nothing for the query is asked once more, right away, in the other letter case
         // (SRCH-10): it no longer waits for the slowest site of the pass

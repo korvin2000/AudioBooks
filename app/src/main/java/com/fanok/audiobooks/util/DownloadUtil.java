@@ -483,11 +483,13 @@ public class DownloadUtil {
     /**
      * Playback of {@code playlist[index]} of {@code bookUrl}: a local file directly; a remote chapter from its own
      * exported copy, else its completed download (by its own id and cache key, legacy downloads by theirs), else the
-     * network, both through the read-only download cache and the book's request context.
+     * network, both through the read-only download cache and the book's request context. A {@code sample} (a sold
+     * book's fragment) is none of the book's chapters: no copy or download is looked up, no cache key given, but it
+     * still goes the book site's route.
      */
     @NonNull
     public static Playback playbackFor(@NonNull Context context, @Nullable String bookUrl,
-                                       @NonNull List<AudioPOJO> playlist, int index) {
+                                       @NonNull List<AudioPOJO> playlist, int index, boolean sample) {
         String url = playlist.get(index).getUrl();
         MediaItem.Builder item = new MediaItem.Builder();
         if (url == null || !DeletionPlanner.isRemote(url)) {
@@ -495,7 +497,7 @@ public class DownloadUtil {
         }
         DownloadIds.Entry entry = null;
         Download download = null;
-        if (bookUrl != null && !bookUrl.isEmpty()) {
+        if (!sample && bookUrl != null && !bookUrl.isEmpty()) {
             List<String> urls = new ArrayList<>(playlist.size());
             for (AudioPOJO audio : playlist) urls.add(audio.getUrl());
             List<BooksAudioEntity> rows = new AudioListDBModel(context).getRows(bookUrl);

@@ -300,6 +300,24 @@ public class AppProxyTest {
     }
 
     @Test
+    public void aFailedTryOfTheOtherRouteLeavesTheSourceToTheRegionAgain() {
+        FakePrefs prefs = new FakePrefs();
+        prefs.edit().putStringSet(AppProxy.PREF_DIRECT, Collections.<String>emptySet())
+                .putStringSet(AppProxy.PREF_MANUAL, Collections.singleton(Provider.AKNIGA.prefValue)).apply();
+        AppProxy.setDirect(prefs, Provider.UKNIG, true); // the route offer's try
+        assertTrue(AppProxy.readManual(prefs).contains(Provider.UKNIG.prefValue));
+
+        AppProxy.setRoute(prefs, Provider.UKNIG, false, false); // it failed: back as it was, in one write
+        assertEquals(Collections.<String>emptySet(), AppProxy.readDirect(prefs));
+        assertEquals("the hand-set others stay", Collections.singleton(Provider.AKNIGA.prefValue),
+                AppProxy.readManual(prefs));
+        Map<Provider, Boolean> needsProxy = new EnumMap<>(Provider.class);
+        needsProxy.put(Provider.UKNIG, false);
+        assertTrue("the region's default routes it again", AppProxy.applyRegionDefaults(prefs, needsProxy));
+        assertEquals(Collections.singleton(Provider.UKNIG.prefValue), AppProxy.readDirect(prefs));
+    }
+
+    @Test
     public void theRegionsDefaultsAreWrittenOnceAndKeepTheOlderChoices() {
         FakePrefs prefs = new FakePrefs();
         // an older version: AKNIGA set direct by the user, the rest through the proxy by default

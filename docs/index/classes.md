@@ -292,7 +292,7 @@ invariants. Paths are relative to `app/src/main/java/`.
 - `ImportModel` ~300
 - `ListeningProgress` ~150 — How much of a book was listened to: the ring on its card (BooksListAddapter) and the history's status (HistoryFilter) come from this one calculation
 - `OtherArtistModel` ~90 — "Other readers" of a book: other pages of the same title and author with another reader
-- `OtherSourceModel` ~250 — "The same book on other sites": one search per other provider, run in parallel, each bounded by SOURCE_TIMEOUT_SECONDS; a provider that fails or is s…
+- `OtherSourceModel` ~250 — "The same book on other sites": one search per other provider, MAX_CONCURRENT at once, each bounded by SOURCE_TIMEOUT_SECONDS; a provider that fails…
 - `SearchebleModel` ~100 — Author and series chips above the search results: every source independent, none blocks the others
 - `SeriesModel` ~40 — The series ("цикл") tab: the other books of the book's series, as each provider lists them
 
@@ -310,7 +310,7 @@ invariants. Paths are relative to `app/src/main/java/`.
 - `ProxySources` ~500 — Where the automatic proxy finder takes its candidates from, and how each list is read
 - `RateLimitedException` ~50 — HTTP 429 "Too Many Requests": the site limits how often it may be asked
 - `RouteOffer` ~40 — When a site's listing fails: which other route to offer, and only once per site per process so it never nags
-- `SiteHttp` ~450 — The one way to fetch a provider page: shared defaults (user agent, referrer, timeout, bounded body), a per-host cookie jar, platform TLS validation,…
+- `SiteHttp` ~500 — The one way to fetch a provider page: shared defaults (user agent, referrer, timeout, bounded body), a per-host cookie jar, platform TLS validation,…
 
 ## com/fanok/audiobooks/pojo (19)
 
@@ -423,7 +423,7 @@ invariants. Paths are relative to `app/src/main/java/`.
 - `Checkpoint` ~150 — Where a book was left: the chapter by its position in the book's chapter list, and the offset in it
 - `EndAwareRenderersFactory` ~150 — Media3's renderers, with an audio renderer that tells when it has played its stream out
 - `ExoDownloadService` ~200 — Runs the downloads of the one process-wide DownloadManager
-- `MediaPlayerService` ~3700 — Plays one book
+- `MediaPlayerService` ~3800 — Plays one book
 - `PatientLoadErrorPolicy` ~70 — Media3's load policy for the chapter being played, made patient with the network: while the user wants to listen, a network gap (metro, elevator, Wi-…
 - `PlaybackErrorPolicy` ~200 — What the player does after a playback error, kept free of Android types so it is unit-testable
 - `PlaybackSettings` ~70 — Pure validation of user-controlled playback settings, kept free of Android types so it is unit-testable
@@ -472,7 +472,7 @@ invariants. Paths are relative to `app/src/main/java/`.
 - `Knigavuhe` ~800 — knigavuhe.org (Url.SERVER): plain GETs
 - `Knigoblud` ~500 — knigoblud.club: plain GETs
 - `Knizhin` ~50 — knizhin.net (probed live, 2026-11-21): lis10book.com's engine (Lis10book) with a catalog of its own (other record ids and totals) and the same audio
-- `Lis10book` ~750 — lis10book.com (probed live, 2026-10-31): every HTML page answers 200 with a Turnstile guard, so the app reads only the site's open JSON API (no cooki…
+- `Lis10book` ~800 — lis10book.com (probed live, 2026-10-31): every HTML page answers 200 with a Turnstile guard, so the app reads only the site's open JSON API (no cooki…
 - `Mds` ~450 — mds-old.ru (probed live, 2026-11-21): an unofficial archive of the radio programme «Модель для сборки» (~1460 works), Next.js (app router) behind ngi…
 - `Otrub` ~450 — otrub.in: plain GETs
 - `PageScripts` ~100 — A site's own scripts run off screen, to ask them what only they know (akniga's player: the passphrase of the day)

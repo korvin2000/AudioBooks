@@ -163,7 +163,10 @@ public final class Bookish implements SourceParser {
         return listingRoot(url);
     }
 
-    /** The site-wide sort {@code siteWide} within {@code genre}; site-wide while a genre's id is unknown. */
+    /**
+     * The site-wide sort {@code siteWide} within {@code genre}; the genre itself (date order) while its id is unknown,
+     * never the whole catalogue.
+     */
     @Override
     public String inGenre(String siteWide, String genre) {
         HttpUrl parsed = HttpUrl.parse(siteWide);
@@ -172,7 +175,7 @@ public final class Bookish implements SourceParser {
             return genre;
         }
         String key = keyOf(genre);
-        return key == null ? siteWide : Dle.sorted(genre, order, key);
+        return key == null ? genre : Dle.sorted(genre, order, key);
     }
 
     @Override
@@ -555,10 +558,18 @@ public final class Bookish implements SourceParser {
         throw new IllegalStateException("unknown player on " + bookUrl);
     }
 
-    /** archive.org {@code /metadata/<item>} of an embedded item: its MP3s; a dark (taken down) item has no files. */
+    /**
+     * archive.org {@code /metadata/<item>} of an embedded item: its MP3s. A dark (taken down) item, {@code is_dark}
+     * or an empty object, is a {@link BookRemovedException}; any other answer without files (an error) an
+     * {@link IllegalStateException}, asked again.
+     */
     public static ArrayList<AudioPOJO> parseArchiveItem(String json, String bookName, String bookUrl) {
-        if (!Json.object(json).has("files")) {
-            throw new BookRemovedException(bookUrl);
+        JsonObject item = Json.object(json);
+        if (!item.has("files")) {
+            if (item.size() == 0 || "true".equals(Json.string(item, "is_dark"))) {
+                throw new BookRemovedException(bookUrl);
+            }
+            throw new IllegalStateException("archive.org item without files: " + bookUrl);
         }
         return BazaKnig.parseArchiveOrgMetadata(json, bookName);
     }

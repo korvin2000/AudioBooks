@@ -65,7 +65,7 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
   cards were all filtered keeps `rawCards` so paging continues. `tracks` is never empty. Item parsers inside
   `Html.each` do no I/O. Nothing to play, as the site says (all in the root package, none retried): taken down →
   `BookRemovedException`; sold, only a trial fragment (LitRes, subscription) → its subclass `FragmentOnlyException`
-  (with the trial's chapters where they were parsed: XSPlayer, Aukniga, Knigavuhe — «Слушать фрагмент»);
+  (with the trial's chapters where they were parsed: XSPlayer, Golosom, Aukniga, Knigavuhe, Bookinfo, Lis10book/Knizhin playlist — «Слушать фрагмент»);
   only a video → `VideoOnlyException`; refused for now → `BookUnavailableException`.
 - **"Not one extra request"**: a change must not add a request per page (owner rule, `tasks/plan.md` §12.2).
   `BookPages` gives description, chapters and the default `loadSeries` one fetch for 60 s (≤4 pages, each caller gets

@@ -776,7 +776,8 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
         if (result.status == ProviderPage.Status.RATE_LIMITED) {
             getViewState().showToast(rateLimited(result));
         } else if (result.status == ProviderPage.Status.BLOCKED) {
-            getViewState().showToast(CookesExeption.messageFor(mUrl));
+            // the cookie hint only for a browser check; a plain refusal is no check a browser could pass
+            getViewState().showToast(result.challenge ? CookesExeption.messageFor(mUrl) : R.string.site_challenge);
         } else {
             getViewState().showToast(R.string.error_load_data);
         }
@@ -799,13 +800,16 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
     private static final class RouteAttempt {
         final boolean refresh;
         final boolean wasDirect;
+        /** The route was hand-set then; else the region's defaults set it and may again after a failed try. */
+        final boolean wasManual;
         int request;
         /** Accepted while another page was loading: that page decides (an answer drops the offer). */
         boolean deferred;
 
-        RouteAttempt(boolean refresh, boolean wasDirect) {
+        RouteAttempt(boolean refresh, boolean wasDirect, boolean wasManual) {
             this.refresh = refresh;
             this.wasDirect = wasDirect;
+            this.wasManual = wasManual;
         }
     }
 
@@ -850,7 +854,8 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
                     R.string.route_offer_enable_action, true);
         } else {
             boolean toProxy = kind == RouteOffer.Kind.TO_PROXY;
-            mRoute = new RouteAttempt(isRefreshing, wasDirect);
+            mRoute = new RouteAttempt(isRefreshing, wasDirect, AppProxy.readManual(
+                    getDefaultSharedPreferences(mContext)).contains(mProvider.prefValue));
             getViewState().showRouteOffer(toProxy ? R.string.route_offer_proxy : R.string.route_offer_direct,
                     mProvider.title, toProxy ? R.string.route_offer_proxy_action : R.string.route_offer_direct_action,
                     false);
@@ -894,17 +899,21 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
         }
     }
 
-    /** Neither route answers: back to the user's route, unless the user changed it meanwhile. */
+    /**
+     * Neither route answers: back to the route of before, hand-set or not as it was, unless the user changed it
+     * meanwhile.
+     */
     private void routeFailed(RouteAttempt tried, ProviderPage<?> result) {
         if (AppProxy.isDirect(mProvider) != tried.wasDirect) {
-            AppProxy.setDirect(getDefaultSharedPreferences(mContext), mProvider, tried.wasDirect);
+            AppProxy.setRoute(getDefaultSharedPreferences(mContext), mProvider, tried.wasDirect, tried.wasManual);
         }
         if (result.status == ProviderPage.Status.RATE_LIMITED) {
             getViewState().showToast(rateLimited(result));
         } else if (result.challenge && com.fanok.audiobooks.activity.ActivityCookies.passes(mProvider)) {
             getViewState().showSiteCheckOffer(mProvider, result.challengedUrl);
         } else if (result.status == ProviderPage.Status.BLOCKED) {
-            getViewState().showToast(CookesExeption.messageFor(mUrl)); // the cookie hint is what can help
+            // the cookie hint is what can help, after a browser check
+            getViewState().showToast(result.challenge ? CookesExeption.messageFor(mUrl) : R.string.site_challenge);
         } else {
             getViewState().showToast(mContext.getString(R.string.route_none, mProvider.title));
         }

@@ -3,9 +3,14 @@ package com.fanok.audiobooks.net;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import com.fanok.audiobooks.Url;
+import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.search.ProviderPage;
 import org.jsoup.HttpStatusException;
 import org.junit.Test;
+
+import java.util.Collections;
+import java.util.Set;
 
 /** HTTP 429: how long the site asks to wait, how a page reports it, and that the host is left alone meanwhile. */
 public class RateLimitedExceptionTest {
@@ -54,5 +59,19 @@ public class RateLimitedExceptionTest {
         SiteHttp.limit("busy.example", "busy.example", 60, AT);
         SiteHttp.limit("busy.example", "busy.example", 5, AT);
         assertEquals("of answers that cross, the longest wait stands", 50, SiteHttp.limitedFor("busy.example", AT + 10_000));
+    }
+
+    @Test
+    public void anotherAutomaticProxyForgetsOnlyTheWaitsOfTheHostsItCarries() {
+        String proxied = Url.hostOf(Provider.UKNIG.server);
+        String device = Url.hostOf(Provider.AKNIGA.server);
+        Set<String> direct = Collections.singleton(Provider.AKNIGA.prefValue);
+        SiteHttp.limit(proxied, proxied, 60, AT);
+        SiteHttp.limit(device, device, 60, AT);
+        SiteHttp.clearLimits(host -> AppProxy.isProxied(Provider.ofNetworkHost(host), direct));
+        assertEquals(0, SiteHttp.limitedFor(proxied, AT));
+        assertEquals("its route did not change", 60, SiteHttp.limitedFor(device, AT));
+        SiteHttp.clearLimits(host -> true);
+        assertEquals("another mode: every wait goes", 0, SiteHttp.limitedFor(device, AT));
     }
 }

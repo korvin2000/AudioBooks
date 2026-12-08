@@ -167,9 +167,12 @@ public class ExoDownloadService extends DownloadService {
             }
         }
 
-        /** The completed chapters of the book go to the download folder; a failure is told, the download stays. */
+        /**
+         * The completed chapters of the book go to the download folder, one export queued per book; a failure is
+         * told, the download stays.
+         */
         private static void export(@NonNull Context context, @NonNull String bookUrl) {
-            DownloadStorageHelper.exportBooks(context, java.util.Collections.singleton(bookUrl), true,
+            DownloadStorageHelper.exportCompleted(context, bookUrl,
                     (exported, failed, error) -> {
                         if (failed == 0) return;
                         android.widget.Toast.makeText(context, context.getString(R.string.auto_export_failed,

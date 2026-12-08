@@ -5,7 +5,8 @@ A compact index over the detailed plans in `tasks/`; it does not replace them. W
 a workstream starts, ships or is dropped, and when the owner decides something about scope.
 
 **Now:** `master` is at `v8.6.6` (versionCode 122, 2026-12-08), released through the Release workflow, with no
-feature work in flight. 8.6.6: access and fault tolerance of the sources (slushkin's new player, knigavuhe's renamed
+feature work in flight; uncommitted on top: fixes from the access review `findings-codex.md` (deferred items in
+`tasks/open-issues.md`). 8.6.6: access and fault tolerance of the sources (slushkin's new player, knigavuhe's renamed
 cards, sold fragments told as such with «Слушать фрагмент», 404/410 told, per-item robustness), the network (20 s page
 timeout, route-change reset, device route after dead proxies, downloads on a new network, region re-check on a VPN
 toggle), «Найти в других источниках» in the book's failure dialog, the friends network's proxy route following the
@@ -16,7 +17,7 @@ and 4pda is not verifiable from the repository. Next release number and scope: t
 
 | Workstream | State | Detail | Open |
 |---|---|---|---|
-| Source engine (adapters instead of site branches) | Done, accepted 30 Oct 2026 | `tasks/plan.md` §12, `tasks/todo.md` (status table) | T09 cancellable page transport; T11 partial "on other sites" results with a limiter (more pressing now: no 13-site cap, the lookup can hit every active site at once); T12 split of duration/metrics/cover; no re-check of region or site health on a network change |
+| Source engine (adapters instead of site branches) | Done, accepted 30 Oct 2026 | `tasks/plan.md` §12, `tasks/todo.md` (status table) | T09 cancellable page transport; T11 remainder: a shared limit for search paging and retries ("on other sites" is now 6 sites at a time with partial results); T12 split of duration/metrics/cover; no re-check of region or site health on a network change |
 | New sites | 42 rows: 13 original, +10 in 8.0, +6 (T23), +13 in 8.5 (T24) | `tasks/plan.md` §12.13–12.14, `docs/howto.md` | Per-release limits and unverified items: `tasks/open-issues.md` |
 | Search rework | Stages 0–3, the work/narration grouping of stage 4 and local scope 5a are implemented; slow-source handling and the short-429 retry are in code | `tasks/search-plan.md` §3 | Device check (phone, TV, themes, big font); response cache + one-URL ABMP3; "В вашей библиотеке"; the "Озвучки и сайты" sheet; the site-error sheet |
 | Cloud sync | Shipped (Google Drive, Yandex Disk) | `docs/cloud-sync.md` | `tasks/cloud-sync.md` is stale history |
