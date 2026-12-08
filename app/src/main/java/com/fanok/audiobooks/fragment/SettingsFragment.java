@@ -18,6 +18,7 @@ import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.SearchRecentSuggestions;
 import android.util.Log;
+import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.view.View;
 import android.widget.Toast;
@@ -79,6 +80,8 @@ import java.io.InputStreamReader;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -250,6 +253,27 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
             }
             source.setSummary(source.getEntry());
         }
+        MultiSelectListPreference off = findPreference(Sources.PREF_DISABLED);
+        if (off != null) {
+            Provider[] all = Provider.values();
+            CharSequence[] titles = new CharSequence[all.length];
+            CharSequence[] values = new CharSequence[all.length];
+            for (int i = 0; i < all.length; i++) {
+                titles[i] = all[i].title;
+                values[i] = all[i].prefValue;
+            }
+            Set<String> chosen = new HashSet<>();
+            List<String> names = new ArrayList<>();
+            for (Provider provider : Sources.disabled()) {
+                chosen.add(provider.prefValue);
+                names.add(provider.title);
+            }
+            off.setEntries(titles);
+            off.setEntryValues(values);
+            off.setValues(chosen);
+            off.setSummary(names.isEmpty() ? getString(R.string.sources_disabled_none)
+                    : getString(R.string.sources_disabled_summary, TextUtils.join(", ", names)));
+        }
         PreferenceScreen search = findPreference("source_search");
         if (search == null && "source_search".equals(getPreferenceScreen().getKey())) {
             search = getPreferenceScreen();
@@ -292,7 +316,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
                 proxied++;
             }
         }
-        entry.setSummary(getString(R.string.sources_entry_summary, Sources.activeCount(), Provider.values().length,
+        entry.setSummary(getString(R.string.sources_entry_summary, Sources.activeCount(), Sources.all().size(),
                 proxied));
         entry.setOnPreferenceClickListener(preference -> {
             if (getChildFragmentManager().findFragmentByTag(SourcesDialogFragment.TAG) == null) {
@@ -466,6 +490,20 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
             String value = (String) newValue;
             if (value.equals("0")) return false;
             return value.matches("\\d{1,3}");
+        });
+
+        preferenceChangeListner(Sources.PREF_DISABLED, (preference, newValue) -> {
+            Set<Provider> off = EnumSet.noneOf(Provider.class);
+            for (Provider provider : Provider.values()) {
+                if (((Set<?>) newValue).contains(provider.prefValue)) {
+                    off.add(provider);
+                }
+            }
+            if (!Sources.setDisabled(preference.getSharedPreferences(), off)) {
+                Toast.makeText(preference.getContext(), R.string.sources_disabled_all, Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            return true; // the summary and the lists follow the stored text (onSharedPreferenceChanged)
         });
 
         preferenceChangeListner("sorce_books", (preference, newValue) -> {
@@ -882,7 +920,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
         if (Updater.PREF.equals(key) && sharedPreferences.getBoolean(key, true) && getContext() != null) {
             Updater.check(getContext(), null); // switched on: the first check now, not at the next period
         }
-        if (Sources.PREF.equals(key) && getView() != null) {
+        if ((Sources.PREF.equals(key) || Sources.PREF_DISABLED.equals(key)) && getView() != null) {
             // posted: the save that wrote the list moves the catalog source right after it (an undo too)
             getView().post(() -> {
                 if (isAdded()) {

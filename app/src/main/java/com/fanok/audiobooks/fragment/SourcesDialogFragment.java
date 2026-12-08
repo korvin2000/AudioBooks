@@ -54,7 +54,6 @@ import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.schedulers.Schedulers;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -341,7 +340,7 @@ public class SourcesDialogFragment extends DialogFragment {
             return books;
         }).subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(books -> check(Arrays.asList(Provider.values()), PARALLEL,
+                .subscribe(books -> check(Sources.all(), PARALLEL,
                         complete -> onRanked(before, complete, books)),
                         e -> onRanked(before, false, Collections.<Provider, Integer>emptyMap())));
     }

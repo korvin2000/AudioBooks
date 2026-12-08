@@ -23,10 +23,23 @@ import java.util.Set;
  * the availability check; an inactive one is still known to links, the library and the network routes
  * ({@code Provider.ofUrl} and friends stay on every provider). Stored as one preference, {@link #PREF}:
  * {@code "abook,izibuc|otrub"}, the active ones before {@code |}. A site added later is not in it and starts inactive.
+ * A disabled source ({@link #PREF_DISABLED}) is in none of the lists: to the app it is a site that does not work.
  */
 public final class Sources {
 
     public static final String PREF = "pref_sources";
+    /**
+     * The sources the user switched off as not working ("Отключённые источники"): left out of {@link #all}, so out of
+     * every source list, menu, search and check, while links, the library and the routes still know them. Their
+     * {@link Provider#prefValue}s joined by {@code ,}; nothing stored means {@link #DEFAULT_DISABLED}. One switched on
+     * again comes back where the stored order has it, or last and inactive when the order was saved without it.
+     */
+    public static final String PREF_DISABLED = "pref_sources_disabled";
+    /**
+     * Disabled while the user has not chosen: the {@link Provider#prefValue}s of the sites this version knows not to
+     * work, joined by {@code ,}; none today.
+     */
+    static final String DEFAULT_DISABLED = "";
     /**
      * The limit of the active sources that older versions stored as text: {@link #load} cuts the stored active count to
      * it once and removes it, so nobody's active sources grow by themselves.
@@ -62,9 +75,17 @@ public final class Sources {
         }
     }
 
+    /** Nothing before {@link #load}: the pure parts and their tests see every source. */
+    private static volatile Set<Provider> disabled = EnumSet.noneOf(Provider.class);
     private static volatile State state = parse(null);
 
     private Sources() {
+    }
+
+    /** The disabled sources ({@link #PREF_DISABLED}) as last loaded. */
+    @NonNull
+    public static Set<Provider> disabled() {
+        return Collections.unmodifiableSet(disabled);
     }
 
     /** The active sources, in the user's order. */
@@ -89,17 +110,15 @@ public final class Sources {
     }
 
     /**
-     * Reads the stored list; call at the start, before anything asks for the sources, and again when it was written
-     * behind this class's back. An {@link #OLD_LIMIT} still stored cuts the active count once, then goes.
+     * Reads the stored list and the disabled sources; call at the start, before anything asks for the sources, and
+     * again when they were written behind this class's back. An {@link #OLD_LIMIT} still stored cuts the active count once, then goes.
      */
     public static synchronized void load(@NonNull SharedPreferences prefs) {
-        String stored;
-        try {
-            stored = prefs.getString(PREF, null);
-        } catch (ClassCastException e) {
-            stored = null;
-        }
-        State s = parse(stored);
+        String off = text(prefs, PREF_DISABLED);
+        Set<Provider> set = EnumSet.noneOf(Provider.class);
+        addAll(set, off == null ? DEFAULT_DISABLED : off);
+        disabled = set;
+        State s = parse(text(prefs, PREF));
         if (prefs.contains(OLD_LIMIT)) {
             int limit;
             try {
@@ -110,7 +129,7 @@ public final class Sources {
             s = new State(s.order, Math.max(1, Math.min(s.active, limit)));
             prefs.edit().putString(PREF, format(s.order, s.active)).remove(OLD_LIMIT).apply();
         }
-        state = s;
+        state = without(s, set);
         keepSelectedActive(prefs);
     }
 
@@ -120,10 +139,27 @@ public final class Sources {
      */
     public static synchronized boolean save(@NonNull SharedPreferences prefs, @NonNull List<Provider> order,
             int active) {
-        State s = parse(format(order, active));
+        State s = without(parse(format(order, active)), disabled);
         state = s;
         prefs.edit().putString(PREF, format(s.order, s.active)).apply();
         return keepSelectedActive(prefs);
+    }
+
+    /**
+     * Stores {@code off} as the disabled sources and reads the list again; refused (false) when it would leave no
+     * source. Returns true when stored.
+     */
+    public static synchronized boolean setDisabled(@NonNull SharedPreferences prefs, @NonNull Set<Provider> off) {
+        if (off.containsAll(Arrays.asList(Provider.values()))) {
+            return false;
+        }
+        StringBuilder ids = new StringBuilder();
+        for (Provider provider : off) {
+            ids.append(ids.length() == 0 ? "" : ",").append(provider.prefValue);
+        }
+        prefs.edit().putString(PREF_DISABLED, ids.toString()).apply();
+        load(prefs);
+        return true;
     }
 
     /** Moves {@code provider} to {@code position} (0-based) of the user's order ({@link #moved}) and stores it. */
@@ -175,12 +211,7 @@ public final class Sources {
 
     /** The selected source must be active: otherwise the first active one is selected. True when it moved. */
     private static boolean keepSelectedActive(@NonNull SharedPreferences prefs) {
-        String selected;
-        try {
-            selected = prefs.getString(SELECTED, null);
-        } catch (ClassCastException e) {
-            selected = null;
-        }
+        String selected = text(prefs, SELECTED);
         if (selected == null) {
             selected = Provider.AKNIGA.prefValue; // nothing chosen yet: the settings' default, which App applies
         }
@@ -217,6 +248,32 @@ public final class Sources {
         }
         active = Math.max(1, Math.min(order.size(), active));
         return new State(new ArrayList<>(order), active);
+    }
+
+    /**
+     * Pure: {@code s} without the {@code off} sources, the active count less those of them that were active (one at
+     * least). With every source off, {@code s} unchanged: the list is never empty.
+     */
+    @NonNull
+    static State without(@NonNull State s, @NonNull Set<Provider> off) {
+        List<Provider> order = new ArrayList<>(s.order);
+        order.removeAll(off);
+        if (order.isEmpty() || order.size() == s.order.size()) {
+            return s;
+        }
+        List<Provider> active = new ArrayList<>(s.order.subList(0, s.active));
+        active.removeAll(off);
+        return new State(order, Math.max(1, active.size()));
+    }
+
+    /** The text stored under {@code key}; null for none or a value of another type. */
+    @Nullable
+    private static String text(@NonNull SharedPreferences prefs, @NonNull String key) {
+        try {
+            return prefs.getString(key, null);
+        } catch (ClassCastException e) {
+            return null;
+        }
     }
 
     private static void addAll(@NonNull Set<Provider> order, @NonNull String ids) {

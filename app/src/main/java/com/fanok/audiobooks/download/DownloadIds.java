@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -90,7 +92,7 @@ public final class DownloadIds {
 
     /** Lower-case host and path of a stream URL, encoded as {@link #legacyId}; query and fragment dropped. */
     static String streamKey(String url) {
-        String clean = legacyId(url);
+        String clean = legacyId(signedName(url));
         int scheme = clean.indexOf("://");
         if (scheme < 0) return clean;
         String rest = clean.substring(scheme + 3);
@@ -142,8 +144,39 @@ public final class DownloadIds {
         return d;
     }
 
+    /**
+     * {@code url} with the name its site gives its file ({@link SourceParser#mediaFileName}) as the last path
+     * segment, query dropped: a file whose name is its signature; any other URL unchanged.
+     */
+    private static String signedName(String url) {
+        SourceParser site = url == null ? null : siteOf(url);
+        String name = site == null ? null : site.mediaFileName(url);
+        if (name == null || name.isEmpty()) return url;
+        int cut = indexOfAny(url, "?#");
+        String path = cut >= 0 ? url.substring(0, cut) : url;
+        return path.substring(0, path.lastIndexOf('/') + 1) + name;
+    }
+
+    /** The site of each media host asked so far, empty for none: a chapter list asks it of every URL. */
+    private static final Map<String, Optional<SourceParser>> SITES = new ConcurrentHashMap<>();
+
+    /** The site serving {@code url} ({@link Provider#parserOf}), looked up once per host; null for none. */
+    private static SourceParser siteOf(String url) {
+        int scheme = url.indexOf("://");
+        String rest = scheme < 0 ? "" : url.substring(scheme + 3);
+        int end = indexOfAny(rest, "/?#");
+        String host = end < 0 ? rest : rest.substring(0, end);
+        Optional<SourceParser> site = SITES.get(host);
+        if (site == null) {
+            site = Optional.ofNullable(Provider.parserOf(url));
+            SITES.put(host, site);
+        }
+        return site.orElse(null);
+    }
+
     /** The last non-empty path segment of {@code url}, decoded; "" when it has none. */
     static String fileName(String url) {
+        url = signedName(url);
         int cut = indexOfAny(url, "?#");
         String path = cut >= 0 ? url.substring(0, cut) : url;
         int scheme = path.indexOf("://");

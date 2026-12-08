@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 AudioBooks — a free Android app (Java 8 source level, Gradle 8.13, AGP 8.13.2, JDK 17, single module `app`) that
-browses, searches, plays and downloads audiobooks from 42 public catalogue sites. Application id `com.fanok.books`,
+browses, searches, plays and downloads audiobooks from 44 public catalogue sites. Application id `com.fanok.books`,
 Java package `com.fanok.audiobooks`. The UI and much of the design notes are Russian. The owner's rules below
 (browser disguise, build, emulator, git) are mandatory and stay in Russian as written.
 

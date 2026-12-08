@@ -154,7 +154,7 @@ public final class SourceSnapshot {
         if (lines.length != 3 && lines.length != 4) {
             return null;
         }
-        Sources.State state = Sources.parse(lines[0]);
+        Sources.State state = Sources.without(Sources.parse(lines[0]), Sources.disabled());
         Set<String> direct = split(lines[2]);
         return new SourceSnapshot(state.order, state.active, lines[1].isEmpty() ? null : lines[1], direct,
                 lines.length == 4 ? split(lines[3]) : direct);

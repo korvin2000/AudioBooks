@@ -145,7 +145,8 @@ public final class AppProxy {
                         ProxyFinder.targetOf(selected, before), ProxyFinder.targetOf(selected, direct))) {
                     f.recheckSite(); // the proxy is now compared on another site
                 }
-            } else if ((PREF_SOURCE.equals(key) || Sources.PREF.equals(key)) && MODE_AUTO.equals(mode)) {
+            } else if ((PREF_SOURCE.equals(key) || Sources.PREF.equals(key) || Sources.PREF_DISABLED.equals(key))
+                    && MODE_AUTO.equals(mode)) {
                 // the proxy in use is compared on the new site; a spare it serves instead takes the lead
                 ProxyFinder f = finder;
                 if (f != null) {

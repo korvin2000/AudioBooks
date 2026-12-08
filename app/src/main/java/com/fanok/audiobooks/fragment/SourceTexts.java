@@ -398,7 +398,8 @@ public final class SourceTexts {
      * too.
      */
     public static boolean watched(@Nullable String key) {
-        return key == null || Sources.PREF.equals(key) || Sources.SELECTED.equals(key)
+        return key == null || Sources.PREF.equals(key) || Sources.PREF_DISABLED.equals(key)
+                || Sources.SELECTED.equals(key)
                 || AppProxy.PREF_DIRECT.equals(key) || AppProxy.PREF_MODE.equals(key)
                 || ProxyConfig.PREF_TYPE.equals(key) || ProxyConfig.PREF_HOST.equals(key)
                 || ProxyConfig.PREF_PORT.equals(key) || ProxyConfig.PREF_USER.equals(key)

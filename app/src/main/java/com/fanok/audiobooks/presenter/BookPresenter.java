@@ -386,7 +386,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
             getViewState().addToMainScreen(mBookPOJO);
         } else if (itemId == R.id.openSite) {
             Intent browserIntent = new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(mBookPOJO.getUrl()));
+                    Uri.parse(Provider.webUrl(mBookPOJO.getUrl())));
             getViewState().activityStart(browserIntent);
         } else if (itemId == R.id.sleep_timer) {
             Intent sleepIntent = new Intent(mContext, SleepTimerActivity.class);

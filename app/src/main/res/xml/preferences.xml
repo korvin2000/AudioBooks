@@ -264,6 +264,14 @@
             android:persistent="false"
             android:title="@string/sources_count_title" />
 
+        <!-- search.Sources.PREF_DISABLED, stored by SettingsFragment as text: the sites switched off as not working -->
+        <MultiSelectListPreference
+            android:dialogTitle="@string/sources_disabled_title"
+            android:icon="@drawable/ic_sources_disabled"
+            android:key="pref_sources_disabled"
+            android:persistent="false"
+            android:title="@string/sources_disabled_title" />
+
         <ListPreference
             android:defaultValue="@string/abook_value"
             android:dialogTitle="@string/sorce_books"

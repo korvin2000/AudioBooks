@@ -8,6 +8,7 @@ import androidx.annotation.Nullable;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.source.Abmp3;
+import com.fanok.audiobooks.source.Aiaudiobooks;
 import com.fanok.audiobooks.source.Akniga;
 import com.fanok.audiobooks.source.AknigaMe;
 import com.fanok.audiobooks.source.Aknigi24;
@@ -25,6 +26,7 @@ import com.fanok.audiobooks.source.AudioknigiPro;
 import com.fanok.audiobooks.source.AudioknigiTop;
 import com.fanok.audiobooks.source.Audioknigivse;
 import com.fanok.audiobooks.source.Audioknizhka;
+import com.fanok.audiobooks.source.AudioLib;
 import com.fanok.audiobooks.source.Audiomir;
 import com.fanok.audiobooks.source.Aukniga;
 import com.fanok.audiobooks.source.BazaKnig;
@@ -163,7 +165,11 @@ public enum Provider {
     MDS(Mds.SERVER, "Модель для сборки", "mds", "search_mds", 40, "Mds",
             Mds.INDEX, Mds.GENRES, Mds.AUTHORS, Mds.READERS, new Mds()),
     STAROERADIO(Staroeradio.SERVER, "Старое радио", "staroeradio", "search_staroeradio", 41, "Staroeradio",
-            Staroeradio.INDEX, Staroeradio.GENRES, Staroeradio.AUTHORS, Staroeradio.READERS, new Staroeradio());
+            Staroeradio.INDEX, Staroeradio.GENRES, Staroeradio.AUTHORS, Staroeradio.READERS, new Staroeradio()),
+    AIAUDIOBOOKS(Aiaudiobooks.SERVER, "AIaudiobooks", "aiaudiobooks", "search_aiaudiobooks", 42, "Aiaudiobooks",
+            Aiaudiobooks.INDEX, Aiaudiobooks.GENRES, Aiaudiobooks.AUTHORS, Aiaudiobooks.READERS, new Aiaudiobooks()),
+    AUDIO_LIB(AudioLib.SERVER, "Audio-Lib", "audio_lib", "search_audio_lib", 43, "AudioLib",
+            AudioLib.INDEX, AudioLib.GENRES, AudioLib.AUTHORS, AudioLib.READERS, new AudioLib());
 
     /** {@code https://host} without a trailing slash. */
     public final String server;
@@ -347,6 +353,12 @@ public enum Provider {
     public static SourceParser parserOf(String url) {
         Provider provider = ofUrl(url);
         return provider == null ? null : provider.parser;
+    }
+
+    /** {@code url} as its site's {@link SourceParser#webUrl} gives it to a browser; any other link unchanged. */
+    public static String webUrl(String url) {
+        SourceParser parser = parserOf(url);
+        return parser == null ? url : parser.webUrl(url);
     }
 
     /** The provider for a {@code Consts.SOURCE_*} id, or null. */

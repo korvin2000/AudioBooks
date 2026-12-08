@@ -29,7 +29,7 @@ public class SourceSnapshotTest {
 
     @Test
     public void theTextIsReadBack() {
-        List<Provider> order = new ArrayList<>(Arrays.asList(Provider.values()));
+        List<Provider> order = new ArrayList<>(Sources.all()); // a snapshot holds no disabled site
         Collections.reverse(order);
         SourceSnapshot snapshot = new SourceSnapshot(order, 5, Provider.BIBLUS.prefValue,
                 new HashSet<>(Arrays.asList(Provider.AKNIGA.prefValue, Provider.OTRUB.prefValue)));

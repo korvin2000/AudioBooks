@@ -643,11 +643,12 @@ public class SourceCardFragment extends Fragment {
         List<Provider> order = Sources.all();
         int index = order.indexOf(provider);
         int active = Sources.activeCount();
-        boolean isActive = index < active;
+        boolean isActive = index >= 0 && index < active; // -1: a disabled site, in no list
 
         badgeCatalog.setVisibility(provider == Provider.current() ? View.VISIBLE : View.GONE);
         renderResponse(context, SourceHealth.last(prefs).get(provider));
         renderVpn(context, info, region);
+        openCatalog.setVisibility(index < 0 ? View.GONE : View.VISIBLE);
         openCatalog.setText(isActive ? R.string.sources_open_catalog : R.string.sources_enable_and_open);
         renderActive(order, index, active);
         renderPosition(order, index);
@@ -655,7 +656,8 @@ public class SourceCardFragment extends Fragment {
         renderRegions(view, info, region);
         for (Map.Entry<Provider, TextView> entry : relatedStates.entrySet()) {
             int position = order.indexOf(entry.getKey()) + 1;
-            entry.getValue().setText(getString(position <= active ? R.string.sources_related_active
+            entry.getValue().setText(position == 0 ? getString(R.string.sources_related_disabled)
+                    : getString(position <= active ? R.string.sources_related_active
                     : R.string.sources_related_inactive, position));
         }
     }
@@ -690,11 +692,12 @@ public class SourceCardFragment extends Fragment {
      * cannot be switched off. The meter shows the count and this site's cell.
      */
     private void renderActive(@NonNull List<Provider> order, int index, int active) {
-        boolean isActive = index < active;
+        boolean isActive = index >= 0 && index < active;
         boolean only = isActive && active == 1;
         setChecked(activeSwitch, isActive, activeListener);
-        activeSwitch.setEnabled(!only);
-        activeSummary.setText(only ? getString(R.string.sources_active_only) : isActive
+        activeSwitch.setEnabled(!only && index >= 0);
+        activeSummary.setText(index < 0 ? getString(R.string.sources_active_disabled)
+                : only ? getString(R.string.sources_active_only) : isActive
                 ? getString(R.string.sources_active_on, index + 1, active)
                 : getString(R.string.sources_active_off, active + 1));
 
@@ -711,9 +714,10 @@ public class SourceCardFragment extends Fragment {
     }
 
     private void renderPosition(@NonNull List<Provider> order, int index) {
-        positionSummary.setText(getString(R.string.sources_position_value, index + 1, order.size()));
+        positionSummary.setText(index < 0 ? getString(R.string.sources_position_none)
+                : getString(R.string.sources_position_value, index + 1, order.size()));
         enable(positionUp, index > 0);
-        enable(positionDown, index < order.size() - 1);
+        enable(positionDown, index >= 0 && index < order.size() - 1);
         positionUp.setContentDescription(getString(R.string.sources_position_up, Math.max(1, index)));
         positionDown.setContentDescription(getString(R.string.sources_position_down,
                 Math.min(order.size(), index + 2)));
@@ -924,7 +928,8 @@ public class SourceCardFragment extends Fragment {
     }
 
     private void showPositionSheet() {
-        if (getChildFragmentManager().findFragmentByTag(SourcePositionSheet.TAG) == null) {
+        if (Sources.all().contains(provider) && Sources.all().size() > 1
+                && getChildFragmentManager().findFragmentByTag(SourcePositionSheet.TAG) == null) {
             SourcePositionSheet.newInstance(provider).show(getChildFragmentManager(), SourcePositionSheet.TAG);
         }
     }

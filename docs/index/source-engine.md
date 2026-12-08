@@ -7,7 +7,7 @@ the full contract is [docs/howto.md](../howto.md) § "Adding an audiobook site" 
 
 ## Shape
 
-There is **no data-driven engine**: every site is a hand-written Java adapter (`SourceParser`), 42 of them, each a row
+There is **no data-driven engine**: every site is a hand-written Java adapter (`SourceParser`), 44 of them, each a row
 of the enum `search/Provider`. `assets/sources/<id>/` holds only the site's card for the UI. Models fetch a page
 through the adapter's `fetch`, pass the `Document` (HTML, or `net/JsonPage` for JSON sites) to the adapter's pure
 parse methods and get a `ProviderPage` or POJOs back. Everything that differs between sites is a `SourceParser`
@@ -19,15 +19,15 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
 
 | Piece | Role |
 |---|---|
-| `SourceParser` | The contract: 6 abstract methods (`listing`, `pageUrl`, `genres`, `searchUrl`, `description`, `tracks`) + ~45 defaults (network hooks `cookies`/`userAgent`/`postsPages`/`http2`/`hosts`/`referer`/`refererHosts`/`timeoutMs`, sorts and periods, people, search, series, comments, other narrations, other sites, `downloadsSharedFiles`) |
+| `SourceParser` | The contract: 6 abstract methods (`listing`, `pageUrl`, `genres`, `searchUrl`, `description`, `tracks`) + ~45 defaults (network hooks `cookies`/`userAgent`/`postsPages`/`http2`/`hosts`/`referer`/`refererHosts`/`timeoutMs`, sorts and periods, people, search, series, comments, other narrations, other sites, `downloadsSharedFiles`, `mediaFileName`, `webUrl`) |
 | `Sort` | Enum of every Order-menu sort (menu id, title, label, back-stack tag) |
 | `Html` | `each`/`cards`/`rows` skip a broken item and keep the page; `lastPage`, `text`, `href`, `imgSrc`, `labelled`, `paragraphs` |
 | `Json` | Lenient Gson reads (missing = `""`/0); a wrong shape is `IllegalStateException` |
 | `Players` | Player-script JSON, XSPlayer (shared rule: a first `litres.ru` track → `FragmentOnlyException`, nothing to play with `blocked` → `BookRemovedException`; `mp3_url_prefix` needed only for relative files), Playerjs (inline, by URL, keyed `#2`; an encoded `#2`/`go.php` file decoded first; a single media file = one chapter, not fetched; DLE «audiobook-player» `[data-tracks]` read as its inline list), the `Chapters` builder |
 | `Dle` | DataLife Engine sites: sorts as POST forms, `/page/N/` paging, search URL, news id, `videoOnly` |
 | `CryptoJs`, `PageScripts` | CryptoJS-compatible AES (akniga, golosknig); runs a site's own scripts in a hidden WebView (akniga's passphrase) |
-| Shared engines | Configured by a `Site` object, never by host checks: `Abmp3Engine` (`Abmp3`, `AudioKnigaBiz`, `BazaKnigInfo`), `Lis10book` (`Knizhin`), `Yakniga` (`TwoKnigi`; GraphQL), `Aukniga` (`Aubook`) |
-| Adapters | DLE single-site (`AknigXyz`, `Audioboo`, `Audiokniga*`, `Audioknigi*`, `Audiomir`, `BazaKnig`, `Bookish`, `FourRead`, `SlushatKnigi`, `Slushkin`, …), other HTML (`Akniga`, `Knigavuhe`, `Izibuk`/`Biblus`/`Otrub`, `Knigoblud`, `Golosom`, `Uknig`, `Poleknig`, `Golosknig`, `Aknigi24`, `Audiobook24`, `Staroeradio`, `Mds`), JSON APIs (`AknigaMe`, `Bookinfo`) |
+| Shared engines | Configured by a `Site` object, never by host checks: `Abmp3Engine` (`Abmp3`, `AudioKnigaBiz`, `BazaKnigInfo`), `Lis10book` (`Knizhin`, `AudioLib`), `Yakniga` (`TwoKnigi`; GraphQL), `Aukniga` (`Aubook`) |
+| Adapters | DLE single-site (`AknigXyz`, `Audioboo`, `Audiokniga*`, `Audioknigi*`, `Audiomir`, `BazaKnig`, `Bookish`, `FourRead`, `SlushatKnigi`, `Slushkin`, …), other HTML (`Akniga`, `Knigavuhe`, `Izibuk`/`Biblus`/`Otrub`, `Knigoblud`, `Golosom`, `Uknig`, `Poleknig`, `Golosknig`, `Aknigi24`, `Audiobook24`, `Staroeradio`, `Mds`, `Aiaudiobooks`), JSON APIs (`AknigaMe`, `Bookinfo`) |
 | `org.jsoup.helper.OkHttpExecutor` | Sends a site's pages over HTTP/2 through the app's OkHttp when `http2()` is true (today only `SlushatKnigi`). Lives in jsoup's package because the contract is package-private; tied to jsoup 1.21.2 |
 
 ## Flows
@@ -73,7 +73,7 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
   a copy).
 - **Adapters are "stateless" but some hold process-wide state:** learned DLE category ids (`AknigXyz`,
   `AudioknigiCc`, `Bookish`, `BazaKnig`), audioboo's Cloudflare clearance, slushat-knigi's check cookie, akniga's
-  passphrases (in prefs). Request order matters there (`AknigXyz`: plain GET until the category id is known, then
+  passphrases (in prefs), aiaudiobooks' search index (re-read after an hour, its `max-age`). Request order matters there (`AknigXyz`: plain GET until the category id is known, then
   POST).
 - **Enum rules:** an adapter's constructor must not touch `Provider`; a mirror row points to a row declared above it.
   Never reuse a `sourceId` or rename `folder`, `prefValue` or `prefKey` (all persisted; `prefKey` is the per-site
@@ -85,7 +85,9 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
   content access off, no JavaScript interface) — keep it isolated.
 - **Sort URLs are keys:** `Dle.fetch` POSTs any URL carrying `dlenewssortby`; the app URL stays the cache and
   back-stack key. API sites rewrite URLs in `fetch` (`Yakniga` → GraphQL POST, invented `AUTHORS`/`READERS` URLs;
-  `Lis10book`, `Bookinfo` map public URLs to API URLs).
+  `Lis10book`, `Bookinfo` map public URLs to API URLs). A site that searches only in its own page script gets the
+  search done on the device: `Aiaudiobooks.searchUrl` is a synthetic `/search-index.json?q=…&page=N` (authors
+  `?in=authors&q=…`), whose `fetch` matches and slices the site's downloaded index (`find`) into a small JSON page.
 - Parsers log through `java.util.logging` (unit-tested paths must not call `android.util.Log`).
 - `Abmp3`'s static `parse*` methods are test seams over a private instance, not a second parser. Audioboo's drawer
   uses the index URL for all four sections on purpose.
@@ -106,7 +108,7 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
 
 ## Tests
 
-`app/src/test/java/com/fanok/audiobooks/source/` (65 classes). Cross-site: `SourceContractTest` (every row, no
+`app/src/test/java/com/fanok/audiobooks/source/` (67 classes). Cross-site: `SourceContractTest` (every row, no
 fixtures: deep-link host, page 2, sorts stay on host, period round trips, search paging, network hosts, timeout,
 folder), `SourceParserDefaultsTest`, `SortTest`, `JsonTest`, `PlayerjsKeyedTest`. Per site: `<Site>Test` on fixtures;
 older sites also `<Site>MenuTest` (pins the Order menu to the pre-refactor menus). Helpers: `BookPageFixtures`
@@ -114,7 +116,7 @@ older sites also `<Site>MenuTest` (pins the Order menu to the pre-refactor menus
 `LiveDumpTest` (real sites; skipped unless `LIVE_DUMP_DIR` is set).
 
 Fixtures: `app/src/test/resources/fixtures/<site-kebab-case>/<kind>[-<detail>]-p<N>.html|json`
-(`listing-index-p1.html`, `search-1984-p1.html`, `book.html`, `playlist.json`). 44 folders: baza-knig.top has both
+(`listing-index-p1.html`, `search-1984-p1.html`, `book.html`, `playlist.json`). 46 folders: baza-knig.top has both
 `bazaknig/` and `baza-knig/`; `fantlab/` belongs to `search/Narrators`.
 
 One class: `.\gradlew.bat :app:testDebugUnitTest --tests "com.fanok.audiobooks.source.UknigTest"` (see CLAUDE.md for

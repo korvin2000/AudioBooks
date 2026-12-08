@@ -4,23 +4,23 @@ A compact index over the detailed plans in `tasks/`; it does not replace them. W
 [SPEC.md](SPEC.md). Which document is which: [docs/index/docs-map.md](docs/index/docs-map.md). Update this file when
 a workstream starts, ships or is dropped, and when the owner decides something about scope.
 
-**Now:** `master` is at `v8.6.6` (versionCode 122, 2026-12-08), released through the Release workflow, with no
-feature work in flight; merged after it (not released yet): fixes from the access review `findings-codex.md`, a 429
-of Lis10book's optional «similar» no longer holds up the playlist, the region is re-checked on another network, the battery
-question at most once a process, a book screen's player shows no other book's chapter, Bookinfo's text books are told
-as having no audio (rest in `tasks/open-issues.md`). 8.6.6: access and fault tolerance of the sources (slushkin's new player, knigavuhe's renamed
-cards, sold fragments told as such with «Слушать фрагмент», 404/410 told, per-item robustness), the network (20 s page
-timeout, route-change reset, device route after dead proxies, downloads on a new network, region re-check on a VPN
-toggle), «Найти в других источниках» in the book's failure dialog, the friends network's proxy route following the
-proxy in use, the updater's quick retry and due check on return. Whether a release reached the mirror, Yandex Disk
-and 4pda is not verifiable from the repository. Next release number and scope: the owner's call.
+**Now:** `master` is at `v8.7` (versionCode 123, 2026-12-08), released through the Release workflow, with no
+feature work in flight. 8.7: two new sources, aiaudiobooks.org (AI-voiced; search over its downloaded index; a new
+«По автору» sort) and audio-lib.club (the Lis10book engine), 44 in all; «Отключённые источники» in the settings (empty by
+default); audioknizhka.org works again (its bare host answers 500, pages go to `www.`); downloads keep files whose name is
+their signature (`SourceParser.mediaFileName`); the automatic proxy depends on no single site or control server (a
+chain of sites with the dead ones passed over, control servers written off and asked by recency); and the fixes merged
+after 8.6.6: the access review `findings-codex.md`, a 429 of Lis10book's optional «similar», the region re-checked on
+another network, the battery question once a process, a book screen's own chapter, Bookinfo's text books (rest in
+`tasks/open-issues.md`). patephone.com was rejected: a paid store, fragments only. Whether a release reached the mirror,
+Yandex Disk and 4pda is not verifiable from the repository. Next release number and scope: the owner's call.
 
 ## Workstreams
 
 | Workstream | State | Detail | Open |
 |---|---|---|---|
 | Source engine (adapters instead of site branches) | Done, accepted 30 Oct 2026 | `tasks/plan.md` §12, `tasks/todo.md` (status table) | T09 cancellable page transport; T11 remainder: a shared limit for search paging and retries ("on other sites" is now 6 sites at a time with partial results); T12 split of duration/metrics/cover; no re-check of region or site health on a network change |
-| New sites | 42 rows: 13 original, +10 in 8.0, +6 (T23), +13 in 8.5 (T24) | `tasks/plan.md` §12.13–12.14, `docs/howto.md` | Per-release limits and unverified items: `tasks/open-issues.md` |
+| New sites | 44 rows: 13 original, +10 in 8.0, +6 (T23), +13 in 8.5 (T24), +2 in 8.7 (aiaudiobooks.org, audio-lib.club). patephone.com rejected: a paid store, fragments only. audioknizhka.org fixed (its bare host answers 500; pages go to www.); «Отключённые источники» in the settings | `tasks/plan.md` §12.13–12.14, `docs/howto.md` | Per-release limits and unverified items: `tasks/open-issues.md` |
 | Search rework | Stages 0–3, the work/narration grouping of stage 4 and local scope 5a are implemented; slow-source handling and the short-429 retry are in code | `tasks/search-plan.md` §3 | Device check (phone, TV, themes, big font); response cache + one-URL ABMP3; "В вашей библиотеке"; the "Озвучки и сайты" sheet; the site-error sheet |
 | Cloud sync | Shipped (Google Drive, Yandex Disk) | `docs/cloud-sync.md` | `tasks/cloud-sync.md` is stale history |
 | Friends network | Stages 1–4 (8.6.3–8.6.4) and messages, notifications, tabs (8.6.5) shipped. Relay, protocol guide and reference code are a separate project, `C:\work2000\p2p` | `docs/friends-network.md` (both projects, contract), `tasks/friends-network.md` (spec), `-progress.md` (log), `-open-problems.md` | Personal box on the user's Yandex Disk; friends of friends; relay delete operation; a test network; second door; Yandex Disk on white-list mobile networks; **no 8.6.5 feature checked on a real device**; unknown whether the MSG-aware relay build was uploaded; the p2p folder has no commits and no remote (backup is the owner's call); the p2p docs lag (listed in `docs/friends-network.md`) |

@@ -24,6 +24,7 @@ import androidx.appcompat.app.AlertDialog;
 import com.fanok.audiobooks.R;
 import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.pojo.BookPOJO;
+import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.util.DeletionPlanner;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,8 @@ final class BookLinks {
 
     /** The menu of the book's link; an imported book has no real link, so it only offers to open one. */
     static void show(@NonNull Activity a, @NonNull BookPOJO book) {
-        String url = Url.canonical(book.getUrl()); // a former host is shared as the current one
+        // a former host is shared as the current one, a failing one as the site's working one
+        String url = Provider.webUrl(Url.canonical(book.getUrl()));
         List<Integer> items = new ArrayList<>();
         if (!DeletionPlanner.isImportedBook(url)) {
             items.add(R.string.book_link_send);

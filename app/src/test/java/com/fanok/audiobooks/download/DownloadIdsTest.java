@@ -308,4 +308,27 @@ public class DownloadIdsTest {
 
         assertNull(DownloadIds.renewedUrl(entries.get(0).legacyId, signed("c001", "old"), fresh, entries));
     }
+
+    /**
+     * audio-lib.club signs the file name itself ({@code /api/s/<base64 "<chapter id>.<expiry>">.<signature>}, new at
+     * every playlist read): its chapter id names the file, so a fresh list keeps a finished download and renews one
+     * under way, while another chapter's token at the same place is another file.
+     */
+    @Test
+    public void aFileNamedByItsSignatureIsKnownByTheSitesOwnName() {
+        String book = "https://audio-lib.club/book/vojny/";
+        String api = "https://audio-lib.club/api/s/";
+        String old = api + "Y214ZXAxcWpsMDAwMm1vbWs2YWJoODBzbC4xNzk2NzYzMjI5MjY3.xW5wEQ9nEJ";
+        String fresh = api + "Y214ZXAxcWpsMDAwMm1vbWs2YWJoODBzbC4xNzk2NzgzMzMzMzMz.Dc3wF0AZYR";
+        String other = api + "Y214eno5cWpsMDAwMm1vbWs2YWJoODBhYS4xNzk2NzYzMjI5MjY3.SXhha9eWUe";
+        List<DownloadIds.Entry> entries = DownloadIds.forBook(book, Collections.singletonList(fresh), null);
+
+        assertEquals("cmxep1qjl0002momk6abh80sl", DownloadIds.fileName(fresh));
+        assertTrue("the same chapter, signed anew", DownloadIds.holdsCurrent(entries.get(0), fresh, old));
+        assertFalse("another chapter at its place", DownloadIds.holdsCurrent(entries.get(0), fresh, other));
+        assertEquals(fresh, DownloadIds.renewedUrl(entries.get(0).id, old, Collections.singletonList(fresh), entries));
+        assertNull(DownloadIds.renewedUrl(entries.get(0).id, other, Collections.singletonList(fresh), entries));
+        // any other site's name is still its last path segment
+        assertEquals("01.mp3", DownloadIds.fileName("https://aiaudiobooks.org/media/books/x/01.mp3?v=1"));
+    }
 }

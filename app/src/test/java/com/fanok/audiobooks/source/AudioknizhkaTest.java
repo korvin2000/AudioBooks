@@ -31,7 +31,9 @@ import java.util.List;
 /** Pages saved from audioknizhka.org on 2026-11-21 (see src/test/resources/fixtures/audioknizhka). */
 public class AudioknizhkaTest {
 
-    private static final String S = Audioknizhka.SERVER;
+    /** The bare host the site's own links name; its pages are asked from {@link #W} ({@link Audioknizhka#onWww}). */
+    private static final String S = "https://audioknizhka.org";
+    private static final String W = Audioknizhka.SERVER;
     private static final String BOOK = S + "/detektiv/41978-poslednij-den-goda-obuhova-lena.html";
     private static final String OLD_BOOK = S + "/skazki/18059-dikij-robot.html";
     private static final String AUTHOR = S + "/xfsearch/author/%D0%BE%D0%B1%D1%83%D1%85%D0%BE%D0%B2%D0%B0"
@@ -63,9 +65,10 @@ public class AudioknizhkaTest {
 
     @Test
     public void drawerUrls() {
-        assertEquals(S + "/", Audioknizhka.INDEX);
-        assertEquals(S + "/", Audioknizhka.GENRES);
-        assertEquals(S + PeopleIndex.AUTHORS, Audioknizhka.AUTHORS);
+        assertEquals("https://www.audioknizhka.org", W);
+        assertEquals(W + "/", Audioknizhka.INDEX);
+        assertEquals(W + "/", Audioknizhka.GENRES);
+        assertEquals(W + PeopleIndex.AUTHORS, Audioknizhka.AUTHORS);
         assertNull(Audioknizhka.READERS);
     }
 
@@ -87,8 +90,9 @@ public class AudioknizhkaTest {
         assertTrue(parser.sorts(S + "/roman/").isEmpty());
         assertTrue(parser.sorts(AUTHOR).isEmpty());
         assertTrue(parser.sorts(search("Обухова", 1)).isEmpty());
-        assertEquals(S + "/", parser.sortUrl(Sort.NEW, S + "/"));
-        assertEquals(S + "/top.html", parser.sortUrl(Sort.POPULAR, S + "/"));
+        assertEquals(W + "/", parser.sortUrl(Sort.NEW, S + "/"));
+        assertEquals(W + "/top.html", parser.sortUrl(Sort.POPULAR, S + "/"));
+        assertEquals("the www index sorts too", menu, parser.sorts(W + "/page/2/"));
         for (Sort sort : Sort.values()) {
             if (sort != Sort.NEW && sort != Sort.POPULAR) {
                 assertNull(sort.name(), parser.sortUrl(sort, S + "/"));
@@ -104,9 +108,23 @@ public class AudioknizhkaTest {
         assertFalse(parser.listsDuration(Audioknizhka.TOP));
     }
 
+    /** The bare host answers every page with HTTP 500 since 2026-12; www serves them. */
+    @Test
+    public void pagesOfTheBareHostAreAskedFromWww() {
+        assertEquals(W + "/detektiv/1-a.html", Audioknizhka.onWww(S + "/detektiv/1-a.html"));
+        assertEquals(W + "/", Audioknizhka.onWww("http://audioknizhka.org/"));
+        assertEquals(W + "?x=1", Audioknizhka.onWww(S + "?x=1"));
+        assertEquals(W + "/page/2/", Audioknizhka.onWww(W + "/page/2/"));
+        assertEquals("another host", "https://audioknizhka.org.evil/", Audioknizhka.onWww("https://audioknizhka.org.evil/"));
+        assertEquals("a browser gets www too", W + "/detektiv/1-a.html",
+                com.fanok.audiobooks.search.Provider.webUrl(S + "/detektiv/1-a.html"));
+        assertEquals("a restored bare top is the top", parser.sorts(Audioknizhka.TOP), parser.sorts(S + "/top.html"));
+        assertEquals(S + "/top.html", parser.pageUrl(S + "/top.html", 2));
+    }
+
     @Test
     public void searchIsTheDleGet() {
-        assertEquals(S + "/index.php?do=search&subaction=search&story=%D0%9E%D0%B1%D1%83%D1%85%D0%BE%D0%B2%D0%B0"
+        assertEquals(W + "/index.php?do=search&subaction=search&story=%D0%9E%D0%B1%D1%83%D1%85%D0%BE%D0%B2%D0%B0"
                 + "&search_start=2&result_from=11&full_search=0", search("Обухова", 2));
         assertNull(parser.searchUrl(SearchUrls.Category.AUTHORS, "Обухова", 1));
         assertNull(parser.searchUrl(SearchUrls.Category.PERFORMERS, "Обухова", 1));
@@ -168,7 +186,8 @@ public class AudioknizhkaTest {
         BookPOJO first = top.items.get(0);
         assertEquals(OLD_BOOK, first.getUrl());
         assertEquals("Дикий робот", first.getName());
-        assertEquals(S + "/uploads/posts/2025-11/690a1b824a542.jpg", first.getPhoto());
+        assertEquals("relative: on the page's host", W + "/uploads/posts/2025-11/690a1b824a542.jpg",
+                first.getPhoto());
         assertEquals(S + "/bojar-anime/6251-ne-tak-vospitan.html", top.items.get(49).getUrl());
         assertEquals("Не так воспитан", top.items.get(49).getName());
     }

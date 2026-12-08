@@ -108,6 +108,9 @@ variant. Ids mix legacy names (`name_curent`, `dowland`, `liner_nav_view`) with 
   `"startFragment"`). Misspelled Java symbols (`…Addapter`) are not stored data, but are not renamed in passing.
 - Custom views are referenced by class name in XML: `SliderPreference`, `FairRow`, `SourceSegmentsView`,
   `AnalogController`, `TvSeekBar`, `SpectrumView` — a rename must touch the XML.
+- A disabled site (`Sources.PREF_DISABLED`, «Отключённые источники», a non-persistent `MultiSelectListPreference`
+  that `SettingsFragment` stores through `Sources.setDisabled`) is in no source list; its card, reached from a book
+  or a related site, has index -1 in `Sources.all()`: no catalog button, a dead switch and place, related «отключён».
 - Some Russian strings are hardcoded in Java (`BookActivity`, `ClearSavedActivity`).
 - The TV side menu has no «Источники» entry while sw720dp has one (intent unknown). `adapter/ClearSavedAdapter`
   (which inflates `clear_saved_recycler_item`) and `menu/confirm_options_menu` have no callers found (probably dead;
