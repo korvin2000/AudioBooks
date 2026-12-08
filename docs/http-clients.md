@@ -191,7 +191,8 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 - Rate limits: a 429 with `Retry-After` marks the host in `LIMITED_UNTIL`; requests are refused locally until then
   (`net/RateLimitedException`, surfaced as `ProviderPage.Status.RATE_LIMITED`) or until the route changes
   (`SiteHttp.clearLimits` from `AppProxy.routeChanged`; another automatic proxy, `AppProxy.autoProxyChanged`, clears
-  only the hosts that take it).
+  only the hosts that take it). An optional extra of a page (`SiteHttp.optionalJson`: Lis10book/Knizhin similar books)
+  neither sets the wait nor reports its 429 to the automatic proxy, so the book's playlist still goes.
 - Challenges: `CookesExeption` → `ProviderPage.Status.BLOCKED` with `ProviderPage.challenge` → UI message
   `R.string.site_challenge`, or for sites whose check can be passed in a browser (`ActivityCookies.passes(provider)`:
   audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`). A plain

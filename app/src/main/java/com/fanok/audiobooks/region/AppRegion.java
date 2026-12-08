@@ -34,7 +34,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The region of the user's connection ({@link Region}): checked once per process {@link #START_DELAY_S} after the
- * app starts ({@link #start}, like the update check), on a thread of its own, by {@link RegionCheck}; the result is
+ * app starts ({@link #start}, like the update check) and again when the network changes ({@link #networkChanged}),
+ * on a thread of its own, by {@link RegionCheck}; the result is
  * kept in the settings ({@link #last}) and logged, and a found region sets the default routes of the sources
  * ({@link AppProxy#applyRegionDefaults}). The requests bypass the app's proxy ({@link DirectNet}); a system
  * VPN, which an app cannot bypass, gives the VPN's region, and the result says so.
@@ -55,6 +56,9 @@ public final class AppRegion {
     private static Boolean checkedVpn;
     private static boolean rechecking;
     private static boolean vpnNow;
+    /** Another default network came that no check has seen yet ({@link #networkMoved}); whether the latest is validated. */
+    private static boolean moved;
+    private static boolean validatedNow;
 
     private AppRegion() {
     }
@@ -65,6 +69,7 @@ public final class AppRegion {
             return;
         }
         started = true;
+        rechecking = true; // what the network does meanwhile waits for this check
         Context app = context.getApplicationContext();
         ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread thread = new Thread(r, "region");
@@ -73,7 +78,7 @@ public final class AppRegion {
         });
         worker.schedule(() -> {
             try {
-                check(app);
+                runCheck(app, false);
             } finally {
                 worker.shutdown();
             }
@@ -81,29 +86,58 @@ public final class AppRegion {
     }
 
     /**
-     * The default network has a VPN or not ({@code vpn}): when that differs from what the last check saw, the region
-     * (and so the routes the sources take by default) may differ too, and it is checked again once. Main thread.
+     * Another default network came (Wi-Fi ↔ mobile, another Wi-Fi) or the default one went: Wi-Fi behind a router's
+     * VPN or abroad and a mobile network or roaming leave the country differently, so the region is checked again once
+     * the next network is validated ({@link #networkChanged}); a network never validated is not checked, where the
+     * check would fall back to the SIM or the time zone. Main thread.
      */
-    public static void vpnChanged(@NonNull Context context, boolean vpn) {
+    public static void networkMoved() {
+        moved = true;
+        validatedNow = false; // until the new network's own capabilities say so
+    }
+
+    /**
+     * The state of the default network: a VPN or not ({@code vpn}), validated or not. When the VPN differs from what
+     * the last check saw, or another network came ({@link #networkMoved}) and is validated, the region (and so the
+     * routes the sources take by default) may differ too, and it is checked again once. Main thread.
+     */
+    public static void networkChanged(@NonNull Context context, boolean vpn, boolean validated) {
         vpnNow = vpn;
-        RegionCheck.Result last = last(context);
-        if (!started || rechecking || last == null || last.vpn == vpn || Boolean.valueOf(vpn).equals(checkedVpn)) {
+        validatedNow = validated;
+        if (!started || rechecking) {
+            return;
+        }
+        RegionCheck.Result last = last(context); // none: the start's check failed, a validated network checks again
+        boolean vpnChanged = last != null && last.vpn != vpn && !Boolean.valueOf(vpn).equals(checkedVpn);
+        if (!vpnChanged && !(moved && validated)) {
             return;
         }
         checkedVpn = vpn;
+        if (validated) {
+            moved = false; // a check on a network not validated yet leaves the move for later
+        }
         rechecking = true;
         Context app = context.getApplicationContext();
-        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-        new Thread(() -> {
-            try {
-                check(app);
-            } finally {
-                main.post(() -> {
-                    rechecking = false;
-                    vpnChanged(app, vpnNow); // the VPN went or came again meanwhile: that state is checked too
-                });
-            }
-        }, "region").start();
+        new Thread(() -> runCheck(app, true), "region").start();
+    }
+
+    /**
+     * One check on this worker, then, on the main thread, what the network did meanwhile ({@link #networkChanged}).
+     * When the start's check got the region from no network (offline then), it is made again once a network is
+     * validated; a re-check that got none is not repeated before the next move.
+     */
+    private static void runCheck(@NonNull Context app, boolean recheck) {
+        boolean told = false;
+        try {
+            told = check(app, recheck);
+        } finally {
+            boolean again = !told && !recheck;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                rechecking = false;
+                moved |= again;
+                networkChanged(app, vpnNow, validatedNow);
+            });
+        }
     }
 
     /** The result of the last check; null before the first one. */
@@ -120,8 +154,12 @@ public final class AppRegion {
         }
     }
 
-    /** One check, on the worker; never throws. */
-    private static void check(@NonNull Context app) {
+    /**
+     * One check, on the worker; never throws. True when the network told the region (a service, the IP table). A
+     * re-check that only guessed from the device (mobile network, SIM, time zone) keeps the last result and routes: on
+     * a network that answers nothing, a guess could take a working route from a source.
+     */
+    private static boolean check(@NonNull Context app, boolean recheck) {
         long began = SystemClock.elapsedRealtime();
         List<String> failed = new ArrayList<>();
         DirectNet net = new DirectNet();
@@ -130,9 +168,14 @@ public final class AppRegion {
             result = RegionCheck.run(device(app), net, () -> table(app), failed);
         } catch (RuntimeException e) {
             Log.w(TAG, "Region check failed", e);
-            return;
+            return false;
         } finally {
             net.close();
+        }
+        boolean told = result.source == RegionCheck.Source.SERVICE || result.source == RegionCheck.Source.IP_TABLE;
+        if (recheck && !told) {
+            Log.i(TAG, "Re-check told nothing (" + result + "), the last result stays");
+            return false;
         }
         PreferenceManager.getDefaultSharedPreferences(app).edit()
                 .putString(PREF_REGION, result.region.name())
@@ -152,6 +195,7 @@ public final class AppRegion {
                 Log.w(TAG, "Region routes not applied", e);
             }
         }
+        return told;
     }
 
     /** The table, read in place: about 3 KB at open, then at most one block of 512 bytes a lookup. */

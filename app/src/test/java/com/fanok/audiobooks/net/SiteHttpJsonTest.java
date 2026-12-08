@@ -44,6 +44,8 @@ public class SiteHttpJsonTest {
                 "<html><head><title>Just a moment...</title></head></html>"});
         answers.put("/error", new String[]{"500 Internal Server Error", "application/json", "{\"error\":\"down\"}"});
         answers.put("/broken", new String[]{"200 OK", "application/json", "{\"items\":["});
+        answers.put("/limited", new String[]{"429 Too Many Requests", "application/json", "{\"error\":\"slow\"}",
+                "Retry-After: 60" + CRLF});
         server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         base = "http://127.0.0.1:" + server.getLocalPort();
         new Thread(this::serve).start();
@@ -62,6 +64,7 @@ public class SiteHttpJsonTest {
                 byte[] body = answer[2].getBytes(StandardCharsets.UTF_8);
                 OutputStream out = client.getOutputStream();
                 out.write(("HTTP/1.1 " + answer[0] + CRLF + "Content-Type: " + answer[1] + "; charset=UTF-8" + CRLF
+                        + (answer.length > 3 ? answer[3] : "")
                         + "Content-Length: " + body.length + CRLF + "Connection: close" + CRLF + CRLF)
                         .getBytes(StandardCharsets.ISO_8859_1));
                 out.write(body);
@@ -77,6 +80,20 @@ public class SiteHttpJsonTest {
     @After
     public void stop() throws IOException {
         server.close();
+        String local = com.fanok.audiobooks.Url.hostOf(base);
+        SiteHttp.clearLimits(local::equals); // the loopback host other tests' servers share
+    }
+
+    /** A 429 of an optional extra (a book's similar books) leaves its host free; one of a page's own request does not. */
+    @Test
+    public void anOptional429LeavesTheHostFree() {
+        String host = com.fanok.audiobooks.Url.hostOf(base);
+        assertThrows(RateLimitedException.class, () -> SiteHttp.optionalJson(SiteHttp.connect(base + "/limited")));
+        assertEquals(0, SiteHttp.limitedFor(host, System.currentTimeMillis()));
+        assertThrows(RateLimitedException.class, () -> SiteHttp.getJson(base + "/limited"));
+        assertTrue(SiteHttp.limitedFor(host, System.currentTimeMillis()) > 0);
+        assertThrows("a wait asked for before holds for the optional one too", RateLimitedException.class,
+                () -> SiteHttp.optionalJson(SiteHttp.connect(base + "/books")));
     }
 
     @Test

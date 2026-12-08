@@ -57,8 +57,10 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    (score, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` → `SearchSnapshot.Store`.
 5. **Region → routes.** `MainActivity` → `AppRegion.start` → after 5 s `RegionCheck.run` (country services → IP table
    by device address/STUN/IP echo → telephony/time zone) → region prefs → `AppProxy.applyRegionDefaults`
-   (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again when a VPN comes or goes
-   (`App`'s network callback → `AppRegion.vpnChanged`). A failed listing →
+   (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again once when a VPN comes or goes,
+   or when another default network is validated (`App`'s network callback → `AppRegion.networkMoved`/`networkChanged`;
+   one check at a time, the start's included); a start that guessed (offline: SIM, time zone) checks again on the first
+   validated network, a re-check that only guessed keeps the last result and routes. A failed listing →
    `BooksPresenter.offerRoute` → `RouteOffer`; a failed try restores the route and its hand-set flag (`AppProxy.setRoute`).
 6. **Policy.** `ParentalControl.isAllowed`: `Genre.allOf(book.getGenre()) ⊆ allowedGenres`. Covers: `OwnCover` →
    `DefaultCover.replaces` → `EmbeddedCover.cached`, else the gradient.
@@ -72,7 +74,8 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   host only; page vs XHR is decided per request by `X-Requested-With`; `Accept-Encoding` is never set. Change the
   fingerprint only in `Consts.USER_AGENT` and `net/BrowserHeaders`, and only when the owner asks (CLAUDE.md).
 - Cookies: no jar write after a cross-host redirect; two separate jars (jsoup `JAR`, `MemoryCookieJar`); both are
-  process-static, as are `LIMITED_UNTIL` (cleared on a route change, its own hosts only), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
+  process-static, as are `LIMITED_UNTIL` (cleared on a route change, its own hosts only; never set by an optional
+  extra, `SiteHttp.optionalJson`), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
 - No cut pages: an oversized body is refused, an interrupted thread raises `InterruptedIOException`, a 503
   `Retry-After` is not stored.
 - Audioboo: pages are POST only (the finder's site check POSTs too); its images are never requested with GET

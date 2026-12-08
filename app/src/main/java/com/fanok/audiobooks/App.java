@@ -638,14 +638,17 @@ public class App extends Application {
                     if (moved) {
                         AppProxy.routeChanged(); // Wi-Fi ↔ mobile, a VPN on or off: no connection of the old one is reused
                     }
+                    if (moved || network == null) {
+                        com.fanok.audiobooks.region.AppRegion.networkMoved(); // the next exit may be in another country
+                    }
                     handoff |= moved;
                     if (internetBack || handoff && run) {
                         handoff = false;
                         retryFailedDownloads(dm, main); // a failed download goes on over the new network too
                     }
                     if (caps != null) {
-                        com.fanok.audiobooks.region.AppRegion.vpnChanged(App.this,
-                                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN));
+                        com.fanok.audiobooks.region.AppRegion.networkChanged(App.this,
+                                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN), nowValidated);
                     }
                 }
             });

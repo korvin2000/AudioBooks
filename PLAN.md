@@ -5,8 +5,9 @@ A compact index over the detailed plans in `tasks/`; it does not replace them. W
 a workstream starts, ships or is dropped, and when the owner decides something about scope.
 
 **Now:** `master` is at `v8.6.6` (versionCode 122, 2026-12-08), released through the Release workflow, with no
-feature work in flight; merged after it (not released yet): fixes from the access review `findings-codex.md` (rest in
-`tasks/open-issues.md`). 8.6.6: access and fault tolerance of the sources (slushkin's new player, knigavuhe's renamed
+feature work in flight; merged after it (not released yet): fixes from the access review `findings-codex.md`, a 429
+of Lis10book's optional «similar» no longer holds up the playlist, the region is re-checked on another network (rest
+in `tasks/open-issues.md`). 8.6.6: access and fault tolerance of the sources (slushkin's new player, knigavuhe's renamed
 cards, sold fragments told as such with «Слушать фрагмент», 404/410 told, per-item robustness), the network (20 s page
 timeout, route-change reset, device route after dead proxies, downloads on a new network, region re-check on a VPN
 toggle), «Найти в других источниках» in the book's failure dialog, the friends network's proxy route following the
