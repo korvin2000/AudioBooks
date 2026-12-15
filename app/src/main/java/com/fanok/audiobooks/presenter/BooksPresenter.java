@@ -70,6 +70,7 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
      * (older versions stored a preset's enum name; {@link ListingFilters.Duration#of(String)} reads both).
      */
     private static final String PREF_DURATION = "listing_duration_filter";
+    private static final String PREF_SERIES_ONLY = "listing_series_only";
     private static final String PREF_GENRE_SORT = "genre_sort";
     private static final String PREF_AUTHOR_SORT = "author_sort";
     private static final String PREF_PERFORMER_SORT = "performer_sort";
@@ -78,7 +79,7 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
     private boolean isRefreshing = false;
     private final int mModelId;
     private final String mSubTitle;
-    /** The cards shown: the cursor's cards that pass the duration filter. */
+    /** The cursor's cards that pass the active filters. */
     private ArrayList<BookPOJO> books;
     private ArrayList<GenrePOJO> genre;
     private ListingCursor<BookPOJO> mBookCursor = new ListingCursor<>(b -> Url.canonical(b.getUrl()));
@@ -90,6 +91,7 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
     private final Context mContext;
     private final Provider mProvider;
     private ListingFilters.Duration mDuration = ListingFilters.Duration.ANY;
+    private boolean mSeriesOnly;
     /** The local order of a genre list ({@link #genre} is the cursor's genres in this order). */
     private GenreSort mGenreSort = GenreSort.NONE;
     /** The genre picks {@link #genre} was last sorted with: a pick made since re-sorts it on return. */
@@ -130,6 +132,7 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
                 mModelBook = new BooksModel();
                 mDuration = ListingFilters.Duration.of(
                         getDefaultSharedPreferences(context).getString(PREF_DURATION, ""));
+                mSeriesOnly = getDefaultSharedPreferences(context).getBoolean(PREF_SERIES_ONLY, false);
                 // idempotent: a URL restored from the fragment arguments already carries the bound
                 mUrl = ListingFilters.withDuration(mProvider, mUrl, mDuration);
                 // baza-knig's URL holds only the absolute date: the kept choice, else one read back from it
@@ -184,6 +187,13 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
     @Override
     public void attachView(BooksView view) {
         super.attachView(view);
+        if (mModelId == Consts.MODEL_BOOKS) {
+            boolean seriesOnly = getDefaultSharedPreferences(mContext).getBoolean(PREF_SERIES_ONLY, false);
+            if (mSeriesOnly != seriesOnly) {
+                mSeriesOnly = seriesOnly;
+                applyBookFilters();
+            }
+        }
         // a listing whose load was cancelled before anything arrived starts again
         if (!isLoading && !cursor().isEnd() && cursor().items().isEmpty()) {
             loadBoks();
@@ -303,8 +313,20 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
             reload();
             return;
         }
-        // the cards are already here: re-filter them, then hunt for more when the filter hid most of them;
-        // a new filter counts every card it shows, not only the ones fetched from now on
+        applyBookFilters();
+    }
+
+    public void toggleSeriesOnly() {
+        if (mModelId != Consts.MODEL_BOOKS) {
+            return;
+        }
+        mSeriesOnly = !mSeriesOnly;
+        getDefaultSharedPreferences(mContext).edit().putBoolean(PREF_SERIES_ONLY, mSeriesOnly).apply();
+        applyBookFilters();
+    }
+
+    /** Re-filter the current cards and count them toward the hunt for matches. */
+    private void applyBookFilters() {
         books = filtered(mBookCursor.items());
         getViewState().showDataBooks(books);
         startHunt(0);
@@ -370,19 +392,21 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
         return ListingFilters.listsDuration(mProvider, mUrl) ? mDuration : ListingFilters.Duration.ANY;
     }
 
-    /** The cards that pass the duration filter and, on a ranking narrowed to a genre, are of that genre. */
     private ArrayList<BookPOJO> filtered(ArrayList<BookPOJO> items) {
-        return ListingFilters.filter(items, effectiveDuration(), ListingFilters.cardGenre(mProvider, mUrl));
+        return ListingFilters.filter(items, effectiveDuration(), ListingFilters.cardGenre(mProvider, mUrl), mSeriesOnly);
+    }
+
+    private boolean isFilteringBooks() {
+        return mModelId == Consts.MODEL_BOOKS
+                && (mSeriesOnly || !effectiveDuration().isAny() || ListingFilters.cardGenre(mProvider, mUrl) != null);
     }
 
     /**
-     * The list ends on screen, so no scroll asks for more: the next page, unless a duration or genre filter is on —
+     * The list ends on screen, so no scroll asks for more: the next page, unless a book filter is on -
      * its hunt fetches within its own budget and the filter strip offers the rest.
      */
     public void loadToFill() {
-        boolean filtering = mModelId == Consts.MODEL_BOOKS
-                && !(effectiveDuration().isAny() && ListingFilters.cardGenre(mProvider, mUrl) == null);
-        if (filtering || isLoading || cursor().isEnd()) {
+        if (isFilteringBooks() || isLoading || cursor().isEnd()) {
             return;
         }
         int count = cursor().items().size();
@@ -407,8 +431,7 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
 
     /** After a page of a filtered book listing: fetches the next one while the hunt budget allows. */
     private void huntOn() {
-        if (mModelId != Consts.MODEL_BOOKS || isLoading
-                || effectiveDuration().isAny() && ListingFilters.cardGenre(mProvider, mUrl) == null
+        if (!isFilteringBooks() || isLoading
                 || mBookCursor.isEnd()
                 || !ListingFilters.keepHunting(books.size() - mHuntBaseShown, books.size(), mHuntPages)) {
             return;
@@ -420,7 +443,7 @@ public class BooksPresenter extends MvpPresenter<BooksView> implements
     private void showFilterBar() {
         getViewState().showFilterBar(ListingFilters.bar(mModelId == Consts.MODEL_BOOKS, mProvider, mUrl, mDuration,
                 mModelId == Consts.MODEL_BOOKS ? period() : null, books == null ? 0 : books.size(),
-                mBookCursor.items().size(), mBookCursor.isEnd(), isLoading));
+                mBookCursor.items().size(), mBookCursor.isEnd(), isLoading, mSeriesOnly));
     }
 
     private static Calendar today() {

@@ -457,6 +457,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         } else if (id == R.id.search_genres) {
             showGenresDialog();
             return true;
+        } else if (id == R.id.search_series_only) {
+            mPresenter.toggleSeriesOnly();
+            return true;
         } else if (id == R.id.search_group) {
             mPresenter.setGrouped(!item.isChecked());
             return true;
@@ -501,6 +504,10 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         if (genres != null) {
             genres.setTitle(getString(R.string.search_genres_current, mState.input.genres.isEmpty()
                     ? getString(R.string.search_genres_every) : genreNames(mState.input.genres)));
+        }
+        MenuItem seriesOnly = mMenu.findItem(R.id.search_series_only);
+        if (seriesOnly != null) {
+            seriesOnly.setChecked(mState.input.seriesOnly);
         }
         MenuItem group = mMenu.findItem(R.id.search_group);
         if (group != null) {

@@ -885,4 +885,5 @@
     <string name="seek_undo_action">Вернуться</string>
     <string name="seek_undo_chapter">Глава %1$s</string>
     <string name="a11y_narrator_photo">Фото чтеца</string>
+    <string name="search_series_only">Только книги в серии</string>
 </resources>

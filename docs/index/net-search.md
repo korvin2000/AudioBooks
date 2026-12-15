@@ -61,6 +61,10 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    page 1 once in the other letter case, asks the next page at once after a page of only filtered cards (OK, 0
    kept, a next page; at most `FILTERED_SKIPS` = 2 a load). Then `SearchUi.Input` → `throttleLatest(300 ms)` → `SearchUi.reduce`
    (score, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` → `SearchSnapshot.Store`.
+   The search menu's series filter (`search_series_only`) keeps books whose cards carry a series name or link.
+   Grouped results can use metadata from any offer in the group. Source tabs use only their own cards.
+   The main book feed and source catalogs share `listing_series_only`. `BooksPresenter` refilters the loaded cards and
+   uses the listing's bounded pagination to find more matches.
 5. **Region → routes.** `MainActivity` → `AppRegion.start` → after 5 s `RegionCheck.run` (country services → IP table
    by device address/STUN/IP echo → telephony/time zone) → region prefs → `AppProxy.applyRegionDefaults`
    (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again once when a VPN comes or goes,

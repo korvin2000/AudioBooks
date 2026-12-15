@@ -8,7 +8,7 @@
         android:icon="@drawable/ic_search_black_24dp"
         android:title="@string/search"
         app:showAsAction="always" />
-    <!-- duration range and ranking period; its submenu is filled and shown by BooksFragment -->
+    <!-- Series, duration and ranking period; BooksFragment fills the submenu. -->
     <item
         android:id="@+id/filter"
         android:icon="@drawable/ic_filter"
