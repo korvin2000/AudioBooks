@@ -12,6 +12,7 @@ import com.fanok.audiobooks.search.ListingFilters.Period;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -19,6 +20,36 @@ import java.util.EnumSet;
 import java.util.Set;
 
 public class ListingFiltersTest {
+
+    @Test
+    public void seriesOnlyKeepsBooksWithSeriesMetadataAndCombinesWithDuration() {
+        BookPOJO named = book("00:20:00");
+        named.setSeries("Cycle");
+        BookPOJO linked = book("02:00:00");
+        linked.setUrlSeries("https://example.org/series/cycle");
+        BookPOJO standalone = book("00:10:00");
+        standalone.setSeries("  ");
+        BookPOJO collection = book("00:15:00");
+        collection.setUrl(Provider.AKNIGA.server + "/collection/example/");
+        collection.setSeries("Cycle");
+        ArrayList<BookPOJO> cards = new ArrayList<>(Arrays.asList(named, linked, standalone, collection));
+
+        assertEquals(cards, ListingFilters.filter(cards, Duration.ANY, null, false));
+        assertEquals(Arrays.asList(named, linked), ListingFilters.filter(cards, Duration.ANY, null, true));
+        assertEquals(Collections.singletonList(named), ListingFilters.filter(cards, Duration.UNDER_30M, null, true));
+    }
+
+    @Test
+    public void seriesOnlyOffersMorePagesWithoutDurationOrPeriod() {
+        ListingFilters.Bar bar = ListingFilters.bar(true, Provider.AKNIGA, Url.COLLECTIONS_TOP_AKNIGA,
+                Duration.ANY, null, 0, 20, false, false, true);
+        assertTrue(bar.visible);
+        assertTrue(bar.isFiltering());
+        assertFalse(bar.durationAvailable);
+        assertTrue(bar.canSearchMore);
+        assertFalse(ListingFilters.bar(true, Provider.AKNIGA, Url.COLLECTIONS_TOP_AKNIGA,
+                Duration.ANY, null, 0, 20, true, false, true).canSearchMore);
+    }
 
     /** 2026-10-23, the day the sites were probed. */
     private static Calendar today() {

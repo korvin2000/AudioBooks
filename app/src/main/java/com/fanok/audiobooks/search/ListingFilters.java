@@ -210,11 +210,12 @@ public final class ListingFilters {
         public final boolean loading;
         /** A site-wide ranking narrowed to one genre on the device ({@link #cardGenre}). */
         public final boolean genre;
+        public final boolean seriesOnly;
         /** Filtering, more pages and no load running: "search further" can be pressed. */
         public final boolean canSearchMore;
 
         Bar(boolean visible, Duration duration, boolean durationAvailable, Period period, List<Period> periods,
-                int shown, int scanned, boolean end, boolean loading, boolean genre) {
+                int shown, int scanned, boolean end, boolean loading, boolean genre, boolean seriesOnly) {
             this.visible = visible;
             this.duration = duration;
             this.durationAvailable = durationAvailable;
@@ -225,14 +226,15 @@ public final class ListingFilters {
             this.end = end;
             this.loading = loading;
             this.genre = genre;
+            this.seriesOnly = seriesOnly;
             this.canSearchMore = isFiltering() && !end && !loading;
         }
 
         public static final Bar HIDDEN = new Bar(false, Duration.ANY, false, null, Collections.<Period>emptyList(),
-                0, 0, false, false, false);
+                0, 0, false, false, false, false);
 
         public boolean isFiltering() {
-            return durationAvailable && !duration.isAny() || genre;
+            return durationAvailable && !duration.isAny() || genre || seriesOnly;
         }
     }
 
@@ -312,16 +314,31 @@ public final class ListingFilters {
 
     /** The books of {@code all} that pass {@code duration} and are of {@code genre} ({@link #cardGenre}) unless null. */
     public static ArrayList<BookPOJO> filter(ArrayList<BookPOJO> all, Duration duration, String genre) {
-        if (duration.isAny() && genre == null) {
+        return filter(all, duration, genre, false);
+    }
+
+    public static ArrayList<BookPOJO> filter(ArrayList<BookPOJO> all, Duration duration, String genre,
+            boolean seriesOnly) {
+        if (duration.isAny() && genre == null && !seriesOnly) {
             return all;
         }
         ArrayList<BookPOJO> out = new ArrayList<>();
         for (BookPOJO book : all) {
-            if (matches(book, duration) && (genre == null || genre.equals(lastSegment(book.getUrlGenre())))) {
+            if ((!seriesOnly || isSeriesBook(book)) && matches(book, duration)
+                    && (genre == null || genre.equals(lastSegment(book.getUrlGenre())))) {
                 out.add(book);
             }
         }
         return out;
+    }
+
+    private static boolean isSeriesBook(BookPOJO book) {
+        if (!book.hasSeries()) {
+            return false;
+        }
+        String url = book.getUrl();
+        Provider provider = url == null ? null : Provider.ofUrl(url);
+        return provider == null || !provider.parser.opensAsListing(url);
     }
 
     /**
@@ -408,15 +425,20 @@ public final class ListingFilters {
      */
     public static Bar bar(boolean books, Provider provider, String url, Duration duration, Period period, int shown,
             int scanned, boolean end, boolean loading) {
-        if (!books || provider == null) {
+        return bar(books, provider, url, duration, period, shown, scanned, end, loading, false);
+    }
+
+    public static Bar bar(boolean books, Provider provider, String url, Duration duration, Period period, int shown,
+            int scanned, boolean end, boolean loading, boolean seriesOnly) {
+        if (!books) {
             return Bar.HIDDEN;
         }
         boolean durationAvailable = listsDuration(provider, url);
-        if (!durationAvailable && period == null) {
+        if (!durationAvailable && period == null && !seriesOnly) {
             return Bar.HIDDEN;
         }
         return new Bar(true, duration, durationAvailable, period, periods(provider, url), shown, scanned, end, loading,
-                cardGenre(provider, url) != null);
+                cardGenre(provider, url) != null, seriesOnly);
     }
 
     // ---------------------------------------------------------------- genre
