@@ -54,7 +54,7 @@ public class NarratorActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         AppThemes.apply(this, R.style.AppTheme_SwipeOnClose, R.style.LightAppTheme_SwipeOnClose,
-                R.style.AppThemeBlack_SwipeOnClose);
+                R.style.AppThemeBlack_SwipeOnClose, R.style.AppThemeOled_SwipeOnClose);
         super.onCreate(savedInstanceState);
         String url = getIntent().getStringExtra(EXTRA_URL);
         if (url == null) {

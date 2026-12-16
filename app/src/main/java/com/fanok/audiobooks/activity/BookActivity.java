@@ -8,6 +8,7 @@ import static com.fanok.audiobooks.presenter.BookPresenter.Broadcast_SEEK_UNDO;
 import static com.fanok.audiobooks.presenter.BookPresenter.Broadcast_SHOW_TITLE;
 import static com.fanok.audiobooks.service.MediaPlayerService.countAudioWereShowingRatingPopUp;
 
+import com.fanok.audiobooks.AppThemes;
 import com.fanok.audiobooks.FontScale;
 import android.annotation.SuppressLint;
 import android.app.PendingIntent;
@@ -637,14 +638,8 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
 
         mNotificationClick = intent.getBooleanExtra("notificationClick", false);
 
-        String themeName = pref.getString("pref_theme", getString(R.string.theme_dark_value));
-        if (themeName.equals(getString(R.string.theme_dark_value))) {
-            setTheme(R.style.AppTheme_NoActionBar);
-        } else if (themeName.equals(getString(R.string.theme_light_value))) {
-            setTheme(R.style.LightAppTheme_NoActionBar);
-        } else if (themeName.equals(getString(R.string.theme_black_value))) {
-            setTheme(R.style.AppThemeBlack_NoActionBar);
-        }
+        AppThemes.apply(this, R.style.AppTheme_NoActionBar, R.style.LightAppTheme_NoActionBar,
+                R.style.AppThemeBlack_NoActionBar, R.style.AppThemeOled_NoActionBar);
 
         if (mBookPOJO != null && mBookPOJO.getName() != null) {
             setTitle(mBookPOJO.getName().trim());
@@ -2242,17 +2237,8 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
     public Resources.Theme getTheme() {
         Resources.Theme theme = super.getTheme();
 
-        SharedPreferences pref = PreferenceManager
-                .getDefaultSharedPreferences(this);
-
-        String themeName = pref.getString("pref_theme", getString(R.string.theme_dark_value));
-        if (themeName.equals(getString(R.string.theme_dark_value))) {
-            theme.applyStyle(R.style.AppTheme_NoActionBar, true);
-        } else if (themeName.equals(getString(R.string.theme_light_value))) {
-            theme.applyStyle(R.style.LightAppTheme_NoActionBar, true);
-        } else if (themeName.equals(getString(R.string.theme_black_value))) {
-            theme.applyStyle(R.style.AppThemeBlack_NoActionBar, true);
-        }
+        theme.applyStyle(AppThemes.style(this, R.style.AppTheme_NoActionBar, R.style.LightAppTheme_NoActionBar,
+                R.style.AppThemeBlack_NoActionBar, R.style.AppThemeOled_NoActionBar), true);
 
 
         return theme;

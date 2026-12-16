@@ -14,7 +14,7 @@ line as of 8.6.5 — re-grep before relying on it). Class one-liners: [classes.m
   `layout-television`: a permanent side menu `liner_nav_view` of `TextView`s `layout_nav_*`.
 - **Layout variant is detected by which views the inflated layout has**, not by screen size. TV at runtime:
   `adapter/ListFocus.isTv()`. Grid columns: `R.integer.isTablet` (0/1/2) × orientation.
-- Themes: three style families `AppTheme` (dark, default), `LightAppTheme`, `AppThemeBlack`, each with
+- Themes: `AppTheme` (dark, default), `LightAppTheme`, `AppThemeBlack` (`black`), and `AppThemeOled` (`oled`), each with
   `.NoActionBar`, `.SwipeOnClose`, `.NoAnimTheme`, `.Popup`; chosen by `pref_theme`; night mode via
   `AppThemes.applyNightMode`; every activity wraps its context with `FontScale.wrap`.
 - **Russian only**: default `values/` are Russian, no `values-ru`; `resourceConfigurations ['ru']`.

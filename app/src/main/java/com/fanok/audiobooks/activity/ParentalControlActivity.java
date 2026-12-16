@@ -68,7 +68,7 @@ public class ParentalControlActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         AppThemes.apply(this, R.style.AppTheme_SwipeOnClose, R.style.LightAppTheme_SwipeOnClose,
-                R.style.AppThemeBlack_SwipeOnClose);
+                R.style.AppThemeBlack_SwipeOnClose, R.style.AppThemeOled_SwipeOnClose);
         super.onCreate(savedInstanceState);
         binding = ActivityParentalControlBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
