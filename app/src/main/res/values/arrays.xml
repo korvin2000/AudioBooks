@@ -4,12 +4,14 @@
         <item>@string/theme_dark</item>
         <item>@string/theme_light</item>
         <item>@string/theme_black</item>
+        <item>@string/theme_oled</item>
     </string-array>
 
     <string-array name="settings_them_values">
         <item>@string/theme_dark_value</item>
         <item>@string/theme_light_value</item>
         <item>@string/theme_black_value</item>
+        <item>@string/theme_oled_value</item>
     </string-array>
 
 

@@ -87,7 +87,9 @@ public class CarModeActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
-        AppThemes.apply(this, R.style.AppTheme_CarMode, R.style.LightAppTheme_CarMode, R.style.AppThemeBlack_CarMode);
+        // The black car theme already uses pure black for the window and system bars.
+        AppThemes.apply(this, R.style.AppTheme_CarMode, R.style.LightAppTheme_CarMode,
+                R.style.AppThemeBlack_CarMode, R.style.AppThemeBlack_CarMode);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_car_mode);
         mCover = findViewById(R.id.cover); // none in landscape
