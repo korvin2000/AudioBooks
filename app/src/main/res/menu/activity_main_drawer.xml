@@ -7,6 +7,19 @@
     <group
         android:id="@+id/group_main"
         android:checkableBehavior="single">
+        <!-- opens the book screen; never left checked, shown only once a book was played (MediaPlayerService.playedBook) -->
+        <item
+            android:id="@+id/nav_now_playing"
+            android:checkable="false"
+            android:icon="@drawable/ic_auto_play"
+            android:title="@string/menu_now_playing"
+            android:visible="false" />
+        <!-- opens the search over the active sources; never left checked -->
+        <item
+            android:id="@+id/nav_search"
+            android:checkable="false"
+            android:icon="@drawable/ic_magnify"
+            android:title="@string/search" />
         <item
             android:id="@+id/nav_audiobooks"
             android:icon="@drawable/ic_menu_audiobooks"
@@ -52,13 +65,6 @@
             android:icon="@drawable/ic_menu_friends"
             android:title="@string/menu_friends"
             app:actionLayout="@layout/nav_action_friends" />
-        <!-- opens the book screen; never left checked, shown only while the player holds a book -->
-        <item
-            android:id="@+id/nav_now_playing"
-            android:checkable="false"
-            android:icon="@drawable/ic_auto_play"
-            android:title="@string/menu_now_playing"
-            android:visible="false" />
     </group>
 
     <group

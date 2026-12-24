@@ -50,7 +50,8 @@ the service and the dialog).
 ## Flows
 
 1. **Launch.** `MainActivity.onCreate` (`AppThemes.apply` before `super`; drawer or side menu) → `onStart` reads
-   `startFragment` or `pref_start_screen` → `MainPresenter.startFragment` →
+   `startFragment` or `pref_start_screen` (through `MainPresenter.startScreen`: its stored 7 is «Загруженные», not
+   `FRAGMENT_SETTINGS`) → `MainPresenter.startFragment` →
    `showFragment(BooksFragment.newInstance(…), "audioBook")`. First-launch dialogs go through `DialogQueue`.
 2. **Book tap → player.** `BooksFragment.onItemSelected` → `BooksPresenter.open` → `BookActivity.startNewActivity`
    (parental PIN gate; the book as Gson JSON in `ARG_BOOK`) → `BookPresenter`. Chapter tap →
@@ -108,6 +109,11 @@ variant. Ids mix legacy names (`name_curent`, `dowland`, `liner_nav_view`) with 
   `"startFragment"`). Misspelled Java symbols (`…Addapter`) are not stored data, but are not renamed in passing.
 - Custom views are referenced by class name in XML: `SliderPreference`, `FairRow`, `SourceSegmentsView`,
   `AnalogController`, `TvSeekBar`, `SpectrumView` — a rename must touch the XML.
+- «Сейчас играет» (first, only once a book was played: `MediaPlayerService.playedBook`) and «Поиск»
+  (`MainActivity.showSearch`) open screens of their own: never checked, the section on screen stays marked. On a TV the
+  focus starts on «Аудиокниги» below them.
+- The book screen's «Настройки панели…» opens «Панель книги» as the root of a new `MainActivity`: Back returns to the
+  book.
 - A disabled site (`Sources.PREF_DISABLED`, «Отключённые источники», a non-persistent `MultiSelectListPreference`
   that `SettingsFragment` stores through `Sources.setDisabled`) is in no source list; its card, reached from a book
   or a related site, has index -1 in `Sources.all()`: no catalog button, a dead switch and place, related «отключён».

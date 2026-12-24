@@ -8,7 +8,7 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 
 | Package | Holds |
 |---|---|
-| `service/` | `MediaPlayerService` (3.7k lines, a `MediaBrowserServiceCompat`): one book on one long-lived ExoPlayer; MediaSession, notification, sleep timer, face-down pause, effects, Android Auto browse tree. Pure policies (`Checkpoint`, `PlaybackErrorPolicy`, `PatientLoadErrorPolicy`, `SeekStep`, `SleepWarning`, `PlaybackSettings`, `BrowseTree`), PCM processors (`SkipSilenceProcessor`, `BalanceAudioProcessor`, `SpectrumMeter`, `EndAwareRenderersFactory`), `ExoDownloadService` |
+| `service/` | `MediaPlayerService` (3.7k lines, a `MediaBrowserServiceCompat`): one book on one long-lived ExoPlayer; MediaSession, notification, sleep timer, face-down pause, effects, Android Auto browse tree. Pure policies (`Checkpoint`, `PlaybackErrorPolicy`, `PatientLoadErrorPolicy`, `SeekStep`, `SleepWarning`, `ShakeDetector`, `PlaybackSettings`, `BrowseTree`), PCM processors (`SkipSilenceProcessor`, `BalanceAudioProcessor`, `SpectrumMeter`, `EndAwareRenderersFactory`), `ExoDownloadService` |
 | `download/` | Identity (`DownloadIds`), per-book status (`DownloadStatus*`), `DownloadMonitor`, `DownloadRenewal` (expired signed URLs), `BookDownloader` (whole book), `StoreLocation` (move the Media3 store). The heavy work is in `util/DownloadUtil` and `util/DownloadStorageHelper` |
 | `broadcasts/` | `DownloadActionReceiver` (notification actions, `goAsync`), `OnCancelBroadcastReceiver` (dismissed notification → `ACTION_STOP`) |
 | `sync/` | Self-contained module: library, history, people, positions, settings as one gzip JSON in Google Drive appData or the Yandex Disk app folder; three-way merge. Facade `CloudSync`, SPI `Cloud`/`CloudService`/`CloudAccount`, transports `GoogleDrive`/`YandexDisk`, `SyncRun`, pure `Snapshot`, `DeviceState`, `SyncedSettings`, `SyncSettingsFragment` |
@@ -34,7 +34,8 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
    `seek_mode`) → `BookPresenter.seekBy` → broadcast with `ms` → service `seekFromApp`.
 4. **Sleep timer.** `Broadcast_SleepTimer` → `onSleepTimerCommand` → `armSleepTimer` (`Hourglass` counts only while
    playing; clock mode always) → `onSleepTimerTick` (beeps, fade) → `onSleepTimerFired` (pause + 60 s shake-to-wake
-   window, or `stop()`). End-of-chapter timer: `onChapterEnded`.
+   window, or `stop()`; `ShakeDetector` tells the shake). End-of-chapter timer: `onChapterEnded` pauses at every
+   chapter's end; the timer stays armed until turned off or stale (a pause over 30 min).
 5. **Download, play offline.** `DownloadUtil.addDownloads` (data = Gson `BookPOJO`) → `ExoDownloadService` → COMPLETED:
    `addSaved` + `DownloadStorageHelper.exportCompleted` (one export queued per book; a completion during a run
    queues one more) → row `localUri` → `playbackFor` returns the own copy (no
@@ -95,6 +96,8 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 - Errors: backoff 2/5/10/30/60 s, 30 min cap (`PlaybackErrorPolicy`). AUTH → one chapter-list refresh, only when
   `ordinals == null` and not a sample; fewer chapters, or another chapter at the current index (neither its name nor its file without the query), gives up (chapters added
   at the end are taken; lengths are kept only for the same list). Network back → the pending TRANSIENT retry runs at once.
+- A book only opened is loaded paused: `currentBook()` is what the player holds, `playedBook()` the book now playing or
+  played last (null once stopped) — «Сейчас играет» and «Слушаю сейчас» take the second.
 - Logs carry host and status only, never a URL (signed URLs).
 - A place moved by another writer (the sync) is never overwritten; Play adopts it once. A book only loaded paused
   keeps its stored place.
@@ -129,7 +132,7 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 ## Tests
 
 JVM: `service/` (`CheckpointTest`, `PlaybackErrorPolicyTest`, `PatientLoadErrorPolicyTest`,
-`EndAwareRenderersFactoryTest`, processors, `SleepWarningTest`, `PlaybackSettingsTest`, `SessionExtrasTest`,
+`EndAwareRenderersFactoryTest`, processors, `SleepWarningTest`, `ShakeDetectorTest`, `PlaybackSettingsTest`, `SessionExtrasTest`,
 `BrowseTreeTest`), `download/` (`DownloadIdsTest`, `DownloadStatusTest`), `sync/` (`SnapshotTest`,
 `SyncBoundaryTest`), `update/UpdateSourcesTest`. Not covered on the JVM: `MediaPlayerService`, `DownloadMonitor`,
 `DownloadRenewal`, `SyncRun`, `DeviceState`, the updater's network path. Instrumented: `MediaPlayerServiceTest`
