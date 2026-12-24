@@ -33,7 +33,7 @@ line as of 8.6.5 — re-grep before relying on it). Class one-liners: [classes.m
 | «Сеть друзей» | `friends.ui.FriendsSection` ([friends.md](friends.md)) | — | `friends_*` |
 | Book screen | `BookActivity` (2.6k lines) | `BookPresenter` | `activity_book` + `player` (each +sw600dp-land, +television); `book_activity_options_menu` |
 | Book tabs | `DescriptionBookFragment`, `ComentsBookFragment`, `SeriesBookFragment`, `OtherArtistFragment`, `OtherSourceFragment`, `FavoritesTabFragment` | `BookDescription`/`BookComents`/`BookSeries`/`OtherArtist`Presenter; last two none | `fragment_book_*` |
-| Search | `SearchableActivity` | `SearchbalePresenter` | `activity_searchable` (+tv), `search_*` |
+| Search | `SearchableActivity`, its list of recordings and sites `NarrationsDialog` | `SearchbalePresenter` | `activity_searchable` (+tv), `search_*` |
 | «Таймер сна» | `SleepTimerActivity`; `SleepTimerDialog` on TV | `SleepTimerPresenter` | `activity_sleep_timer`, `dialog_stepper` |
 | «Режим авто», «Эквалайзер» | `CarModeActivity`, `DialogEqualizerFragment` | — | `activity_car_mode` (+land), `dialog_fragment_equalizer` (+land) |
 | «Родительский контроль», import, mail, narrator card | `ParentalControlActivity`, `ActivityImport`, `ActivitySendEmail`, `NarratorActivity` | `ImportPresenter` for import | `activity_*` |

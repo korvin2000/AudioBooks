@@ -153,7 +153,7 @@ public final class SearchUi {
         public final int planned;
         /** Sources whose last answer was a failure, in the listener's order of sources. */
         public final List<Provider> failed;
-        /** Sites (catalogs) with at least one shown card. */
+        /** Sites with at least one shown card, each mirror counted. */
         public final int sites;
         public final List<Row> rows;
         /**
@@ -327,15 +327,13 @@ public final class SearchUi {
                 : failed.isEmpty() ? Pass.DONE
                 : Pass.PARTIAL;
         int unknownRows = 0;
-        Set<Object> catalogs = new HashSet<>();
+        List<Offer> shown = new ArrayList<>();
         for (Row r : rows) {
             unknownRows += r.unknown ? 1 : 0;
-            for (Offer o : r.group != null ? r.group.offers : Collections.singletonList(r.offer)) {
-                catalogs.add(o.source == null ? o.url() : o.source.original());
-            }
+            shown.addAll(r.group != null ? r.group.offers : Collections.singletonList(r.offer));
         }
         return new State(Collections.unmodifiableList(chips), allRows.size(), pass, answered, in.sources.size(),
-                Collections.unmodifiableList(failed), catalogs.size(), Collections.unmodifiableList(rows), hidden,
+                Collections.unmodifiableList(failed), SearchGrouper.sites(shown), Collections.unmodifiableList(rows), hidden,
                 in.tab == null ? unrelated.size() : left.get(in.tab) == null ? 0 : left.get(in.tab), unknownRows,
                 empty(in, rows, pass, tab, hidden, !waiting.isEmpty()), tab, more, in,
                 SearchPlates.of(in.offers, in.request, in.people, in.tab, in.relatedOnly),

@@ -333,7 +333,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     }
 
     /**
-     * A tap on a row: a single card opens; a work with one recording on one catalog opens its best card; otherwise
+     * A tap on a row: a single card opens; a work with one recording on one site opens its best card; otherwise
      * the listener chooses the recording and the site (search-refactoring.md §14 p.3).
      */
     @Override
@@ -354,11 +354,21 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
             return;
         }
         List<Narration> narrations = row.group.narrations;
-        if (narrations.size() == 1 && narrations.get(0).catalogs() == 1) {
+        if (narrations.size() == 1 && narrations.get(0).sites() == 1) {
             open(narrations.get(0).best.book);
             return;
         }
         getViewState().showNarrations(row.offer.book.getName(), narrations);
+    }
+
+    /** The screen was recreated (a turn) while the list of the recordings of the work of {@code url} was open. */
+    public void reopenNarrations(String url) {
+        for (SearchUi.Row row : mState == null ? Collections.<SearchUi.Row>emptyList() : mState.rows) {
+            if (row.group != null && row.group.contains(url)) {
+                getViewState().showNarrations(row.offer.book.getName(), row.group.narrations);
+                return;
+            }
+        }
     }
 
     /** The listener chose a card of a group. */

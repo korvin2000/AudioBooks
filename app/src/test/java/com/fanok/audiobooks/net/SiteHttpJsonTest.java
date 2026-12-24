@@ -90,6 +90,13 @@ public class SiteHttpJsonTest {
         String host = com.fanok.audiobooks.Url.hostOf(base);
         assertThrows(RateLimitedException.class, () -> SiteHttp.optionalJson(SiteHttp.connect(base + "/limited")));
         assertEquals(0, SiteHttp.limitedFor(host, System.currentTimeMillis()));
+        assertThrows("an extra inside an optional load does not end it", RateLimitedException.class,
+                () -> SiteHttp.optional(() -> {
+                    assertThrows(RateLimitedException.class,
+                            () -> SiteHttp.optionalJson(SiteHttp.connect(base + "/limited")));
+                    return SiteHttp.getJson(base + "/limited");
+                }));
+        assertEquals(0, SiteHttp.limitedFor(host, System.currentTimeMillis()));
         assertThrows(RateLimitedException.class, () -> SiteHttp.getJson(base + "/limited"));
         assertTrue(SiteHttp.limitedFor(host, System.currentTimeMillis()) > 0);
         assertThrows("a wait asked for before holds for the optional one too", RateLimitedException.class,

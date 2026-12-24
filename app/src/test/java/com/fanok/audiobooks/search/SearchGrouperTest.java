@@ -54,11 +54,13 @@ public class SearchGrouperTest {
         Group g = only(group(offers));
         assertEquals(6, g.offers.size());
         assertEquals("ИзиБук, Книгоблуд, Библус и Голосом are one catalog", 3, g.catalogs());
+        assertEquals("the number shown counts every site", 6, g.sites());
         assertEquals("Клюквин, Клюквин (полная версия), Козий", 3, g.narrations.size());
         Narration kluk = g.narrations.get(0);
         assertEquals(new TreeSet<>(Arrays.asList("александр", "клюквин")), kluk.reader);
         assertEquals("a card without a length joins the only length there is", 4, kluk.offers.size());
         assertEquals(2, kluk.catalogs());
+        assertEquals(4, kluk.sites());
     }
 
     @Test
