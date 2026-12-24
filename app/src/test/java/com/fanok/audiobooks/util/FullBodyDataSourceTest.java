@@ -1,15 +1,25 @@
 package com.fanok.audiobooks.util;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.net.FakeUri;
 import android.net.Uri;
 import androidx.media3.common.C;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.HttpDataSource.HttpDataSourceException;
 import androidx.media3.datasource.TransferListener;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 
 public class FullBodyDataSourceTest {
@@ -55,8 +65,145 @@ public class FullBodyDataSourceTest {
     }
 
     /**
-     * Opens the source and reads {@code count} bytes, short of its end. A DataSpec needs an android.net.Uri, which the
-     * JVM stubs cannot build: the source reads it only at a cut, given to {@link FullBodyDataSource#isCutAgain} here.
+     * Media3's OkHttpDataSource on the server of slushat-knigi's audio: a range gets at most {@link #PART} bytes of
+     * the {@link #FILE}, a request from byte 0 without a length gets it whole, one from its end is never answered.
+     */
+    private static final class PartServer implements DataSource {
+        static final int PART = 10;
+        static final byte[] FILE = new byte[34];
+
+        static {
+            for (int i = 0; i < FILE.length; i++) {
+                FILE[i] = (byte) i;
+            }
+        }
+
+        final List<Long> asked = new ArrayList<>();
+        /** The requested position whose body is cut after a byte, -1 for none. */
+        long cutAt = -1;
+        private String range;
+        private int at;
+        private int end;
+
+        @Override
+        public long open(DataSpec spec) {
+            asked.add(spec.position);
+            assertTrue("asked past the end", spec.position < FILE.length);
+            at = (int) spec.position;
+            boolean whole = at == 0 && spec.length == C.LENGTH_UNSET;
+            end = whole ? FILE.length : Math.min(FILE.length, at + PART);
+            if (spec.length != C.LENGTH_UNSET) {
+                end = (int) Math.min(end, at + spec.length);
+            }
+            range = whole ? null : "bytes " + at + "-" + (end - 1) + "/" + FILE.length;
+            long length = spec.length != C.LENGTH_UNSET ? spec.length : end - at;
+            if (spec.position == cutAt) {
+                end = at + 1;
+            }
+            return length;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) {
+            int read = Math.min(length, end - at);
+            if (read == 0) {
+                return C.RESULT_END_OF_INPUT;
+            }
+            System.arraycopy(FILE, at, buffer, offset, read);
+            at += read;
+            return read;
+        }
+
+        @Override
+        public Map<String, List<String>> getResponseHeaders() {
+            return range == null ? Collections.<String, List<String>>emptyMap()
+                    : Collections.singletonMap("Content-Range", Collections.singletonList(range));
+        }
+
+        @Override
+        public void addTransferListener(TransferListener transferListener) {
+        }
+
+        @Override
+        public Uri getUri() {
+            return null;
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private static DataSpec spec(long position, long length) {
+        return new DataSpec(FakeUri.create(), position, length);
+    }
+
+    private static byte[] body(DataSource source) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[7];
+        int read;
+        while ((read = source.read(buffer, 0, buffer.length)) != C.RESULT_END_OF_INPUT) {
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] file(int from, int to) {
+        return Arrays.copyOfRange(PartServer.FILE, from, to);
+    }
+
+    @Test
+    public void aRangeAnsweredInPartsReadsToTheEndOfTheResource() throws IOException {
+        PartServer server = new PartServer();
+        FullBodyDataSource source = new FullBodyDataSource(server);
+        assertEquals(31, source.open(spec(3, C.LENGTH_UNSET)));
+        assertArrayEquals(file(3, 34), body(source));
+        assertEquals(Arrays.asList(3L, 13L, 23L, 33L), server.asked);
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(new byte[1], 0, 1));
+    }
+
+    @Test
+    public void partsThatEndExactlyAtTheEndAskNothingPastIt() throws IOException {
+        PartServer server = new PartServer();
+        FullBodyDataSource source = new FullBodyDataSource(server);
+        assertEquals(20, source.open(spec(14, C.LENGTH_UNSET)));
+        assertArrayEquals(file(14, 34), body(source));
+        assertEquals(Arrays.asList(14L, 24L), server.asked);
+    }
+
+    @Test
+    public void aRangeWithALengthAnsweredInPartsReadsToItsOwnEnd() throws IOException {
+        PartServer server = new PartServer();
+        FullBodyDataSource source = new FullBodyDataSource(server);
+        assertEquals(15, source.open(spec(5, 15)));
+        assertArrayEquals(file(5, 20), body(source));
+        assertEquals(Arrays.asList(5L, 15L), server.asked);
+    }
+
+    @Test
+    public void aWholeAnswerIsOneRequest() throws IOException {
+        PartServer server = new PartServer();
+        FullBodyDataSource source = new FullBodyDataSource(server);
+        assertEquals(34, source.open(spec(0, C.LENGTH_UNSET)));
+        assertArrayEquals(PartServer.FILE, body(source));
+        assertEquals(Collections.singletonList(0L), server.asked);
+    }
+
+    @Test
+    public void aPartCutShortIsANetworkErrorAndTheNextRequestGoesOn() throws IOException {
+        PartServer server = new PartServer();
+        server.cutAt = 13;
+        FullBodyDataSource source = new FullBodyDataSource(server);
+        source.open(spec(3, C.LENGTH_UNSET));
+        assertThrows(HttpDataSourceException.class, () -> body(source));
+        //Media3 asks again from where its extractor stopped
+        assertEquals(20, source.open(spec(14, C.LENGTH_UNSET)));
+        assertArrayEquals(file(14, 34), body(source));
+    }
+
+    /**
+     * Opens the source and reads {@code count} bytes, short of its end; the address and the position of a cut are given
+     * to {@link FullBodyDataSource#isCutAgain}.
      */
     private static FullBodyDataSource read(FullBodyDataSource source, int count) throws IOException {
         source.open(null);
