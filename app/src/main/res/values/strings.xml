@@ -369,6 +369,24 @@
     <string name="search_related">Скрывать не по запросу</string>
     <string name="search_narrations_title">Озвучки и сайты</string>
     <string name="search_narration_spoken">Озвучка %1$d: %2$s</string>
+    <!-- the check of a found book on its sites (NarrationsDialog): the summary, then what a site's row says when the
+         book is not available there, then when it could not be learnt (BookAvailability.failed) -->
+    <string name="availability_checking">Проверяем сайты: %1$d из %2$d</string>
+    <string name="availability_sites">Доступна на сайтах: %1$d из %2$d</string>
+    <string name="availability_none">Недоступна на всех сайтах</string>
+    <string name="availability_none_known">Доступных вариантов не нашли, не проверено сайтов: %1$d</string>
+    <string name="availability_again">Проверить снова</string>
+    <string name="availability_offline">Нет сети</string>
+    <string name="availability_removed">Удалена правообладателем</string>
+    <string name="availability_fragment">Только фрагмент: книгу продают</string>
+    <string name="availability_video">Только видео</string>
+    <string name="availability_no_audio">Нет аудиоверсии</string>
+    <string name="availability_not_now">Временно недоступна</string>
+    <string name="availability_gone">Страницы книги больше нет</string>
+    <string name="availability_silent">Сайт не ответил</string>
+    <string name="availability_limited">Сайт просит спросить позже</string>
+    <string name="availability_challenge">Сайт закрыт защитой от ботов</string>
+    <string name="availability_unknown">Не удалось проверить</string>
     <string name="search_sort_current">Порядок: %s</string>
     <string name="search_collection">подборка</string>
     <string name="search_reader_unknown">чтец не указан</string>

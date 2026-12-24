@@ -10,7 +10,7 @@ relative to it; `:N` is a line as of 8.6.5 — re-grep before relying on it). Cl
 | Package | Holds |
 |---|---|
 | `net/` | All HTTP plumbing. `SiteHttp` (jsoup page fetch, per-host cookie jar, challenge/429 classification), `BrowserHeaders` (the browser fingerprint, derived from the UA in use), `AppProxy` (process-wide routing, three modes: off, the built-in proxy whose server «Свой прокси» can replace, an automatically found public one; per-site direct set), `ProxyFinder` + `ProxySources` + `ProxyCandidate` (automatic mode), `ProxyConfig`, `RouteOffer`, `MemoryCookieJar`, `Covers` (Glide model with the site's Referer), `JsonPage`/`JsonSlice` (JSON shaped as a jsoup `Document`), `RateLimitedException` |
-| `search/` | `Provider` (enum: the site registry), `Sources` (active set and order; the disabled sites, `PREF_DISABLED`, are in none of its lists), `SourceInfo` (`assets/sources/<id>/info.json`), `SourceProbe`/`SourceHealth` (availability), the multi-source engine (`SearchSession` → `ProviderPage` → `TextNorm`/`StringSim` → `SearchMatcher` → `SearchGrouper` → `SearchOrder` → `SearchUi.reduce`), `SearchSnapshot`, `SearchPlates`, `PersonSearch`, `PeopleIndex` (`assets/people/people.bin`), `Narrators` (fantlab), `Genre*`, `ListingCursor`/`ListingFilters`/`SearchUrls` |
+| `search/` | `Provider` (enum: the site registry), `Sources` (active set and order; the disabled sites, `PREF_DISABLED`, are in none of its lists), `SourceInfo` (`assets/sources/<id>/info.json`), `SourceProbe`/`SourceHealth` (availability of a site), `BookAvailability` (of a found book on its site), the multi-source engine (`SearchSession` → `ProviderPage` → `TextNorm`/`StringSim` → `SearchMatcher` → `SearchGrouper` → `SearchOrder` → `SearchUi.reduce`), `SearchSnapshot`, `SearchPlates`, `PersonSearch`, `PeopleIndex` (`assets/people/people.bin`), `Narrators` (fantlab), `Genre*`, `ListingCursor`/`ListingFilters`/`SearchUrls` |
 | `policy/` | What a user may see: `ParentalControl` (genre allow-list, salted PIN, lockout), covers (`DefaultCover` gradient, `EmbeddedCover` ID3 cover from archive.org audio, `OwnCover`) |
 | `region/` | One check per process of the connection's region (`Region`: OTHER, RUSSIA, UKRAINE, WEST) on the device's own route: `AppRegion`, `RegionCheck`, `IpRegions` (IPRT 2 table `assets/region/ip-regions.bin`), `Stun`, `DirectNet` |
 
@@ -75,6 +75,15 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    **Browser checks.** A source answered with a challenge keeps the refused page (`SearchSession.State.challengedUrl`
    → `SearchUi.Chip`); for a site of `ActivityCookies.passes` the screen offers «Пройти» once a search (a snackbar, then
    the summary's button, always on the site's tab), and a passed check retries that source alone.
+   **Does the book still play there.** The open list of a work's recordings (`activity/NarrationsDialog`) checks its
+   cards at once, «Проверить снова» asks all of them again, past the `BookPages` copies: `BookAvailability.check` →
+   `AudioModel.loadOnce` per card (6 sites at a time, one card of a site at a time, 30 s or the site's budget; closing
+   the list ends it) → `Result` → `Board` (states, counts, the order: unavailable rows go below once their recording is answered). Only what
+   the site says of the book (`BookRemovedException` and its kinds, `BookUnavailableException`, 404/410) is UNAVAILABLE;
+   no answer, a 429, a challenge or an unreadable page is UNKNOWN, never "removed". Its requests are
+   `SiteHttp.optional`: a 429 they get does not hold up the book the listener opens next. Results are kept an hour in
+   memory; opening a book (`BookPresenter.fetchAudio`) teaches them too. Numbers shown count every site
+   (`SearchGrouper.sites`), the order of results counts catalogs (mirrors once, `catalogs`).
 5. **Region → routes.** `MainActivity` → `AppRegion.start` → after 5 s `RegionCheck.run` (country services → IP table
    by device address/STUN/IP echo → telephony/time zone) → region prefs → `AppProxy.applyRegionDefaults`
    (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again once when a VPN comes or goes,
@@ -95,7 +104,7 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   fingerprint only in `Consts.USER_AGENT` and `net/BrowserHeaders`, and only when the owner asks (CLAUDE.md).
 - Cookies: no jar write after a cross-host redirect; two separate jars (jsoup `JAR`, `MemoryCookieJar`); both are
   process-static, as are `LIMITED_UNTIL` (cleared on a route change, its own hosts only; never set by an optional
-  extra, `SiteHttp.optionalJson`), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
+  request, `SiteHttp.optional`), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`, `BookAvailability.KNOWN`.
 - No cut pages: an oversized body is refused, an interrupted thread raises `InterruptedIOException`, a 503
   `Retry-After` is not stored.
 - Audioboo: pages are POST only (the finder's site check POSTs too); its images are never requested with GET
@@ -129,6 +138,7 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
 | Proxy lists, controls, timeouts | `ProxySources.ALL`, `ProxyFinder.CONTROLS` and its constants |
 | Region rules | `Region.WEST_COUNTRIES` + `tools/region/build_ip_regions.py` → regenerate the asset; geolocation services in `RegionCheck`; a site's default route = `"blocked"` in its `info.json` |
 | Search status or chip | `ProviderPage.Status` + `failed`, `SearchUi.ChipKind` + `kind()`, `SourceHealth.encode` |
+| What a row says of a book's availability | `BookAvailability.failed` (error → state and `availability_*` string), `NarrationsDialog.showState` |
 | Ranking | `SearchMatcher`, `WordForms` (case endings, Latin ↔ Cyrillic names), `SearchGrouper` constants, `SearchOrder.Sort` |
 | What counts as unrelated to the query | `SearchMatcher.Match.related`/`isSure`/`excerpt`, `SearchUi.unrelated`; a site that says "nothing found, but here is…" → `EMPTY` in its adapter (`Uknig.parseSearch`) |
 | A site whose covers are never requested | `DefaultCover.replaces` |

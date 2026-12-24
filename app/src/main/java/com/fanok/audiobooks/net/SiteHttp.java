@@ -49,7 +49,7 @@ public final class SiteHttp {
     private static final Map<String, Map<String, String>> JAR = new ConcurrentHashMap<>();
     /** Hosts that answered 429 with a {@code Retry-After}: until when (epoch millis) they are not asked. */
     private static final Map<String, Long> LIMITED_UNTIL = new ConcurrentHashMap<>();
-    /** Set while this thread asks for an optional extra of a page ({@link #optionalJson}). */
+    /** Set while this thread asks for something optional ({@link #optional}). */
     private static final ThreadLocal<Boolean> OPTIONAL = new ThreadLocal<>();
 
     private SiteHttp() {
@@ -332,18 +332,31 @@ public final class SiteHttp {
         return response.body();
     }
 
+    /** A load of one or more requests, made on the caller's thread. */
+    public interface Load<T> {
+        T get() throws IOException;
+    }
+
     /**
-     * {@link #json} of an optional extra of a page (a book's similar books): its 429 neither makes the host wait nor
-     * blames the automatic proxy, so the page's own next request (the chapters) still goes; it gets its own 429 if the
-     * whole host is limited. A wait the host asked for before holds as for any request.
+     * {@code load}, which the listener did not ask for (an extra of a page, the check of a found book): its 429 neither
+     * makes the host wait nor blames the automatic proxy, so what the listener opens next still goes; it gets its own
+     * 429 if the whole host is limited. A wait the host asked for before holds as for any request.
      */
-    public static JsonPage optionalJson(Connection connection) throws IOException {
+    public static <T> T optional(Load<T> load) throws IOException {
+        Boolean outer = OPTIONAL.get();
         OPTIONAL.set(Boolean.TRUE);
         try {
-            return json(connection);
+            return load.get();
         } finally {
-            OPTIONAL.remove();
+            if (outer == null) {
+                OPTIONAL.remove(); // not the end of a load around this one
+            }
         }
+    }
+
+    /** {@link #json} of an {@link #optional} extra of a page (a book's similar books). */
+    public static JsonPage optionalJson(Connection connection) throws IOException {
+        return optional(() -> json(connection));
     }
 
     /** {@link #json} of a GET of {@code url}. */

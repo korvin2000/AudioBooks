@@ -41,7 +41,7 @@ Network and storage are reached through small package-private seams, replaced by
 | `android/net/FakeUri` (test root) | A `Uri` the JVM can make, for tests that need a real Media3 `DataSpec` |
 | `net/FakePrefs` | In-memory `SharedPreferences` (throws `ClassCastException` like the real one) |
 | `source/PlaylistServer` | One-shot loopback HTTP server that records the Referer |
-| `ProxyFinder.Network`, `RegionCheck.Net`, `PersonSearch.Net`, `SourceProbe.Loader`, `ParentalControl.Store`, `IpRegions.Source`, `BookPages.Fetch`, `PageSource` | Seams to inject fakes |
+| `ProxyFinder.Network`, `RegionCheck.Net`, `PersonSearch.Net`, `SourceProbe.Loader`, `BookAvailability.Loader`, `ParentalControl.Store`, `IpRegions.Source`, `BookPages.Fetch`, `PageSource` | Seams to inject fakes |
 | RxJava `TestScheduler` (`SearchSessionTest`), injected clock (`HourglassTest`), `AudioModel.retryPauseMs = 0` | Time without waiting |
 | `friends/core`: `FakeRelay`, `MemoryLocal`, `SyncTest.Phone`, `ChatTest.Phone`, `Fixtures`, `Hex` | Whole friends rounds in memory |
 | `sqlite-jdbc` (`friends/DbChatsTest`) | Real SQL on the JVM |

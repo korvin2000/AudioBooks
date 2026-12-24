@@ -14,7 +14,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -27,21 +26,16 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
 import android.widget.ImageButton;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
@@ -52,17 +46,14 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.arellomobile.mvp.MvpAppCompatActivity;
 import com.arellomobile.mvp.presenter.InjectPresenter;
 import com.arellomobile.mvp.presenter.ProvidePresenter;
-import com.bumptech.glide.Glide;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.GridSpacingItemDecoration;
 import com.fanok.audiobooks.MySuggestionProvider;
 import com.fanok.audiobooks.R;
-import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.adapter.BooksListAddapter;
 import com.fanok.audiobooks.adapter.GenreListAddapter;
 import com.fanok.audiobooks.adapter.SearchebleAdapter;
 import com.fanok.audiobooks.databinding.ActivitySearchableBinding;
-import com.fanok.audiobooks.fragment.SourceTexts;
 import com.fanok.audiobooks.interface_pacatge.searchable.SearchableView;
 import com.fanok.audiobooks.model.FavoritePeople;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -81,7 +72,6 @@ import com.fanok.audiobooks.search.SearchMatcher;
 import com.fanok.audiobooks.search.SearchOrder;
 import com.fanok.audiobooks.search.SearchRequest;
 import com.fanok.audiobooks.search.SearchUi;
-import com.fanok.audiobooks.search.SourceInfo;
 import com.fanok.audiobooks.search.TextNorm;
 import com.fanok.audiobooks.util.RussianDates;
 import com.fanok.audiobooks.util.RussianResources;
@@ -111,6 +101,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     private static final String STATE_QUERY = "query";
     /** The site whose browser check is open above this screen, for a screen recreated meanwhile. */
     private static final String STATE_CHECKING = "checking";
+    /** A card of the work whose list of recordings is open ({@link NarrationsDialog}). */
+    private static final String STATE_NARRATIONS = "narrations";
     /** How long the offer of a site's browser check covers the list's end; the summary's button keeps it. */
     private static final int CHECK_OFFER_MS = 10_000;
     /** Fill of a source tile in its state's colour, faint enough for the text in every theme (22 %). */
@@ -158,6 +150,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     private SearchebleAdapter mAdapterAutors;
 
     private SearchebleAdapter mAdapterSeries;
+
+    /** The last list of recordings opened; null when none was. */
+    private NarrationsDialog mNarrations;
 
     /** The last state drawn, for the menus and the chips' actions. */
     private SearchUi.State mState;
@@ -404,6 +399,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             if (query != null) {
                 binding.searchView.setQuery(query, false);
             }
+        } else if (savedInstanceState.getString(STATE_NARRATIONS) != null) {
+            mPresenter.reopenNarrations(savedInstanceState.getString(STATE_NARRATIONS));
         }
     }
 
@@ -425,6 +422,7 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         }
         outState.putString(STATE_QUERY, query);
         outState.putString(STATE_CHECKING, mChecking == null ? null : mChecking.name());
+        outState.putString(STATE_NARRATIONS, mNarrations != null && mNarrations.isShowing() ? mNarrations.url() : null);
     }
 
     private int getCount() {
@@ -450,6 +448,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     protected void onDestroy() {
         if (mAddapterBooks != null) {
             mAddapterBooks.close();
+        }
+        if (mNarrations != null) {
+            mNarrations.dismiss();
         }
         mAddapterBooks = null;
         mAddapterGenre = null;
@@ -828,132 +829,14 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         binding.searchView.setQuery(query, false);
     }
 
-    /**
-     * The recordings of one work, numbered, each with the sites that carry it; a site opens its card. A full line
-     * parts the recordings, a short one the sites of one recording.
-     */
+    /** The recordings of one work and the sites of each, which are checked while the list is open. */
     @Override
     public void showNarrations(String title, List<Narration> narrations) {
-        LayoutInflater inflater = getLayoutInflater();
-        Resources res = RussianResources.of(this);
-        Set<Provider> catalogs = new HashSet<>();
-        for (Narration n : narrations) {
-            for (Offer o : n.offers) {
-                if (o.source != null) {
-                    catalogs.add(o.source.original()); // mirrors of one catalog count once, as on the row
-                }
-            }
+        if (mNarrations != null) {
+            mNarrations.dismiss();
         }
-        View head = inflater.inflate(R.layout.search_narrations_title, null);
-        ((TextView) head.findViewById(R.id.narrationsTitle)).setText(
-                title == null ? getString(R.string.search_narrations_title) : title);
-        ((TextView) head.findViewById(R.id.narrationsSubtitle)).setText(
-                res.getQuantityString(R.plurals.search_narrations, narrations.size(), narrations.size()) + " "
-                        + res.getQuantityString(R.plurals.search_on_sites, catalogs.size(), catalogs.size()));
-
-        int href = attrColor(R.attr.hrefColor);
-        int line = ColorUtils.setAlphaComponent(attrColor(R.attr.subTextColor), 64);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(0, 0, 0, dp(8));
-        AlertDialog[] dialog = new AlertDialog[1];
-        for (int i = 0; i < narrations.size(); i++) {
-            Narration n = narrations.get(i);
-            if (i > 0) {
-                list.addView(divider(line, dp(24)));
-            }
-            View header = inflater.inflate(R.layout.search_narration_header, list, false);
-            TextView number = header.findViewById(R.id.narrationNumber);
-            number.setText(String.valueOf(i + 1));
-            number.setTextColor(href);
-            GradientDrawable badge = new GradientDrawable();
-            badge.setShape(GradientDrawable.OVAL);
-            badge.setColor(ColorUtils.setAlphaComponent(href, FILL_ALPHA));
-            number.setBackground(badge);
-            String reader = n.best.book.getArtist();
-            reader = reader == null || reader.trim().isEmpty() ? getString(R.string.search_reader_unknown)
-                    : reader.trim();
-            ((TextView) header.findViewById(R.id.narrationReader)).setText(reader);
-            List<String> facts = new ArrayList<>();
-            String time = timeOf(n.offers);
-            if (!time.isEmpty()) {
-                facts.add(time);
-            }
-            if (!n.edition.isEmpty()) {
-                facts.add(n.edition);
-            }
-            if (n.catalogs() > 1) {
-                facts.add(res.getQuantityString(R.plurals.search_sites, n.catalogs(), n.catalogs()));
-            }
-            TextView factsLine = header.findViewById(R.id.narrationFacts);
-            factsLine.setText(join(facts, " · "));
-            factsLine.setVisibility(facts.isEmpty() ? View.GONE : View.VISIBLE);
-            header.setContentDescription(getString(R.string.search_narration_spoken, i + 1, reader)
-                    + (facts.isEmpty() ? "" : ", " + join(facts, ", ")));
-            list.addView(header);
-            for (int j = 0; j < n.offers.size(); j++) {
-                if (j > 0) {
-                    list.addView(divider(line, dp(64))); // under the site names, past the icons
-                }
-                Offer o = n.offers.get(j);
-                View row = siteRow(inflater, list, o, href);
-                row.setOnClickListener(v -> {
-                    dialog[0].dismiss();
-                    mPresenter.openOffer(o.url());
-                });
-                list.addView(row);
-            }
-        }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
-        dialog[0] = new MaterialAlertDialogBuilder(this)
-                .setCustomTitle(head)
-                .setView(scroll)
-                .setNegativeButton(R.string.close, null)
-                .show();
-    }
-
-    /** A site of a recording: its icon (its letter until the icon is drawn), name and the card's own length. */
-    private View siteRow(LayoutInflater inflater, LinearLayout parent, Offer o, int href) {
-        View row = inflater.inflate(R.layout.search_narration_site, parent, false);
-        String name = o.source != null ? o.source.title : Url.hostOf(o.url());
-        TextView letter = row.findViewById(R.id.siteLetter);
-        letter.setText(o.source != null ? SourceTexts.letter(o.source) : "");
-        letter.setBackground(SourceTexts.rounded(href, dp(7)));
-        ImageView icon = row.findViewById(R.id.siteIcon);
-        if (o.source != null) {
-            Glide.with(icon).load(SourceInfo.uri(o.source, SourceInfo.ICON)).into(icon);
-        }
-        ((TextView) row.findViewById(R.id.siteName)).setText(name);
-        String time = Consts.formatTimeDisplay(o.book.getTime());
-        TextView length = row.findViewById(R.id.siteTime);
-        length.setText(time);
-        length.setVisibility(time.isEmpty() ? View.GONE : View.VISIBLE);
-        row.setContentDescription(time.isEmpty() ? name : name + ", " + time);
-        return row;
-    }
-
-    /** The first known length of {@code offers} (the best card first); empty when none says. */
-    private static String timeOf(List<Offer> offers) {
-        for (Offer o : offers) {
-            String time = Consts.formatTimeDisplay(o.book.getTime());
-            if (!time.isEmpty()) {
-                return time;
-            }
-        }
-        return "";
-    }
-
-    /** A 1dp line from {@code start} to 24dp before the end. */
-    private View divider(int color, int start) {
-        View line = new View(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                Math.max(1, dp(1)));
-        lp.setMarginStart(start);
-        lp.setMarginEnd(dp(24));
-        line.setLayoutParams(lp);
-        line.setBackgroundColor(color);
-        return line;
+        mNarrations = new NarrationsDialog(this, title, narrations, mPresenter::openOffer);
+        mNarrations.show();
     }
 
     private int dp(int dp) {
@@ -1342,7 +1225,7 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             }
             aliases.put(row.key, urls);
             d.setArtist(readers(g, mState == null ? SearchOrder.Sort.RELEVANCE : mState.input.sort));
-            int sites = g.catalogs();
+            int sites = g.sites();
             if (sites > 1) {
                 labels.put(row.key, RussianResources.of(this).getQuantityString(R.plurals.search_sites, sites, sites));
             } else if (row.offer.source != null) {
