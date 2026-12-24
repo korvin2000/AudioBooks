@@ -196,7 +196,7 @@ public class SleepTimerPresenter extends MvpPresenter<SleepTimerView>
         getViewState().brodcastSend(intent);
     }
 
-    /** Arms the end-of-chapter boundary: playback pauses when the current chapter ends, at any speed. */
+    /** Arms the end-of-chapter boundary: playback pauses as each chapter ends, at any speed, until cancelled. */
     @Override
     public void endOfChapter() {
         if (!playerRunning()) {

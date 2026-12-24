@@ -10,7 +10,8 @@ import java.util.function.LongSupplier;
 /**
  * Sleep timer. A countdown runs on a deadline of the injected clock ({@code SystemClock.elapsedRealtime()} by
  * default) and counts only while resumed, so pauses and repeated resumes never change how long it lasts. In
- * end-of-chapter mode there is no countdown: the timer is a boundary that {@link #chapterEnded()} consumes.
+ * end-of-chapter mode there is no countdown and no finish: each chapter's end is a stop ({@link #chapterEnded()})
+ * until the timer is cancelled.
  */
 public abstract class Hourglass implements HourglassListener {
 
@@ -111,19 +112,10 @@ public abstract class Hourglass implements HourglassListener {
     /**
      * To be called when the playing chapter ends.
      *
-     * @return true when an armed end-of-chapter timer finished at this boundary
+     * @return true when an armed end-of-chapter timer stops the book here; it stays armed for the next chapter's end
      */
-    public boolean chapterEnded() {
-        synchronized (this) {
-            if (!running || !endOfChapter) {
-                return false;
-            }
-            running = false;
-            counting = false;
-            ticker.cancel(tick);
-        }
-        onTimerFinish();
-        return true;
+    public synchronized boolean chapterEnded() {
+        return running && endOfChapter;
     }
 
     public boolean isEndOfChapter() {
