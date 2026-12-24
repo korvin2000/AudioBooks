@@ -75,18 +75,26 @@ public final class SearchSession<T> {
          * case goes on from the first ask. 0 when it is not loading, or unknown.
          */
         public final long startedAt;
+        /** Its last answer was the site's browser check: the page it refused ({@link ProviderPage#challengedUrl}). */
+        public final String challengedUrl;
 
         State(String name, boolean running, ProviderPage.Status status, int count, boolean hasMore) {
-            this(name, running, status, count, hasMore, 0);
+            this(name, running, status, count, hasMore, 0, null);
         }
 
         State(String name, boolean running, ProviderPage.Status status, int count, boolean hasMore, long startedAt) {
+            this(name, running, status, count, hasMore, startedAt, null);
+        }
+
+        State(String name, boolean running, ProviderPage.Status status, int count, boolean hasMore, long startedAt,
+                String challengedUrl) {
             this.name = name;
             this.running = running;
             this.status = status;
             this.count = count;
             this.hasMore = hasMore;
             this.startedAt = startedAt;
+            this.challengedUrl = challengedUrl;
         }
 
         public boolean isFailure() {
@@ -138,6 +146,8 @@ public final class SearchSession<T> {
     private final LinkedHashMap<Source<T>, Integer> nextPage = new LinkedHashMap<>();
     private final LinkedHashMap<Source<T>, String> queryOf = new LinkedHashMap<>();
     private final LinkedHashMap<Source<T>, ProviderPage.Status> statuses = new LinkedHashMap<>();
+    /** The page each source refused with its browser check, when that was its last answer; not saved. */
+    private final HashMap<Source<T>, String> challenged = new HashMap<>();
     private final LinkedHashSet<Source<T>> failed = new LinkedHashSet<>();
     private final HashSet<Source<T>> loading = new HashSet<>();
     private final HashMap<Source<T>, Long> startedAt = new HashMap<>();
@@ -169,6 +179,7 @@ public final class SearchSession<T> {
         items.clear();
         seen.clear();
         statuses.clear();
+        challenged.clear();
         failed.clear();
         nextPage.clear();
         queryOf.clear();
@@ -275,7 +286,8 @@ public final class SearchSession<T> {
         Long started = startedAt.get(s);
         boolean busy = loading.contains(s);
         return new State(s.name(), busy, statuses.get(s), count == null ? 0 : count,
-                nextPage.containsKey(s) && !failed.contains(s), busy && started != null ? started : 0);
+                nextPage.containsKey(s) && !failed.contains(s), busy && started != null ? started : 0,
+                busy ? null : challenged.get(s));
     }
 
     public boolean hasMore() {
@@ -325,6 +337,7 @@ public final class SearchSession<T> {
         items.clear();
         seen.clear();
         statuses.clear();
+        challenged.clear();
         failed.clear();
         nextPage.clear();
         queryOf.clear();
@@ -473,6 +486,7 @@ public final class SearchSession<T> {
             limitRetried.remove(s);
         }
         statuses.put(s, page.status);
+        challenged.put(s, page.challengedUrl);
         int contributed = 0;
         boolean added = false;
         for (T item : page.items) {

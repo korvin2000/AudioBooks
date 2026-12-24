@@ -100,6 +100,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     static final long FRESH_MS = 10 * 60 * 1000;
     private static final String PREF_SORT = "search_sort";
     private static final String PREF_GROUPED = "search_grouped";
+    private static final String PREF_RELATED = "search_related_only";
     private static final String PREF_SCOPE = "search_scope";
     private static final String PREF_GENRES = "search_genres";
     /** Each source's last live search answer: "NAME:1:millis" (1: a failure with nothing found, 0: anything else). */
@@ -128,6 +129,8 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     private SearchRequest mRequest = SearchRequest.anywhere("");
     private SearchOrder.Sort mSort = SearchOrder.Sort.RELEVANCE;
     private boolean mGrouped = true;
+    /** The cards that have nothing to do with the query are left out ({@link SearchUi.Input#relatedOnly}). */
+    private boolean mRelatedOnly = true;
     private boolean mSearched;
     private long mRestoredAt;
     /** When the shown results were fetched: the start of the last full pass, or a restored snapshot's time. */
@@ -180,6 +183,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
                 mStore = new SearchSnapshot.Store(snapshotDir(mContext));
                 mSort = sortOf(mPreferences.getString(PREF_SORT, null));
                 mGrouped = mPreferences.getBoolean(PREF_GROUPED, true);
+                mRelatedOnly = mPreferences.getBoolean(PREF_RELATED, true);
                 mScope = scopeOf(mPreferences.getString(PREF_SCOPE, ""));
                 mGenres = namesOf(Genre.class, mPreferences.getString(PREF_GENRES, ""));
                 // one reduce at a time, always of the newest facts: inputs that came during a reduce are dropped
@@ -261,6 +265,19 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     public void setGrouped(boolean grouped) {
         mGrouped = grouped;
         mPreferences.edit().putBoolean(PREF_GROUPED, grouped).apply();
+        publish();
+    }
+
+    /** Whether to leave out the cards that have nothing to do with the query; the loaded cards only: no request. */
+    public void setRelatedOnly(boolean relatedOnly) {
+        mRelatedOnly = relatedOnly;
+        mPreferences.edit().putBoolean(PREF_RELATED, relatedOnly).apply();
+        publish();
+    }
+
+    /** Shows the unrelated cards of this search alone; the next one leaves them out again. */
+    public void showUnrelated() {
+        mRelatedOnly = false;
         publish();
     }
 
@@ -857,7 +874,9 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         publish();
     }
 
+    /** A new set of results: none yet, and the saved choice about unrelated cards applies again. */
     private void clearOffers() {
+        mRelatedOnly = mPreferences.getBoolean(PREF_RELATED, true);
         mOffers.clear();
         mOfferByUrl.clear();
         mArrived.clear();
@@ -936,6 +955,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         in.tab = Provider.ofSource(filter);
         in.sort = mSort;
         in.grouped = mGrouped;
+        in.relatedOnly = mRelatedOnly && mPersonKind < 0; // a person's listing is the person's whatever its cards say
         in.searched = mSearched;
         in.restoredAt = mRestoredAt;
         in.generation = mGeneration;

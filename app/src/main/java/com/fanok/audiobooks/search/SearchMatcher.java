@@ -8,14 +8,17 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * How well a card answers a query, field by field (search-refactoring.md §6.2, A.2). Every query word is matched to at
  * most one word of the card and every card word serves one query word; the matching takes the most pairs, then the
  * best quality (Kuhn–Munkres on a matrix of at most 12 query words). A pair is exact (1.0), a prefix of four letters
- * or more (0.9: unfinished typing, case endings), one edit for five letters or more (0.8) or two for nine or more
- * (0.65); numbers only match exactly, so "том 2" never meets "том 3". The result is a {@link Tier} and a score 0–100,
- * both depending only on the query and the card, never on the other results.
+ * or more (0.9: unfinished typing) or another form of the word (0.9, {@link WordForms#sameStem}), one edit for five
+ * letters or more (0.8) or two for nine or more, or the same name in the other script (0.65); numbers only match
+ * exactly, so "том 2" never meets "том 3". The result is a {@link Tier}, a score 0–100 and whether the card answers the
+ * query at all ({@link Match#related}), all depending only on the query and the card, never on the other results.
  */
 public final class SearchMatcher {
 
@@ -24,6 +27,12 @@ public final class SearchMatcher {
 
     static final int MAX_QUERY_WORDS = 12;
     static final int MAX_FIELD_WORDS = 24;
+    /** From this many letters an unfinished word is that word's alone ("стругац"). */
+    private static final int SURE_PREFIX = 6;
+    /** The words before and after the found one in an {@link #excerpt}: a card shows one line of it. */
+    private static final int EXCERPT_BEFORE = 2;
+    private static final int EXCERPT_AFTER = 5;
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}\\p{M}]+");
     private static final Field[] FIELDS = Field.values();
     private static final double[] ANYWHERE_WEIGHT = {1.0, 0.95, 0.9, 0.9}; // TITLE, AUTHOR, SERIES, READER
 
@@ -73,7 +82,7 @@ public final class SearchMatcher {
     /** The verdict for one card. */
     public static final class Match {
 
-        public static final Match NONE = new Match(Tier.E, 0, false, Collections.<Field>emptySet(), false);
+        public static final Match NONE = new Match(Tier.E, 0, false, Collections.<Field>emptySet(), false, true);
 
         public final Tier tier;
         public final int score;
@@ -83,13 +92,19 @@ public final class SearchMatcher {
         public final Set<Field> fields;
         /** A prefix or a typo was needed ("похоже"). */
         public final boolean fuzzy;
+        /**
+         * The card has to do with the query: every significant word was found, or at least half of them and surely
+         * ({@link #isSure}: "Дэвид" alone does not answer "Пэнгборн Дэви"). True when there are no words to judge by.
+         */
+        public final boolean related;
 
-        Match(Tier tier, int score, boolean covered, Set<Field> fields, boolean fuzzy) {
+        Match(Tier tier, int score, boolean covered, Set<Field> fields, boolean fuzzy, boolean related) {
             this.tier = tier;
             this.score = score;
             this.covered = covered;
             this.fields = fields;
             this.fuzzy = fuzzy;
+            this.related = related;
         }
     }
 
@@ -156,6 +171,7 @@ public final class SearchMatcher {
         int prevWord = -1;
         boolean phrase = true;
         int matched = 0;
+        int sure = 0;
         for (int i = 0; i < q.size(); i++) {
             if (assigned[i] < 0) {
                 covered &= !significant[i];
@@ -165,6 +181,7 @@ public final class SearchMatcher {
             double qq = quality.get(assigned[i])[i];
             base += qq * weight[col[0]];
             exact &= qq == 1.0;
+            sure += significant[i] && isSure(q.get(i), card.words.get(col[0]).get(col[1])) ? 1 : 0;
             fields.add(FIELDS[col[0]]);
             if (matched == 0) {
                 phraseField = col[0];
@@ -188,7 +205,57 @@ public final class SearchMatcher {
                 : exact && phrase ? Tier.B
                 : exact ? Tier.C
                 : Tier.D;
-        return new Match(tier, score, covered && matched > 0, Collections.unmodifiableSet(fields), !exact);
+        covered &= matched > 0;
+        return new Match(tier, score, covered, Collections.unmodifiableSet(fields), !exact,
+                covered || sure > 0 && 2 * sure >= (sig == 0 ? q.size() : sig));
+    }
+
+    /**
+     * A pair that tells something on its own: any match but a short word's prefix, which may begin quite another word
+     * ("дэви" and "дэвис", "дэвид").
+     */
+    private static boolean isSure(String t, String w) {
+        return t.length() >= SURE_PREFIX || !w.startsWith(t) || WordForms.sameStem(t, w);
+    }
+
+    /**
+     * The words of {@code text} (all a site's results page says of a book: its annotation, all its people) around the
+     * query word found last in it, when it has every significant word of {@code query}, itself or another form of it;
+     * else null. It tells why a site found a card that has none of the words in its fields.
+     */
+    public static String excerpt(String query, String text) {
+        List<int[]> at = new ArrayList<>();
+        List<String> words = new ArrayList<>();
+        Matcher m = WORD.matcher(text);
+        while (m.find()) {
+            words.add(TextNorm.key(m.group()));
+            at.add(new int[]{m.start(), m.end()});
+        }
+        int last = -1;
+        for (String t : TextNorm.tokens(query)) {
+            if (!TextNorm.isSignificant(t)) {
+                continue;
+            }
+            int found = -1;
+            for (int i = 0; i < words.size() && found < 0; i++) {
+                String w = words.get(i);
+                if (w.equals(t) || !TextNorm.isNumber(t) && (WordForms.sameStem(t, w)
+                        || t.length() >= SURE_PREFIX && w.startsWith(t))) {
+                    found = i;
+                }
+            }
+            if (found < 0) {
+                return null;
+            }
+            last = Math.max(last, found);
+        }
+        if (last < 0) {
+            return null;
+        }
+        int from = Math.max(0, last - EXCERPT_BEFORE);
+        int to = Math.min(words.size() - 1, last + EXCERPT_AFTER);
+        return (from > 0 ? "…" : "") + text.substring(at.get(from)[0], at.get(to)[1]).trim()
+                + (to < words.size() - 1 ? "…" : "");
     }
 
     /** Quality of query word {@code t} matching card word {@code w}: 1, 0.9, 0.8, 0.65 or 0 (see the class comment). */
@@ -199,13 +266,13 @@ public final class SearchMatcher {
         if (TextNorm.isNumber(t) || TextNorm.isNumber(w)) {
             return 0;
         }
-        if (t.length() >= 4 && w.startsWith(t)) {
+        if (t.length() >= 4 && w.startsWith(t) || WordForms.sameStem(t, w)) {
             return 0.9;
         }
         if (t.length() >= 5 && StringSim.osa(t, w, 1) == 1) {
             return 0.8;
         }
-        if (t.length() >= 9 && StringSim.osa(t, w, 2) == 2) {
+        if (t.length() >= 9 && StringSim.osa(t, w, 2) == 2 || WordForms.sameSound(t, w)) {
             return 0.65;
         }
         return 0;

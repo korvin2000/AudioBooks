@@ -9,10 +9,13 @@ import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.CookesExeption;
+import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.model.BookPages;
 import com.fanok.audiobooks.net.RateLimitedException;
 import com.fanok.audiobooks.net.SiteHttp;
+import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.search.ProviderPage;
+import com.fanok.audiobooks.search.SearchUrls;
 import org.jsoup.Connection;
 import org.jsoup.HttpStatusException;
 import org.jsoup.nodes.Document;
@@ -177,5 +180,21 @@ public class AudiobooClearanceTest {
             }
             return new Document(url);
         };
+    }
+
+    /** The search is POSTed to the bare form address; its check must open the search itself. */
+    @Test
+    public void aRefusedSearchNamesTheSearch() throws IOException {
+        String search = SearchUrls.url(Provider.AUDIOBOO, SearchUrls.Category.BOOKS, "мастер", 1);
+        try {
+            Audioboo.asked(search, url -> {
+                throw new CookesExeption(Audioboo.SERVER + "/index.php");
+            });
+            fail("the challenge must reach the caller");
+        } catch (CookesExeption challenge) {
+            assertEquals(search, challenge.getMessage());
+            assertEquals(search, ProviderPage.failed(challenge).challengedUrl);
+        }
+        assertTrue("the screen of the check opens a page of the site", Url.isHost(Url.canonical(search), Audioboo.SERVER));
     }
 }

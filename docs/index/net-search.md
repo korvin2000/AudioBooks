@@ -60,7 +60,21 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    drops old generations, auto-retries a 429 with a wait ≤ 10 s once, dedups by `Url.canonical`, retries an empty
    page 1 once in the other letter case, asks the next page at once after a page of only filtered cards (OK, 0
    kept, a next page; at most `FILTERED_SKIPS` = 2 a load). Then `SearchUi.Input` → `throttleLatest(300 ms)` → `SearchUi.reduce`
-   (score, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` → `SearchSnapshot.Store`.
+   (score, leave out the unrelated, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` →
+   `SearchSnapshot.Store`.
+   **Unrelated cards.** Sites answer what they cannot match with other books: popular ones, any book with one word or
+   a similar one, a match in a text the card does not show. `SearchMatcher.Match.related`: all significant words in
+   the card's fields, or at least half of them for sure (a prefix shorter than 6 letters is not: "Дэви" is no
+   "Дэвид"). Else `BooksModel.explained` looks for all the words in the site's own text of the card
+   (`BookPOJO.getCardText`, set by `Html.cards`, dropped at once) and keeps the words around as `getFound`, shown on
+   the row. `SearchUi.unrelated` leaves out the rest, but for cards grouped with a related card of the same work
+   (`Input.relatedOnly`: a search anywhere, never a person's books; pref `search_related_only`, menu «Скрывать не по
+   запросу»). A site's chip counts only what is left, so a site with nothing else says it found nothing, and it is
+   not asked for more pages after `UNRELATED_RUN` such cards in a row (a short list loads pages by itself); the summary
+   counts the hidden ones and «Всё равно показать» shows them. No request is added.
+   **Browser checks.** A source answered with a challenge keeps the refused page (`SearchSession.State.challengedUrl`
+   → `SearchUi.Chip`); for a site of `ActivityCookies.passes` the screen offers «Пройти» once a search (a snackbar, then
+   the summary's button, always on the site's tab), and a passed check retries that source alone.
 5. **Region → routes.** `MainActivity` → `AppRegion.start` → after 5 s `RegionCheck.run` (country services → IP table
    by device address/STUN/IP echo → telephony/time zone) → region prefs → `AppProxy.applyRegionDefaults`
    (`SourceInfo.blockedIn(region)`; hand-set sites are skipped) → `PREF_DIRECT`. Checked again once when a VPN comes or goes,
@@ -115,7 +129,8 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
 | Proxy lists, controls, timeouts | `ProxySources.ALL`, `ProxyFinder.CONTROLS` and its constants |
 | Region rules | `Region.WEST_COUNTRIES` + `tools/region/build_ip_regions.py` → regenerate the asset; geolocation services in `RegionCheck`; a site's default route = `"blocked"` in its `info.json` |
 | Search status or chip | `ProviderPage.Status` + `failed`, `SearchUi.ChipKind` + `kind()`, `SourceHealth.encode` |
-| Ranking | `SearchMatcher`, `SearchGrouper` constants, `SearchOrder.Sort` |
+| Ranking | `SearchMatcher`, `WordForms` (case endings, Latin ↔ Cyrillic names), `SearchGrouper` constants, `SearchOrder.Sort` |
+| What counts as unrelated to the query | `SearchMatcher.Match.related`/`isSure`/`excerpt`, `SearchUi.unrelated`; a site that says "nothing found, but here is…" → `EMPTY` in its adapter (`Uknig.parseSearch`) |
 | A site whose covers are never requested | `DefaultCover.replaces` |
 
 ## Tests
@@ -125,7 +140,7 @@ through package-private seams (`ProxyFinder.Network`, `RegionCheck.Net`, `Person
 `ParentalControl.Store`, `IpRegions.Source`) and pure static helpers. Reusable: `net/FakePrefs` (in-memory
 `SharedPreferences`), RxJava `TestScheduler` in `SearchSessionTest`. `SourceInfoTest`, `PeopleIndexTest`,
 `NarratorsTest`, `IpRegionsTest` read the real assets. `IsrgRootTest` pins the anchor hashes. `source/LiveDumpTest`
-is live and opt-in.
+and `source/LiveSearchTest` (what every site's search answers) are live and opt-in.
 
 ## Docs
 

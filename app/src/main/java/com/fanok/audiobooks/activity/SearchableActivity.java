@@ -38,6 +38,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
@@ -84,6 +86,7 @@ import com.fanok.audiobooks.search.TextNorm;
 import com.fanok.audiobooks.util.RussianDates;
 import com.fanok.audiobooks.util.RussianResources;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -106,6 +109,10 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
 
     /** The submitted query, kept for a screen recreated after its process died (the presenter is new then). */
     private static final String STATE_QUERY = "query";
+    /** The site whose browser check is open above this screen, for a screen recreated meanwhile. */
+    private static final String STATE_CHECKING = "checking";
+    /** How long the offer of a site's browser check covers the list's end; the summary's button keeps it. */
+    private static final int CHECK_OFFER_MS = 10_000;
     /** Fill of a source tile in its state's colour, faint enough for the text in every theme (22 %). */
     private static final int FILL_ALPHA = 56;
     /** A source tile's second line while it searches, and after a timeout, stop or error. */
@@ -154,6 +161,30 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
 
     /** The last state drawn, for the menus and the chips' actions. */
     private SearchUi.State mState;
+
+    /** The site whose browser check ({@link ActivityCookies}) was opened; null when none is. */
+    private Provider mChecking;
+    /** The sites whose check this search has offered, and those whose check the listener left unpassed. */
+    private final Set<Provider> mCheckOffered = EnumSet.noneOf(Provider.class);
+    private final Set<Provider> mCheckLeft = EnumSet.noneOf(Provider.class);
+    private Snackbar mCheckOffer;
+    /** Passed, the site alone is asked again: the other sites' results stay. */
+    private final ActivityResultLauncher<Intent> mSiteCheck = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Provider site = mChecking;
+                mChecking = null;
+                if (site == null) {
+                    return;
+                }
+                if (result.getResultCode() == RESULT_OK) {
+                    mPresenter.retrySource(site);
+                } else {
+                    mCheckLeft.add(site);
+                    if (mState != null) {
+                        showSummary(mState);
+                    }
+                }
+            });
 
     /** The source chips after "All", by source; the state orders them. */
     private final Map<Provider, TextView> mChips = new HashMap<>();
@@ -207,6 +238,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         Log.d(TAG, "onCreate: called");
         mRecreated = savedInstanceState != null;
         mSavedQuery = savedInstanceState == null ? null : savedInstanceState.getString(STATE_QUERY);
+        if (savedInstanceState != null && savedInstanceState.getString(STATE_CHECKING) != null) {
+            mChecking = Provider.valueOf(savedInstanceState.getString(STATE_CHECKING));
+        }
         super.onCreate(savedInstanceState);
         binding = ActivitySearchableBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -390,6 +424,7 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             query = binding.searchView.getQuery().toString();
         }
         outState.putString(STATE_QUERY, query);
+        outState.putString(STATE_CHECKING, mChecking == null ? null : mChecking.name());
     }
 
     private int getCount() {
@@ -460,6 +495,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         } else if (id == R.id.search_group) {
             mPresenter.setGrouped(!item.isChecked());
             return true;
+        } else if (id == R.id.search_related) {
+            mPresenter.setRelatedOnly(!item.isChecked());
+            return true;
         } else if (id == R.id.search_show_score) {
             PreferenceManager.getDefaultSharedPreferences(this).edit()
                     .putBoolean(PREF_SHOW_SCORE, !item.isChecked()).apply();
@@ -505,6 +543,11 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         MenuItem group = mMenu.findItem(R.id.search_group);
         if (group != null) {
             group.setChecked(mState.input.grouped);
+        }
+        MenuItem related = mMenu.findItem(R.id.search_related);
+        if (related != null) {
+            related.setChecked(mState.input.relatedOnly);
+            related.setVisible(mPersonKind < 0);
         }
         MenuItem score = mMenu.findItem(R.id.search_show_score);
         if (score != null) {
@@ -703,6 +746,13 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         }
         boolean first = mState == null;
         boolean otherView = !first && otherView(mState.input, state.input);
+        if (!first && mState.input.generation != state.input.generation) {
+            mCheckOffered.clear(); // another search: its sites may offer their checks anew
+            mCheckLeft.clear();
+            if (mCheckOffer != null) {
+                mCheckOffer.dismiss();
+            }
+        }
         mState = state;
         if (state.input.searched || state.input.personKind >= 0) {
             setPersonKind(state.input.personKind); // a typed query left the person's books, or a new person came
@@ -713,12 +763,56 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         showRows(state);
         showSeriesAndAutors(state.plates);
         updateMenu();
+        offerCheck(state);
         if (otherView) {
             binding.list.scrollToPosition(0); // another tab, scope, order or search: its top, not the old offset
         }
         if (first && !state.rows.isEmpty()) {
             binding.searchView.clearFocus(); // restored results: the keyboard would cover them (W24)
         }
+    }
+
+    /**
+     * A site answered with its browser check (Cloudflare's at Audioboo): offered once a search, as the catalog offers
+     * it ({@code BooksFragment.showSiteCheckOffer}); one site at a time, the next one after it.
+     */
+    private void offerCheck(SearchUi.State state) {
+        if (mCheckOffer != null && mCheckOffer.isShownOrQueued()) {
+            return;
+        }
+        for (SearchUi.Chip c : state.chips) {
+            if (asksCheck(c) && mCheckOffered.add(c.source)) {
+                mCheckOffer = Snackbar.make(binding.getRoot(), getString(R.string.site_check_offer, c.source.title),
+                        CHECK_OFFER_MS).setAction(R.string.site_check_action, v -> openCheck(c));
+                mCheckOffer.show();
+                return;
+            }
+        }
+    }
+
+    private static boolean asksCheck(SearchUi.Chip c) {
+        return c.challengedUrl != null && ActivityCookies.passes(c.source);
+    }
+
+    /** The site whose check the summary's button opens: the tab's own; under "All" the first one not left unpassed. */
+    private SearchUi.Chip checkToPass(SearchUi.State state) {
+        if (state.tab != null) {
+            return asksCheck(state.tab) ? state.tab : null;
+        }
+        for (SearchUi.Chip c : state.chips) {
+            if (asksCheck(c) && !mCheckLeft.contains(c.source)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private void openCheck(SearchUi.Chip c) {
+        if (mCheckOffer != null) {
+            mCheckOffer.dismiss();
+        }
+        mChecking = c.source;
+        mSiteCheck.launch(ActivityCookies.intent(this, c.source, c.challengedUrl, false));
     }
 
     /** The menu follows the mode: a person's books have "newest first" and no scope. */
@@ -1088,11 +1182,20 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             // the pass no longer waits for them: their cards join when they come
             parts.add(getString(R.string.search_summary_waiting, names(state.waiting)));
         }
-        if (!state.failed.isEmpty() && state.pass != SearchUi.Pass.FAILED) {
-            parts.add(getString(R.string.search_summary_failed, names(state.failed)));
+        SearchUi.Chip check = checkToPass(state);
+        List<Provider> failed = new ArrayList<>(state.failed);
+        if (check != null) {
+            failed.remove(check.source); // told by its own words
+            parts.add(getString(R.string.site_check_offer, check.source.title));
+        }
+        if (!failed.isEmpty() && state.pass != SearchUi.Pass.FAILED) {
+            parts.add(getString(R.string.search_summary_failed, names(failed)));
         }
         if (state.hiddenByScope > 0) {
             parts.add(getString(R.string.search_summary_hidden, state.hiddenByScope));
+        }
+        if (state.unrelated > 0) {
+            parts.add(getString(R.string.search_summary_unrelated, state.unrelated));
         }
         if (state.unknown > 0) {
             parts.add(getString(R.string.search_summary_unknown, state.unknown));
@@ -1100,7 +1203,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         binding.summary.setText(join(parts, " · "));
 
         String action = null;
-        if (state.pass == SearchUi.Pass.RUNNING) {
+        if (check != null && (state.tab != null || state.pass != SearchUi.Pass.RUNNING)) {
+            action = getString(R.string.site_check_action);
+        } else if (state.pass == SearchUi.Pass.RUNNING) {
             action = getString(R.string.search_action_stop);
         } else if (state.empty == SearchUi.Empty.TAB_FAILED && state.tab != null) {
             action = getString(R.string.search_action_retry_one, state.tab.source.title);
@@ -1108,6 +1213,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             action = getString(R.string.search_action_everywhere);
         } else if (!state.failed.isEmpty()) {
             action = getString(R.string.search_action_retry, state.failed.size());
+        } else if (onlyUnrelated(state)) {
+            action = getString(R.string.search_action_unrelated, state.unrelated);
         } else if (state.input.restoredAt > 0) {
             action = getString(R.string.search_action_refresh);
         } else if (state.hasMore && state.tab == null && state.pass == SearchUi.Pass.DONE) {
@@ -1124,7 +1231,10 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             mPresenter.retryFailed(); // the authors / readers screen: its one action
             return;
         }
-        if (state.pass == SearchUi.Pass.RUNNING) {
+        SearchUi.Chip check = checkToPass(state);
+        if (check != null && (state.tab != null || state.pass != SearchUi.Pass.RUNNING)) {
+            openCheck(check);
+        } else if (state.pass == SearchUi.Pass.RUNNING) {
             mPresenter.stop();
         } else if (state.empty == SearchUi.Empty.TAB_FAILED && state.tab != null) {
             mPresenter.retrySource(state.tab.source);
@@ -1133,11 +1243,18 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             mPresenter.setScope(EnumSet.noneOf(SearchRequest.Field.class));
         } else if (!state.failed.isEmpty()) {
             mPresenter.retryFailed();
+        } else if (onlyUnrelated(state)) {
+            mPresenter.showUnrelated();
         } else if (state.input.restoredAt > 0) {
             mPresenter.loadBoks(true);
         } else {
             mPresenter.loadNext();
         }
+    }
+
+    /** Nothing answers the query, but the sites gave other cards, which the listener may want to see. */
+    private static boolean onlyUnrelated(SearchUi.State state) {
+        return state.rows.isEmpty() && state.unrelated > 0;
     }
 
     private boolean showScore() {
@@ -1192,8 +1309,12 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         }
         if (row.unknown) {
             notes.add(getString(R.string.search_no_scope_data));
-        } else if (!person && m.tier == SearchMatcher.Tier.E && !m.fields.isEmpty()) {
-            notes.add(getString(R.string.search_similar));
+        } else if (!person && m.tier == SearchMatcher.Tier.E) {
+            if (b.getFound() != null) {
+                notes.add(getString(R.string.search_found_in_text, b.getFound())); // why it is here
+            } else if (!m.fields.isEmpty()) {
+                notes.add(getString(R.string.search_similar));
+            }
         }
         if (score && !m.fields.isEmpty()) {
             notes.add(getString(R.string.search_score, g != null ? g.score : m.score));
@@ -1234,7 +1355,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     /** The listener changed what the list shows (not only what arrived): a new search, tab, scope, order or grouping. */
     private static boolean otherView(SearchUi.Input before, SearchUi.Input after) {
         return before.generation != after.generation || before.tab != after.tab || before.sort != after.sort
-                || before.grouped != after.grouped || !before.request.equals(after.request)
+                || before.grouped != after.grouped || before.relatedOnly != after.relatedOnly
+                || !before.request.equals(after.request)
                 || !before.genres.equals(after.genres);
     }
 
@@ -1288,7 +1410,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             case TAB_NOTHING:
                 return getString(R.string.search_empty_tab_nothing, tab);
             case TAB_FAILED:
-                return getString(R.string.search_empty_tab_failed, tab, statusName(state.tab.kind));
+                return asksCheck(state.tab) ? getString(R.string.site_check_offer, tab)
+                        : getString(R.string.search_empty_tab_failed, tab, statusName(state.tab.kind));
             default:
                 return null; // NONE, or SEARCHING: the chips and the summary say it
         }

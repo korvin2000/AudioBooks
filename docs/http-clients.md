@@ -195,7 +195,10 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
   neither sets the wait nor reports its 429 to the automatic proxy, so the book's playlist still goes.
 - Challenges: `CookesExeption` → `ProviderPage.Status.BLOCKED` with `ProviderPage.challenge` → UI message
   `R.string.site_challenge`, or for sites whose check can be passed in a browser (`ActivityCookies.passes(provider)`:
-  audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`). A plain
+  audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`; the search:
+  `SearchableActivity.offerCheck` from `SearchUi.Chip.challengedUrl`, and once it is passed that site alone is asked
+  again). Audioboo's search is POSTed to the bare `/index.php`, so its challenge names the search URL itself
+  (`Audioboo.asked`), which the check's browser can open. A plain
   403/503 is `BLOCKED` without `challenge`: an outage or a refusal no browser can pass, so a list offers the other route
   or shows the message, never the check.
 - A site down for a while (502/503/504, Cloudflare's 521–524: `SiteHttp.isUnavailable`): a book's chapter load asks

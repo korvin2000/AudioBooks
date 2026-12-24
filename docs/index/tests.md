@@ -13,7 +13,7 @@ mandatory (one build at a time, no `clean`, no emulator from subagents).
 | `app/src/androidTest/java/...` | 8 instrumented classes, 44 tests: `room/MigrationTest`, `service/MediaPlayerServiceTest`, downloads/export/deletion. Need a device with a compatible debug install. The project's emulator carries the owner-signed release build, which a debug build cannot replace without uninstalling — owner's permission only |
 
 Tests never contact real sites. The live ones are opt-in by environment variable and skip otherwise:
-`source/LiveDumpTest` (`LIVE_DUMP_DIR`), `friends/core/RelayLiveTest` (`FRIENDS_RELAY`), `DhtLiveTest`
+`source/LiveDumpTest` (`LIVE_DUMP_DIR`), `source/LiveSearchTest` (`LIVE_SEARCH_DIR`), `friends/core/RelayLiveTest` (`FRIENDS_RELAY`), `DhtLiveTest`
 (`FRIENDS_DHT=1`), `PeerBotTest` (`FRIENDS_BOT_*`).
 
 ## Commands (PowerShell; see CLAUDE.md for the environment)
