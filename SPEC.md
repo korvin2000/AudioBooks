@@ -1,6 +1,6 @@
 # SPEC — what AudioBooks is and how it is built
 
-State as of **8.7** (versionCode 123, 2026-12-08). Why: [INTENT.md](INTENT.md). Status: [PLAN.md](PLAN.md).
+State as of **8.7.1** (versionCode 124, 2026-12-24). Why: [INTENT.md](INTENT.md). Status: [PLAN.md](PLAN.md).
 Details per area: [docs/index/README.md](docs/index/README.md). Authoritative values: `app/build.gradle`,
 `build.gradle`, `gradle/wrapper/gradle-wrapper.properties`.
 
