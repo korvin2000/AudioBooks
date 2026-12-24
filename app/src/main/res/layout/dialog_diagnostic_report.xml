@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+ xmlns:app="http://schemas.android.com/apk/res-auto"
+ android:layout_width="match_parent" android:layout_height="wrap_content"
+ android:fillViewport="true" android:clipToPadding="false">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:orientation="vertical" android:paddingStart="24dp" android:paddingEnd="24dp"
+  android:paddingTop="8dp" android:paddingBottom="8dp">
+  <TextView android:id="@+id/diag_report_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+   android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+   android:textColor="?android:attr/textColorSecondary" android:text="@string/diag_report_ready"/>
+  <com.google.android.material.textfield.TextInputLayout
+   style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+   android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+   android:hint="@string/diag_describe">
+   <com.google.android.material.textfield.TextInputEditText android:id="@+id/diag_description_input"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minLines="2" android:maxLines="4"
+    android:gravity="top|start" android:inputType="textMultiLine|textCapSentences"/>
+  </com.google.android.material.textfield.TextInputLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+   android:orientation="horizontal" android:layout_marginTop="12dp" android:baselineAligned="false">
+   <com.google.android.material.button.MaterialButton android:id="@+id/diag_save_action"
+    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+    android:minHeight="48dp" android:minWidth="0dp" android:layout_marginEnd="8dp"
+    android:paddingStart="6dp" android:paddingEnd="6dp" android:letterSpacing="0"
+    android:textSize="14sp" android:maxLines="2" android:text="@string/diag_save_short" android:textAllCaps="false"
+    android:textColor="?android:attr/textColorPrimary" app:strokeColor="?android:attr/textColorSecondary"/>
+   <com.google.android.material.button.MaterialButton android:id="@+id/diag_share_action"
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+    android:minHeight="48dp" android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp"
+    android:letterSpacing="0" android:textSize="14sp" android:maxLines="2" android:text="@string/diag_share_short"
+    android:textAllCaps="false" android:textColor="?attr/colorSurface"
+    app:backgroundTint="?android:attr/textColorPrimary"/>
+  </LinearLayout>
+  <com.google.android.material.button.MaterialButton android:id="@+id/diag_close_action"
+   style="@style/Widget.MaterialComponents.Button.TextButton"
+   android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end"
+   android:minHeight="48dp" android:layout_marginTop="2dp"
+   android:text="@string/diag_close" android:textColor="?android:attr/textColorPrimary"
+   android:textAllCaps="false" android:letterSpacing="0"/>
+ </LinearLayout>
+</ScrollView>

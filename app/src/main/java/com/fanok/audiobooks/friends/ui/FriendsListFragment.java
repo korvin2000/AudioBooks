@@ -1,5 +1,8 @@
 package com.fanok.audiobooks.friends.ui;
 
+import com.fanok.audiobooks.diagnostics.Diag;
+import com.fanok.audiobooks.diagnostics.FriendAction;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Bundle;
@@ -64,6 +67,7 @@ public final class FriendsListFragment extends FriendsScreen {
                 if (item.getItemId() != R.id.friends_add) {
                     return false;
                 }
+                Diag.friendAction(FriendAction.LIST_ADD);
                 FriendsSection.showAdd(FriendsListFragment.this);
                 return true;
             }
@@ -104,27 +108,35 @@ public final class FriendsListFragment extends FriendsScreen {
     private void onRow(@NonNull Friends.Person person, @NonNull FriendsAdapter.Action action, @NonNull View anchor) {
         switch (action) {
             case OPEN:
+                Diag.friendAction(FriendAction.LIST_OPEN_PROFILE);
                 FriendsSection.showFriend(this, person.id);
                 break;
             case CHAT:
+                Diag.friendAction(FriendAction.LIST_OPEN_CHAT);
                 FriendsSection.showChat(this, person.id);
                 break;
             case ACCEPT:
+                Diag.friendAction(FriendAction.LIST_ACCEPT_REQUEST);
                 Friends.accept(person.id); // «Алиса теперь ваш друг · Написать» comes with the friendship
                 break;
             case DECLINE:
+                Diag.friendAction(FriendAction.LIST_DECLINE_REQUEST);
                 FriendsSection.later(this, person, getString(R.string.friends_declined, person.name));
                 break;
             case DETAILS:
+                Diag.friendAction(FriendAction.LIST_REQUEST_DETAILS);
                 showRequest(person);
                 break;
             case RENAME:
+                Diag.friendAction(FriendAction.LIST_RENAME);
                 FriendsSection.rename(requireContext(), person);
                 break;
             case REMOVE:
+                Diag.friendAction(FriendAction.LIST_REMOVE_OR_CANCEL);
                 remove(person);
                 break;
             default:
+                Diag.friendAction(FriendAction.LIST_OPEN_MENU);
                 showMenu(person, anchor);
         }
     }
@@ -178,8 +190,8 @@ public final class FriendsListFragment extends FriendsScreen {
         }
         boolean empty = people.isEmpty() && Friends.joined(); // not before the network has read its data
         FriendsSection.empty(b, empty, R.string.friends_empty, R.string.friends_section_add,
-                () -> FriendsSection.showAdd(this), R.string.friends_share_code,
-                () -> FriendsSection.share(requireContext()));
+                () -> { Diag.friendAction(FriendAction.LIST_ADD); FriendsSection.showAdd(this); }, R.string.friends_share_code,
+                () -> { Diag.friendAction(FriendAction.LIST_SHARE); FriendsSection.share(requireContext()); });
         ListFocus.afterSectionUpdate(b.list, this); // opened from the TV's side menu: its first row
     }
 
@@ -260,9 +272,9 @@ public final class FriendsListFragment extends FriendsScreen {
                 : getString(R.string.friends_incoming) + "\n" + getString(R.string.friends_notify_greeting, greeting));
         ViewGroup actions = layout.findViewById(R.id.personActions);
         FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_check_circle_outline,
-                getString(R.string.friends_accept), () -> Friends.accept(person.id));
+                getString(R.string.friends_accept), () -> { Diag.friendAction(FriendAction.LIST_ACCEPT_REQUEST); Friends.accept(person.id); });
         FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_close, getString(R.string.friends_decline),
-                () -> FriendsSection.later(this, person, getString(R.string.friends_declined, person.name)));
+                () -> { Diag.friendAction(FriendAction.LIST_DECLINE_REQUEST); FriendsSection.later(this, person, getString(R.string.friends_declined, person.name)); });
         dialog.show();
     }
 }

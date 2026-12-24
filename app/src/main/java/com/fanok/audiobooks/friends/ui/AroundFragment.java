@@ -1,5 +1,8 @@
 package com.fanok.audiobooks.friends.ui;
 
+import com.fanok.audiobooks.diagnostics.Diag;
+import com.fanok.audiobooks.diagnostics.FriendAction;
+
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -58,10 +61,10 @@ public final class AroundFragment extends FriendsScreen {
         bookRows.setListener((view, position) -> {
             MixedRows.Item item = mixed.item(position);
             if (item != null && item.book != null && !FriendsSection.isPlaceholder(item.book)) {
-                FriendsSection.openBook(this, item.book);
+                Diag.friendAction(FriendAction.AROUND_OPEN_BOOK); FriendsSection.openBook(this, item.book);
             }
         });
-        bookRows.setLongListener((view, position) -> showSheet(mixed.item(position)));
+        bookRows.setLongListener((view, position) -> { Diag.friendAction(FriendAction.AROUND_OPEN_MENU); showSheet(mixed.item(position)); });
         books = bookRows;
         rows = mixed;
         b.list.setAdapter(mixed);
@@ -73,6 +76,7 @@ public final class AroundFragment extends FriendsScreen {
             return item == null ? null : item.waiting;
         });
         b.takeOver.setOnClickListener(v -> {
+            Diag.friendAction(FriendAction.AROUND_TAKE_OVER);
             if (Friends.me().listening) {
                 Friends.setOpen(true);
             } else {
@@ -163,7 +167,7 @@ public final class AroundFragment extends FriendsScreen {
                 : a.relation == Friends.Relation.INCOMING ? R.string.friends_accept_request : 0;
         boolean asking = a.relation == Friends.Relation.NONE;
         sheet = FriendBooks.sheet(this, item.book, search, work::add, books::reloadStatuses, extra, () -> {
-            Friends.request(a.id);
+            Diag.friendAction(FriendAction.AROUND_REQUEST_OR_ACCEPT); Friends.request(a.id);
             if (asking) {
                 FriendsSection.say(this, getString(R.string.friends_request_sent));
             }

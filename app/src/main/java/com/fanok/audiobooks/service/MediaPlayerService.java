@@ -560,6 +560,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private final Player.Listener playerListener = new Player.Listener() {
         @Override
         public void onPlaybackStateChanged(int playbackState) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.state","state="+playbackState);
             if (playbackState == Player.STATE_ENDED) {
                 recordChapterLength();
                 onChapterEnded();
@@ -582,6 +583,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.playing","playing="+isPlaying);
             if (isPlaying) {
                 //the place heard, whatever was written since (a mark, a place kept while it was only loaded)
                 if (hasBook() && chapterIndex >= 0 && chapterIndex < chapters.size()) {
@@ -602,6 +604,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
         @Override
         public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.intent","ready="+playWhenReady+" reason="+reason);
             if (!playWhenReady && wantPlaying && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                 //focus loss or unplugged headphones paused the player: from now on that is the intent
                 wantPlaying = false;
@@ -614,6 +617,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
         @Override
         public void onPlaybackSuppressionReasonChanged(int playbackSuppressionReason) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.suppression","reason="+playbackSuppressionReason);
             //another app's transient focus silences the player: the controls offer Play, which asks for it back
             handler.removeCallbacks(focusLossWatchdog);
             if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
@@ -627,6 +631,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
         @Override
         public void onPlayerError(@NonNull PlaybackException error) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.error",error.getErrorCodeName());
             handleError(error);
         }
 
@@ -1085,6 +1090,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
      * source is being resolved, or it failed to load) the seek moves where it will start.
      */
     public void seekTo(long positionMs) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.seek","position_ms="+positionMs);
         if (player == null || !hasBook()) {
             return;
         }
@@ -2731,6 +2737,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
             /** A controller's speed (a launcher widget) is kept as the book screen keeps its own: for later chapters. */
             @Override
             public void onSetPlaybackSpeed(float speed) {
+            if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("player.speed","speed="+speed);
                 float value = PlaybackSettings.clampSpeed(speed);
                 BookPresenter.setSpeedWithoutBroadcast(value);
                 new StorageUtil(MediaPlayerService.this).storeSpeed(value);

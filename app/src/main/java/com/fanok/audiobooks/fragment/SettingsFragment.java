@@ -135,6 +135,136 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
     /** TV: the remote's row, kept across this screen's views (a group opened over it) and re-creations (a theme). */
     private final ListFocus mListFocus = new ListFocus();
 
+    private File pendingDiagnosticZip;
+    private final ActivityResultLauncher<Intent> saveDiagnosticLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                File zip=pendingDiagnosticZip; pendingDiagnosticZip=null;
+                if(zip==null || result.getResultCode()!=android.app.Activity.RESULT_OK || result.getData()==null || result.getData().getData()==null || getContext()==null)return;
+                Context app=requireContext().getApplicationContext();
+                Uri uri=result.getData().getData();
+                new Thread(()->{
+                    try(java.io.OutputStream out=app.getContentResolver().openOutputStream(uri)){
+                        if(out==null)throw new IOException("No output");
+                        copyDiagnosticZip(zip,out);
+                        diagnosticToast(app,R.string.diag_saved);
+                    }catch(Exception e){diagnosticToast(app,R.string.diag_export_failed);}
+                },"diagnostic-save").start();
+            });
+
+    private void refreshDiagnosticSummary(){
+        Preference pref=findPreference("xlog_diagnostic_entry");
+        if(pref!=null)pref.setSummary(com.fanok.audiobooks.diagnostics.Diag.active()?R.string.diag_recording:R.string.diag_idle);
+    }
+
+    private void showDiagnosticDialog(){
+        Context c=requireContext();
+        boolean active=com.fanok.audiobooks.diagnostics.Diag.active();
+        String[] items=active?new String[]{getString(R.string.diag_stop)}:
+                new String[]{getString(R.string.diag_start),getString(R.string.diag_last_report)};
+        new AlertDialog.Builder(c).setTitle(R.string.diag_title).setItems(items,(d,which)->{
+            if(active) {
+                com.fanok.audiobooks.diagnostics.Diag.stop();
+                refreshDiagnosticSummary();
+                showDiagnosticReportDialog();
+            }else if(which==0){
+                new AlertDialog.Builder(c).setTitle(R.string.diag_confirm_start)
+                    .setMessage(R.string.diag_start_message)
+                    .setPositiveButton(R.string.diag_start,(x,y)->{
+                        boolean ok=com.fanok.audiobooks.diagnostics.Diag.start(c);
+                        refreshDiagnosticSummary();
+                        Toast.makeText(c,ok?R.string.diag_started:R.string.diag_start_failed,Toast.LENGTH_SHORT).show();
+                    }).setNegativeButton(android.R.string.cancel,null).show();
+            }else showDiagnosticReportDialog();
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void showDiagnosticReportDialog(){
+        Context c=requireContext();
+        if(!com.fanok.audiobooks.diagnostics.Diag.hasReport(c)){
+            Toast.makeText(c,R.string.diag_no_report,Toast.LENGTH_SHORT).show(); return;
+        }
+        View content=getLayoutInflater().inflate(R.layout.dialog_diagnostic_report,null);
+        android.widget.TextView status=content.findViewById(R.id.diag_report_status);
+        long duration=com.fanok.audiobooks.diagnostics.Diag.lastDuration(c);
+        int events=com.fanok.audiobooks.diagnostics.Diag.lastEvents(c);
+        status.setText(duration>=0 && events>=0 ? getString(R.string.diag_report_status, duration/1000,events) : getString(R.string.diag_report_ready));
+        android.widget.EditText text=content.findViewById(R.id.diag_description_input);
+        androidx.appcompat.app.AlertDialog dialog=new com.google.android.material.dialog.MaterialAlertDialogBuilder(c)
+                .setTitle(R.string.diag_report).setView(content).create();
+        content.findViewById(R.id.diag_save_action).setOnClickListener(v->{
+            String note=text.getText().toString();dialog.dismiss();prepareDiagnosticReport(note,true);
+        });
+        content.findViewById(R.id.diag_share_action).setOnClickListener(v->{
+            String note=text.getText().toString();dialog.dismiss();prepareDiagnosticReport(note,false);
+        });
+        content.findViewById(R.id.diag_close_action).setOnClickListener(v->dialog.dismiss());
+        dialog.show();
+    }
+
+    private void prepareDiagnosticReport(String note,boolean save){
+        Context app=requireContext().getApplicationContext();
+        new Thread(()->{
+            try{
+                File zip=com.fanok.audiobooks.diagnostics.Diag.export(app,note);
+                if(save && Build.VERSION.SDK_INT>=29){
+                    saveDiagnosticToDownloads(app,zip);
+                    diagnosticToast(app,R.string.diag_saved);
+                    return;
+                }
+                if(getActivity()==null)return;
+                getActivity().runOnUiThread(()->{
+                    if(!isAdded())return;
+                    if(save){
+                        pendingDiagnosticZip=zip;
+                        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,zip.getName());
+                        saveDiagnosticLauncher.launch(intent);
+                    }else{
+                        Uri uri=androidx.core.content.FileProvider.getUriForFile(app,app.getPackageName()+".diagnostics",zip);
+                        Intent intent=new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM,uri);
+                        intent.setClipData(android.content.ClipData.newRawUri("diagnostic report",uri));
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(intent,getString(R.string.diag_share)));
+                    }
+                });
+            }catch(Exception e){diagnosticToast(app,R.string.diag_export_failed);}
+        },"diagnostic-export").start();
+    }
+
+    private static void diagnosticToast(Context c,int message){
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->Toast.makeText(c,message,Toast.LENGTH_SHORT).show());
+    }
+    private static void copyDiagnosticZip(File zip,java.io.OutputStream out)throws IOException{
+        try(java.io.InputStream in=new FileInputStream(zip)){
+            byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+        }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private static void saveDiagnosticToDownloads(Context c,File zip)throws IOException{
+        android.content.ContentResolver resolver=c.getContentResolver();
+        android.content.ContentValues values=new android.content.ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,zip.getName());
+        values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,"application/zip");
+        values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/");
+        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+        Uri uri=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+        if(uri==null)throw new IOException("Cannot create report");
+        boolean ok=false;
+        try{
+            try(java.io.OutputStream out=resolver.openOutputStream(uri)){
+                if(out==null)throw new IOException("Cannot open report");
+                copyDiagnosticZip(zip,out);
+            }
+            android.content.ContentValues ready=new android.content.ContentValues();
+            ready.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+            if(resolver.update(uri,ready,null,null)<=0)throw new IOException("Cannot finalize report");
+            ok=true;
+        }finally{
+            if(!ok)resolver.delete(uri,null,null);
+        }
+    }
+
     private final ActivityResultLauncher<Intent> createBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -430,6 +560,15 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
         PreferenceManager.setDefaultValues(
                 requireActivity().getApplicationContext(), R.xml.preferences,
                 false);
+        if (rootKey==null && getArguments()==null) {
+            Preference diagnostic=new Preference(requireContext());
+            diagnostic.setKey("xlog_diagnostic_entry");
+            diagnostic.setPersistent(false);
+            diagnostic.setTitle(R.string.diag_title);
+            diagnostic.setSummary(com.fanok.audiobooks.diagnostics.Diag.active()?R.string.diag_recording:R.string.diag_idle);
+            diagnostic.setOnPreferenceClickListener(pref->{showDiagnosticDialog();return true;});
+            getPreferenceScreen().addPreference(diagnostic);
+        }
         fillSources(); // before the summaries: the source list's summary is its chosen entry
         initSummary(getPreferenceScreen());
         initSourcesEntry();
@@ -914,6 +1053,10 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
 
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,
             String key) {
+        if (com.fanok.audiobooks.diagnostics.Diag.active() && key != null
+                && !com.fanok.audiobooks.diagnostics.Diag.knownSetting(key) && findPreference(key) != null) {
+            com.fanok.audiobooks.diagnostics.Diag.unknownSettingChanged(getPreferenceScreen().getKey());
+        }
         if (AppProxy.PREF_MODE.equals(key)) {
             updateProxySummary();
         }
