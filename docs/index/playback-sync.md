@@ -101,6 +101,10 @@ Packages `service/`, `download/`, `broadcasts/`, `sync/`, `update/` under `app/s
 - Intentional: the session omits SKIP_TO_NEXT/PREVIOUS so rewind/forward custom actions take those slots; hardware
   PLAY/PAUSE never toggle; only the app's own seek adapters resume after a seek; the early-end reload happens once per
   spot; playback never writes the download cache.
+- A 206 may hold less than was asked for (redirectto.cc, the audio CDN of slushat-knigi and others: 1 MiB, about a
+  minute at 128 kbit/s). Media3 takes its length for the rest of the file and ends the audio there; the early-end
+  reload then repeated two seconds every minute. `util/FullBodyDataSource` asks for the parts one after another: any
+  HTTP source given to Media3 goes through it (`DownloadUtil.upstreamFor`).
 - Threading: a single `dbExecutor` (every submit checks `isShutdown`); `onDestroy` teardown order is documented in
   place; `DownloadMonitor` is main-thread only; sync and updater each have one daemon worker.
 - Sync has its own OkHttp client: no proxy, no cookies, no `BrowserHeaders`. The module boundary is enforced by

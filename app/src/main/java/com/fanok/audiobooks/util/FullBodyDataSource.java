@@ -18,6 +18,8 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * An HTTP source whose body must reach the length the response announced: one that ends sooner, an empty one too, is
@@ -27,11 +29,17 @@ import java.util.Objects;
  * silently to the chapter's duration. As an error, Media3 asks again from where its extractor stopped. A body cut at
  * the very byte the previous cut of the same address ended at is the resource's real end: asking again would get the
  * same, forever. Bodies without an announced length pass as they are; caches and files are not HTTP and keep theirs.
+ * <p>
+ * A server may also answer a range with less of it than was asked for, and say so in {@code Content-Range}: the
+ * redirectto.cc CDN (slushat-knigi and others) sends 1 MiB at most, about a minute of sound. Media3 takes the part for
+ * the whole rest, so the chapter's audio ended every minute and was loaded again from a little before. Here the length
+ * is the one up to the resource's end, and the next part is asked for where the previous one ended.
  */
 @OptIn(markerClass = UnstableApi.class)
 final class FullBodyDataSource implements DataSource {
 
     private static final String TAG = "FullBodyDataSource";
+    private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d{1,18})-(\\d{1,18})/(\\d{1,18})");
 
     @NonNull
     static DataSource.Factory factory(@NonNull DataSource.Factory upstream) {
@@ -43,7 +51,10 @@ final class FullBodyDataSource implements DataSource {
     private DataSpec dataSpec;
     /** What is left of the announced length, {@link C#LENGTH_UNSET} when none was announced. */
     private long bytesLeft;
+    /** Since {@link #open}, over all the parts. */
     private long bytesRead;
+    /** Where the part being read ends in the resource when more follows it, else {@link C#POSITION_UNSET}. */
+    private long partEnd;
     /**
      * The previous cut: its address and the offset in the resource where its body ended. A load asks the same source
      * again after an error; HLS asks one source for all the segments of a track, hence the address.
@@ -73,13 +84,39 @@ final class FullBodyDataSource implements DataSource {
     public long open(@NonNull DataSpec dataSpec) throws IOException {
         this.dataSpec = dataSpec;
         bytesRead = 0;
-        bytesLeft = upstream.open(dataSpec);
+        bytesLeft = openPart(dataSpec);
         return bytesLeft;
+    }
+
+    /** Opens {@code spec} upstream. Returns its length: up to the end of the resource when the answer is a part. */
+    private long openPart(@NonNull DataSpec spec) throws IOException {
+        partEnd = C.POSITION_UNSET;
+        long length = upstream.open(spec);
+        List<String> range = upstream.getResponseHeaders().get("Content-Range");
+        Matcher part = CONTENT_RANGE.matcher(range == null || range.isEmpty() ? "" : range.get(0));
+        if (!part.matches()) {
+            return length;
+        }
+        long start = Long.parseLong(part.group(1));
+        long end = Long.parseLong(part.group(2)) + 1;
+        long size = Long.parseLong(part.group(3));
+        if (start != spec.position || end <= start || end >= size) {
+            return length;
+        }
+        partEnd = end;
+        return spec.length == C.LENGTH_UNSET ? size - start : length;
     }
 
     @Override
     public int read(@NonNull byte[] buffer, int offset, int length) throws IOException {
         int read = upstream.read(buffer, offset, length);
+        while (read == C.RESULT_END_OF_INPUT && bytesLeft > 0 && partEnd != C.POSITION_UNSET
+                && Objects.requireNonNull(dataSpec).position + bytesRead == partEnd) {
+            //the part has come whole and more follows; never asked past the end, where that CDN does not answer at all
+            upstream.close();
+            openPart(dataSpec.subrange(bytesRead));
+            read = upstream.read(buffer, offset, length);
+        }
         if (read != C.RESULT_END_OF_INPUT) {
             bytesRead += read;
             if (bytesLeft != C.LENGTH_UNSET) {

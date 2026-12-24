@@ -38,6 +38,7 @@ Network and storage are reached through small package-private seams, replaced by
 | Helper or seam | Use for |
 |---|---|
 | `BookPageFixtures` (test root) | `load`, `json` (→ `JsonPage`), `empty`, `response`; `BOOK_PAGES` URL table — **append only**, tests index it by position |
+| `android/net/FakeUri` (test root) | A `Uri` the JVM can make, for tests that need a real Media3 `DataSpec` |
 | `net/FakePrefs` | In-memory `SharedPreferences` (throws `ClassCastException` like the real one) |
 | `source/PlaylistServer` | One-shot loopback HTTP server that records the Referer |
 | `ProxyFinder.Network`, `RegionCheck.Net`, `PersonSearch.Net`, `SourceProbe.Loader`, `ParentalControl.Store`, `IpRegions.Source`, `BookPages.Fetch`, `PageSource` | Seams to inject fakes |
