@@ -4,6 +4,8 @@ import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.pojo.SearcheblPOJO;
 import com.fanok.audiobooks.pojo.SearchebleArrayPOJO;
 import com.fanok.audiobooks.search.SearchGrouper.Offer;
+import com.fanok.audiobooks.search.SearchMatcher.Card;
+import com.fanok.audiobooks.search.SearchMatcher.Match;
 import com.fanok.audiobooks.search.SearchRequest.Field;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,12 +38,15 @@ final class SearchPlates {
     private SearchPlates() {
     }
 
-    static SearcheblPOJO of(List<Offer> offers, SearchRequest request, SearcheblPOJO server, Provider tab) {
+    /** {@code relatedOnly}: of the sites' own lists only the names that answer the request ({@link Match#related}). */
+    static SearcheblPOJO of(List<Offer> offers, SearchRequest request, SearcheblPOJO server, Provider tab,
+            boolean relatedOnly) {
         Map<String, Plate> authors = new LinkedHashMap<>();
         Map<String, Plate> series = new LinkedHashMap<>();
         if (server != null) {
             for (SearchebleArrayPOJO p : server.getAutorsList()) {
-                if (tab == null || Url.isHost(p.getUrl(), tab.server)) {
+                if ((tab == null || Url.isHost(p.getUrl(), tab.server))
+                        && (!relatedOnly || related(new Card(null, p.getName(), null, null), request))) {
                     String key = key(TextNorm.person(p.getName()));
                     if (!key.isEmpty() && !authors.containsKey(key)) {
                         authors.put(key, new Plate(p, true));
@@ -49,7 +54,8 @@ final class SearchPlates {
                 }
             }
             for (SearchebleArrayPOJO p : server.getSeriesList()) {
-                if (tab == null || Url.isHost(p.getUrl(), tab.server)) {
+                if ((tab == null || Url.isHost(p.getUrl(), tab.server))
+                        && (!relatedOnly || related(new Card(null, null, p.getName(), null), request))) {
                     String key = TextNorm.key(p.getName());
                     if (!key.isEmpty() && !series.containsKey(key)) {
                         series.put(key, new Plate(p, true));
@@ -74,6 +80,10 @@ final class SearchPlates {
         out.setAutorsList(sorted(authors));
         out.setSeriesList(sorted(series));
         return out;
+    }
+
+    private static boolean related(Card name, SearchRequest request) {
+        return SearchMatcher.score(name, SearchRequest.anywhere(request.text)).related;
     }
 
     /** A person's identity: the words and the initials ("Ли Бо" is not "Ли Юй", "А. Толстой" not "Л. Толстой"). */

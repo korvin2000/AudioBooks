@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.fanok.audiobooks.CookesExeption;
 import org.jsoup.HttpStatusException;
 import org.junit.Before;
 import org.junit.Test;
@@ -795,5 +796,53 @@ public class SearchSessionTest {
         assertEquals(Arrays.asList("listing " + empty + " 1", "people Кинг", "books Кинг 1"), net.asked);
         assertEquals(Collections.singletonList("0"), finished);
         assertEquals(ProviderPage.Status.EMPTY, s.states().get(0).status);
+    }
+
+    /** A site's browser check is known by the page it refused until the site is asked again; then it alone is. */
+    @Test
+    public void aChallengedSourceTellsItsPageUntilItIsAskedAgain() {
+        final int[] asked = new int[2];
+        final boolean[] passed = {false};
+        SearchSession.Source<String> walled = new SearchSession.Source<String>() {
+            @Override
+            public String name() {
+                return "W";
+            }
+
+            @Override
+            public Single<ProviderPage<String>> load(String query, int pageNo) {
+                asked[0]++;
+                return Single.just(passed[0] ? page(false, "w")
+                        : ProviderPage.<String>failed(new CookesExeption("https://w/search?q=" + query)));
+            }
+        };
+        SearchSession.Source<String> open = new SearchSession.Source<String>() {
+            @Override
+            public String name() {
+                return "O";
+            }
+
+            @Override
+            public Single<ProviderPage<String>> load(String query, int pageNo) {
+                asked[1]++;
+                return Single.just(page(false, "o"));
+            }
+        };
+        SearchSession<String> s = session(Arrays.asList(walled, open));
+        s.search("x");
+        scheduler.triggerActions();
+        assertEquals("https://w/search?q=x", s.states().get(0).challengedUrl);
+        assertNull(s.states().get(1).challengedUrl);
+        passed[0] = true;
+        assertTrue(s.retry("W"));
+        assertNull("being asked", s.states().get(0).challengedUrl);
+        scheduler.triggerActions();
+        assertNull(s.states().get(0).challengedUrl);
+        assertEquals(Arrays.asList("o", "w"), s.items());
+        assertEquals(2, asked[0]);
+        assertEquals("the others are left alone", 1, asked[1]);
+        passed[0] = false;
+        s.search("y");
+        assertNull("a new search", s.states().get(0).challengedUrl);
     }
 }

@@ -9,7 +9,7 @@ Details per area: [docs/index/README.md](docs/index/README.md). Authoritative va
 | Capability | Summary | Map |
 |---|---|---|
 | Catalogues | 44 site adapters (`search/Provider` rows; mirrors included); 13 are active at first, the user can enable more and picks one for browsing. Listings by genre, author, narrator, collections; sorts, periods, duration filters per site | [source-engine](docs/index/source-engine.md) |
-| Search | One query across the active, search-enabled sites, up to 13 requests at a time; results normalised, scored, grouped into works and narrations, sorted; partial failures shown per site; the last search is kept | [net-search](docs/index/net-search.md) |
+| Search | One query across the active, search-enabled sites, up to 13 requests at a time; results normalised, scored, those unrelated to the query left out (counted, shown on request), grouped into works and narrations, sorted; partial failures shown per site; the last search is kept | [net-search](docs/index/net-search.md) |
 | Book screen | Description, chapters, series, comments, other narrations, the same book on other sites, bookmarks, share and deep links | [ui](docs/index/ui.md) |
 | Player | Background playback (Media3 ExoPlayer, MP3 and HLS), speed 0.25–2.5, seek buttons («Кнопки плеера»), sleep timer with fade and shake-to-continue, equalizer, skip silence, balance, cover player, car mode, Android Auto browse, launcher widgets | [playback-sync](docs/index/playback-sync.md) |
 | Offline | Download chapters or whole books, export to a folder or SAF tree, renewal of expired links, «Загрузки» manager | [playback-sync](docs/index/playback-sync.md) |

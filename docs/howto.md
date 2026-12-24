@@ -117,7 +117,9 @@ hide them meanwhile.
    `./gradlew :app:testDebugUnitTest`. `source/LiveDumpTest` is an opt-in check of the real site, never run in CI:
    `LIVE_DUMP_DIR=<dir> LIVE_DUMP_SITES=<ROW> ./gradlew :app:testDebugUnitTest --tests '*LiveDumpTest'` writes what
    every feature yields (listings, sorts, periods, genres, people, search, book page, chapters, comments) to
-   `<dir>/out/<ROW>.txt`, parsing saved copies of the pages, so two runs on different code can be diffed. Finally a
+   `<dir>/out/<ROW>.txt`, parsing saved copies of the pages, so two runs on different code can be diffed.
+   `source/LiveSearchTest` (`LIVE_SEARCH_DIR=<dir>` with `<dir>/queries.txt`, `LIVE_SEARCH_SITES=<ROW>`) shows what the
+   search answers, a query of invented words included: the site must not pass other books off as results. Finally a
    short live check on a device: catalog, search, a book, playback, a download.
 
 What the shared toolkit already covers; all of it is optional: a site whose markup, DLE template or protocol

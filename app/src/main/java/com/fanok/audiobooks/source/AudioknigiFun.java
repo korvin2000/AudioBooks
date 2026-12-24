@@ -224,14 +224,7 @@ public final class AudioknigiFun implements SourceParser {
     /** Cards of a listing, a sorted listing, a series or a search page; also the other-source search hits. */
     public static ProviderPage<BookPOJO> parseListing(Document doc, int page) {
         Elements cards = doc.select("article.card");
-        ArrayList<BookPOJO> books = new ArrayList<>();
-        for (Element card : cards) {
-            BookPOJO book = card(card);
-            if (book != null) {
-                books.add(book);
-            }
-        }
-        return ProviderPage.of(books, hasMore(doc, page), cards.size());
+        return ProviderPage.of(Html.cards(cards, AudioknigiFun::card), hasMore(doc, page), cards.size());
     }
 
     /** The pager names a page after {@code page} (listing links and search {@code list_submit(N)} alike). */

@@ -41,6 +41,12 @@ public class BookPOJO {
 
     private String desc;
 
+    /** All that the site's list says of the book, from the parser to the search that judges it; never stored. */
+    private transient String cardText;
+
+    /** The words of the query in {@link #cardText}, when none of the fields above has them; else null. */
+    private String found;
+
     public String getName() {
         return name;
     }
@@ -268,6 +274,22 @@ public class BookPOJO {
 
     public void setName(String name) {
         this.name = name == null ? "" : name;
+    }
+
+    public String getCardText() {
+        return cardText;
+    }
+
+    public void setCardText(String cardText) {
+        this.cardText = cardText;
+    }
+
+    public String getFound() {
+        return found;
+    }
+
+    public void setFound(String found) {
+        this.found = found;
     }
 
     public String getDesc() {

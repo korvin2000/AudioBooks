@@ -68,11 +68,18 @@ public final class Html {
         return result;
     }
 
-    /** {@link #each} over book cards; a card without URL or name ({@link BookPOJO#isNull}) is dropped too (SRCH-08). */
+    /**
+     * {@link #each} over book cards; a card without URL or name ({@link BookPOJO#isNull}) is dropped too (SRCH-08). A
+     * card keeps its whole text ({@link BookPOJO#getCardText}): a site's search may have matched any of it.
+     */
     public static ArrayList<BookPOJO> cards(Iterable<Element> cards, ItemParser<BookPOJO> parser) {
         return each(cards, card -> {
             BookPOJO book = parser.parse(card);
-            return book == null || book.isNull() ? null : book;
+            if (book == null || book.isNull()) {
+                return null;
+            }
+            book.setCardText(card.text());
+            return book;
         });
     }
 

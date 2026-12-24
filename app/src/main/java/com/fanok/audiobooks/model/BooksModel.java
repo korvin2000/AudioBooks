@@ -4,6 +4,8 @@ import com.fanok.audiobooks.net.SiteHttp;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.search.ProviderPage;
+import com.fanok.audiobooks.search.SearchMatcher;
+import com.fanok.audiobooks.search.SearchRequest;
 import com.fanok.audiobooks.search.SearchUrls;
 import io.reactivex.Single;
 
@@ -26,7 +28,25 @@ public class BooksModel implements com.fanok.audiobooks.interface_pacatge.books.
         if (url == null) {
             return ProviderPage.empty();
         }
-        return provider.parser.searchResults(provider.parser.fetch(url), page);
+        return explained(provider.parser.searchResults(provider.parser.fetch(url), page), query);
+    }
+
+    /**
+     * Tells of every card that answers the query by none of its fields why the site found it, when its text on the
+     * results page does ({@link BookPOJO#getFound}): an annotation, a second author. The texts are not kept.
+     */
+    public static ProviderPage<BookPOJO> explained(ProviderPage<BookPOJO> page, String query) {
+        SearchRequest request = SearchRequest.anywhere(query);
+        for (BookPOJO book : page.items) {
+            String text = book.getCardText();
+            book.setCardText(null);
+            if (!SearchMatcher.score(SearchMatcher.Card.of(book), request).related) {
+                // a JSON site's card has no text but its fields
+                book.setFound(SearchMatcher.excerpt(query, text != null ? text
+                        : book.getName() + " " + book.getAutor() + " " + book.getDesc()));
+            }
+        }
+        return page;
     }
 
     ProviderPage<BookPOJO> listing(String url, int page) throws IOException {
@@ -34,6 +54,10 @@ public class BooksModel implements com.fanok.audiobooks.interface_pacatge.books.
         if (provider == null) {
             return ProviderPage.empty();
         }
-        return provider.parser.loadListing(url, page);
+        ProviderPage<BookPOJO> listed = provider.parser.loadListing(url, page);
+        for (BookPOJO book : listed.items) {
+            book.setCardText(null); // for a search only: a long list would hold every card's text
+        }
+        return listed;
     }
 }
