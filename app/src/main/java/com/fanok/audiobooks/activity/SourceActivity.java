@@ -44,7 +44,7 @@ public class SourceActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         AppThemes.apply(this, R.style.AppTheme_SwipeOnClose, R.style.LightAppTheme_SwipeOnClose,
-                R.style.AppThemeBlack_SwipeOnClose);
+                R.style.AppThemeBlack_SwipeOnClose, R.style.AppThemeOled_SwipeOnClose);
         super.onCreate(savedInstanceState);
         Provider provider = provider(getIntent());
         if (provider == null) {

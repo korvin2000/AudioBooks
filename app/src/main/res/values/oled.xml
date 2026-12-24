@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_oled">OLED</string>
+    <string name="theme_oled_value" translatable="false">oled</string>
+
+    <color name="oled_background">#000000</color>
+    <color name="oled_item">#101214</color>
+    <color name="oled_surface">#181B1E</color>
+    <color name="oled_selection">#303D47</color>
+    <color name="oled_accent">#8DCEFF</color>
+    <color name="oled_on_accent">#071E30</color>
+
+    <style name="AppThemeOled" parent="AppThemeBlack">
+        <item name="colorPrimary">@color/oled_background</item>
+        <item name="colorPrimaryDark">@color/oled_background</item>
+        <item name="colorOnPrimary">@color/primaryTextColor</item>
+        <item name="colorSurface">@color/oled_surface</item>
+        <item name="colorOnSurface">@color/primaryTextColor</item>
+        <item name="colorSecondary">@color/oled_accent</item>
+        <item name="colorOnSecondary">@color/oled_on_accent</item>
+        <item name="colorAccent">@color/oled_accent</item>
+        <item name="android:colorBackground">@color/oled_background</item>
+        <item name="android:windowBackground">@color/oled_background</item>
+        <item name="android:statusBarColor">@color/oled_background</item>
+        <item name="android:navigationBarColor">@color/oled_background</item>
+        <item name="backgroundSelected">@color/oled_selection</item>
+        <item name="backgroundItem">@color/oled_item</item>
+        <item name="hrefColor">@color/oled_accent</item>
+        <item name="backgraundColor">@color/oled_background</item>
+        <item name="mySelectableItemBackground">@color/oled_selection</item>
+    </style>
+
+    <style name="AppThemeOled.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+
+    <style name="AppThemeOled.SwipeOnClose" parent="AppThemeOled.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
+    <style name="AppThemeOled.NoAnimTheme" parent="AppThemeOled.NoActionBar">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

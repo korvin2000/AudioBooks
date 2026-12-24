@@ -2,12 +2,12 @@ package com.fanok.audiobooks.activity;
 
 import static com.fanok.audiobooks.Consts.handleUserInput;
 
+import com.fanok.audiobooks.AppThemes;
 import com.fanok.audiobooks.FontScale;
 import android.app.Activity;
 import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -211,17 +211,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         binding = ActivitySearchableBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        SharedPreferences pref = PreferenceManager
-                .getDefaultSharedPreferences(this);
-
-        String themeName = pref.getString("pref_theme", getString(R.string.theme_dark_value));
-        if (themeName.equals(getString(R.string.theme_dark_value))) {
-            setTheme(R.style.AppTheme_SwipeOnClose);
-        } else if (themeName.equals(getString(R.string.theme_light_value))) {
-            setTheme(R.style.LightAppTheme_SwipeOnClose);
-        } else if (themeName.equals(getString(R.string.theme_black_value))) {
-            setTheme(R.style.AppThemeBlack_SwipeOnClose);
-        }
+        AppThemes.apply(this, R.style.AppTheme_SwipeOnClose, R.style.LightAppTheme_SwipeOnClose,
+                R.style.AppThemeBlack_SwipeOnClose, R.style.AppThemeOled_SwipeOnClose);
 
         Intent intent = getIntent();
         mModelId = intent.getIntExtra(Consts.ARG_MODEL, Consts.MODEL_BOOKS);
@@ -630,17 +621,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     public Resources.Theme getTheme() {
         Resources.Theme theme = super.getTheme();
 
-        SharedPreferences pref = PreferenceManager
-                .getDefaultSharedPreferences(this);
-
-        String themeName = pref.getString("pref_theme", getString(R.string.theme_dark_value));
-        if (themeName.equals(getString(R.string.theme_dark_value))) {
-            theme.applyStyle(R.style.AppTheme_SwipeOnClose, true);
-        } else if (themeName.equals(getString(R.string.theme_light_value))) {
-            theme.applyStyle(R.style.LightAppTheme_SwipeOnClose, true);
-        } else if (themeName.equals(getString(R.string.theme_black_value))) {
-            theme.applyStyle(R.style.AppThemeBlack_SwipeOnClose, true);
-        }
+        theme.applyStyle(AppThemes.style(this, R.style.AppTheme_SwipeOnClose, R.style.LightAppTheme_SwipeOnClose,
+                R.style.AppThemeBlack_SwipeOnClose, R.style.AppThemeOled_SwipeOnClose), true);
 
         return theme;
     }

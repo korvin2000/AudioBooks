@@ -43,9 +43,10 @@ public final class AppThemes {
         }
     }
 
-    /** The one of the three styles that matches the preference. */
+    /** The style that matches the preference. */
     @StyleRes
-    public static int style(@NonNull Context context, @StyleRes int dark, @StyleRes int light, @StyleRes int black) {
+    public static int style(@NonNull Context context, @StyleRes int dark, @StyleRes int light,
+            @StyleRes int black, @StyleRes int oled) {
         String theme = current(context);
         if (theme.equals(context.getString(R.string.theme_light_value))) {
             return light;
@@ -53,11 +54,15 @@ public final class AppThemes {
         if (theme.equals(context.getString(R.string.theme_black_value))) {
             return black;
         }
+        if (theme.equals(context.getString(R.string.theme_oled_value))) {
+            return oled;
+        }
         return dark;
     }
 
     /** Sets the matching style on {@code activity}; call before {@code super.onCreate}/{@code setContentView}. */
-    public static void apply(@NonNull Activity activity, @StyleRes int dark, @StyleRes int light, @StyleRes int black) {
-        activity.setTheme(style(activity, dark, light, black));
+    public static void apply(@NonNull Activity activity, @StyleRes int dark, @StyleRes int light,
+            @StyleRes int black, @StyleRes int oled) {
+        activity.setTheme(style(activity, dark, light, black, oled));
     }
 }

@@ -878,7 +878,7 @@ public class MainActivity extends MvpAppCompatActivity
     protected void onCreate(Bundle savedInstanceState) {
         // the style before any inflation; the preference is read once here (UI-19)
         AppThemes.apply(this, R.style.AppTheme_NoAnimTheme, R.style.LightAppTheme_NoAnimTheme,
-                R.style.AppThemeBlack_NoAnimTheme);
+                R.style.AppThemeBlack_NoAnimTheme, R.style.AppThemeOled_NoAnimTheme);
         super.onCreate(savedInstanceState);
         closeApp = false;
         Log.d(TAG, "onCreate: called");

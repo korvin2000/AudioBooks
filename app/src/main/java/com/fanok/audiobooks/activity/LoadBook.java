@@ -1,15 +1,14 @@
 package com.fanok.audiobooks.activity;
 
+import com.fanok.audiobooks.AppThemes;
 import com.fanok.audiobooks.FontScale;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.preference.PreferenceManager;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.CookesExeption;
 import com.fanok.audiobooks.net.RateLimitedException;
@@ -47,17 +46,8 @@ public class LoadBook extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.load_book_activity);
 
-        SharedPreferences pref = PreferenceManager
-                .getDefaultSharedPreferences(this);
-
-        String themeName = pref.getString("pref_theme", getString(R.string.theme_dark_value));
-        if (themeName.equals(getString(R.string.theme_dark_value))) {
-            setTheme(R.style.AppTheme_NoAnimTheme);
-        } else if (themeName.equals(getString(R.string.theme_light_value))) {
-            setTheme(R.style.LightAppTheme_NoAnimTheme);
-        } else if (themeName.equals(getString(R.string.theme_black_value))) {
-            setTheme(R.style.AppThemeBlack_NoAnimTheme);
-        }
+        AppThemes.apply(this, R.style.AppTheme_NoAnimTheme, R.style.LightAppTheme_NoAnimTheme,
+                R.style.AppThemeBlack_NoAnimTheme, R.style.AppThemeOled_NoAnimTheme);
 
         mContext = this;
         Intent intent = getIntent();
@@ -208,17 +198,8 @@ public class LoadBook extends AppCompatActivity {
     public Resources.Theme getTheme() {
         Resources.Theme theme = super.getTheme();
 
-        SharedPreferences pref = PreferenceManager
-                .getDefaultSharedPreferences(this);
-
-        String themeName = pref.getString("pref_theme", getString(R.string.theme_dark_value));
-        if (themeName.equals(getString(R.string.theme_dark_value))) {
-            theme.applyStyle(R.style.AppTheme_NoAnimTheme, true);
-        } else if (themeName.equals(getString(R.string.theme_light_value))) {
-            theme.applyStyle(R.style.LightAppTheme_NoAnimTheme, true);
-        } else if (themeName.equals(getString(R.string.theme_black_value))) {
-            theme.applyStyle(R.style.AppThemeBlack_NoAnimTheme, true);
-        }
+        theme.applyStyle(AppThemes.style(this, R.style.AppTheme_NoAnimTheme, R.style.LightAppTheme_NoAnimTheme,
+                R.style.AppThemeBlack_NoAnimTheme, R.style.AppThemeOled_NoAnimTheme), true);
 
 
         return theme;

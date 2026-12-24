@@ -47,7 +47,7 @@ public class ForumLoginActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         AppThemes.apply(this, R.style.AppTheme_NoAnimTheme, R.style.LightAppTheme_NoAnimTheme,
-                R.style.AppThemeBlack_NoAnimTheme);
+                R.style.AppThemeBlack_NoAnimTheme, R.style.AppThemeOled_NoAnimTheme);
         super.onCreate(savedInstanceState);
         binding = ActivityCookiesBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
