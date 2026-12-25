@@ -20,6 +20,11 @@
         android:title="@string/search_genres"
         app:showAsAction="never" />
     <item
+        android:id="@+id/search_series_only"
+        android:checkable="true"
+        android:title="@string/search_series_only"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/search_group"
         android:checkable="true"
         android:checked="true"

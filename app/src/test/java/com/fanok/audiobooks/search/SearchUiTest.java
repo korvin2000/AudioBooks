@@ -114,6 +114,60 @@ public class SearchUiTest {
         assertTrue(tab.chips.get(3).selected);
     }
 
+    @Test
+    public void seriesAndRelatedFiltersAreIndependent() {
+        Offer relatedSeries = offer(Provider.AKNIGA, "Dragon Kingdom", "Jane Smith", null);
+        relatedSeries.book.setSeries("Dragon Cycle");
+        Offer relatedStandalone = offer(Provider.IZIBUK, "Dragon Trail", "John Doe", null);
+        Offer unrelatedSeries = offer(Provider.BIBLUS, "Ocean Voyage", "Alice Brown", null);
+        unrelatedSeries.book.setSeries("Ocean Cycle");
+        in.request = SearchRequest.anywhere("Dragon");
+        in.offers = Arrays.asList(relatedSeries, relatedStandalone, unrelatedSeries);
+        in.grouped = false;
+
+        in.relatedOnly = true;
+        in.seriesOnly = true;
+        SearchUi.State both = SearchUi.reduce(in);
+        assertEquals(1, both.rows.size());
+        assertEquals(relatedSeries, both.rows.get(0).offer);
+        assertEquals(1, both.unrelated);
+
+        in.seriesOnly = false;
+        assertEquals(2, SearchUi.reduce(in).rows.size());
+        in.relatedOnly = false;
+        in.seriesOnly = true;
+        assertEquals(2, SearchUi.reduce(in).rows.size());
+        in.seriesOnly = false;
+        assertEquals(3, SearchUi.reduce(in).rows.size());
+    }
+
+    @Test
+    public void seriesFilterKeepsGroupedWorkWhenAnySourceNamesItsSeries() {
+        Offer withSeries = offer(Provider.AKNIGA, "First Book", "Jane Smith", null);
+        withSeries.book.setSeries("Book Cycle");
+        Offer otherEdition = offer(Provider.BIBLUS, "First Book", "Jane Smith", null);
+        Offer standalone = offer(Provider.IZIBUK, "Second Book", "Jane Smith", null);
+        standalone.book.setSeries("  ");
+        in.request = SearchRequest.anywhere("Book");
+        in.offers = Arrays.asList(withSeries, otherEdition, standalone);
+        in.seriesOnly = true;
+
+        SearchUi.State all = SearchUi.reduce(in);
+        assertEquals(1, all.rows.size());
+        assertEquals(2, all.rows.get(0).group.offers.size());
+
+        in.tab = Provider.BIBLUS;
+        assertTrue(SearchUi.reduce(in).rows.isEmpty());
+
+        in.tab = null;
+        in.grouped = false;
+        assertEquals(withSeries, SearchUi.reduce(in).rows.get(0).offer);
+        assertEquals(1, SearchUi.reduce(in).rows.size());
+
+        in.seriesOnly = false;
+        assertEquals(3, SearchUi.reduce(in).rows.size());
+    }
+
     /** W04: an empty tab says why, by the state of its own source. */
     @Test
     public void anEmptyTabExplainsItself() {

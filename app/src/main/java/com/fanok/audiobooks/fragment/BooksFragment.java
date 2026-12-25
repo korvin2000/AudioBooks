@@ -654,7 +654,7 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
             }
             boolean empty = mLoaded && getCount() == 0 && !binding.refresh.isRefreshing()
                     && binding.mProgressBarLayout.getRoot().getVisibility() != View.VISIBLE;
-            binding.placeholder.placeholderText.setText(R.string.list_empty);
+            binding.placeholder.placeholderText.setText(mBar.seriesOnly ? R.string.search_empty_scope : R.string.list_empty);
             binding.placeholder.getRoot().setVisibility(empty ? View.VISIBLE : View.GONE);
         });
     }
@@ -690,18 +690,19 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
         }
         boolean menuChanged = bar.visible != mBar.visible || bar.durationAvailable != mBar.durationAvailable
                 || !bar.duration.equals(mBar.duration) || bar.period != mBar.period
-                || !bar.periods.equals(mBar.periods);
+                || !bar.periods.equals(mBar.periods) || bar.seriesOnly != mBar.seriesOnly;
         mBar = bar;
         if (menuChanged) {
             requireActivity().invalidateMenu();
         }
-        // the strip is there only while a duration filter is on: nothing else takes room above the list
         boolean filtering = bar.visible && bar.isFiltering();
         binding.filterStrip.setVisibility(filtering ? View.VISIBLE : View.GONE);
         if (!filtering) {
             return;
         }
         binding.durationChip.setText(durationLabel(requireContext(), bar.duration));
+        binding.durationChip.setVisibility(bar.durationAvailable && (!bar.seriesOnly || !bar.duration.isAny())
+                ? View.VISIBLE : View.GONE);
         binding.filterStatus.setText(getString(
                 bar.end && bar.scanned > 0 ? R.string.filter_status_end : R.string.filter_status,
                 bar.shown, bar.scanned));
@@ -720,7 +721,7 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
         mUrl = url;
     }
 
-    /** Fills the filter item's submenu: the duration item, then one radio item per period. */
+    /** Fills the filter menu for book listings. */
     private void fillFilterMenu(@NonNull Menu menu) {
         MenuItem filter = menu.findItem(R.id.filter);
         SubMenu sub = filter == null ? null : filter.getSubMenu();
@@ -728,6 +729,7 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
             return;
         }
         sub.add(Menu.NONE, R.id.filter_duration, Menu.NONE, R.string.filter_duration_menu);
+        sub.add(Menu.NONE, R.id.search_series_only, Menu.NONE, R.string.search_series_only).setCheckable(true);
         for (ListingFilters.Period period : ListingFilters.Period.values()) {
             sub.add(R.id.filter_period_group, Menu.FIRST + period.ordinal(), Menu.NONE, periodLabel(period));
         }
@@ -735,17 +737,13 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
         MenuCompat.setGroupDividerEnabled(sub, true);
     }
 
-    /**
-     * The filter item where the listing can filter, with a dot while a duration filter is on. A ranking's item
-     * opens a submenu (duration, then the periods the site takes); any other listing's item has no visible
-     * submenu item, so a tap goes straight to the duration dialog ({@link #onFilterItemSelected}).
-     */
+    /** Shows a dot while a book filter is active. */
     private void prepareFilterMenu(@NonNull Menu menu) {
         MenuItem filter = menu.findItem(R.id.filter);
         if (filter == null) {
             return;
         }
-        filter.setVisible(modelID == Consts.MODEL_BOOKS && mBar.visible);
+        filter.setVisible(modelID == Consts.MODEL_BOOKS);
         if (!filter.isVisible()) {
             return;
         }
@@ -761,10 +759,14 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
         }
         MenuItem duration = sub.findItem(R.id.filter_duration);
         if (duration != null) {
-            duration.setVisible(!mBar.periods.isEmpty() && mBar.durationAvailable);
-            duration.setTitle(mBar.isFiltering()
+            duration.setVisible(mBar.durationAvailable);
+            duration.setTitle(!mBar.duration.isAny()
                     ? getString(R.string.filter_duration_menu_on, durationLabel(requireContext(), mBar.duration))
                     : getString(R.string.filter_duration_menu));
+        }
+        MenuItem seriesOnly = sub.findItem(R.id.search_series_only);
+        if (seriesOnly != null) {
+            seriesOnly.setChecked(mBar.seriesOnly);
         }
         for (ListingFilters.Period period : ListingFilters.Period.values()) {
             MenuItem item = sub.findItem(Menu.FIRST + period.ordinal());
@@ -903,10 +905,10 @@ public class BooksFragment extends MvpAppCompatFragment implements BooksView {
     /** The filter item and its submenu items; false for any other item. */
     private boolean onFilterItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == R.id.filter) {
-            // a ranking's item opens its submenu by itself; elsewhere the item is the duration filter
-            if (mBar.periods.isEmpty()) {
-                getPresenter().onDurationChipClick();
-            }
+            return true;
+        }
+        if (item.getItemId() == R.id.search_series_only) {
+            getPresenter().toggleSeriesOnly();
             return true;
         }
         if (item.getItemId() == R.id.filter_duration) {

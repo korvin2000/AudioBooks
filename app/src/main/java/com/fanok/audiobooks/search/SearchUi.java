@@ -118,6 +118,7 @@ public final class SearchUi {
         public Provider tab;
         public Sort sort = Sort.RELEVANCE;
         public boolean grouped = true;
+        public boolean seriesOnly;
         public boolean fuzzy = true;
         /** Leave out the cards that have nothing to do with the query ({@link #unrelated}). */
         public boolean relatedOnly;
@@ -473,13 +474,13 @@ public final class SearchUi {
                     : SearchGrouper.group(offers, in.shownIds, in.fuzzy);
             Collections.sort(groups, SearchOrder.groups(in.sort, author));
             for (Group g : groups) {
-                addRow(out, noGenre, g.representative, g, g.offers, in.genres, unknown, hidden);
+                addRow(out, noGenre, g.representative, g, g.offers, in, unknown, hidden);
             }
         } else {
             List<Offer> sorted = new ArrayList<>(offers);
             Collections.sort(sorted, SearchOrder.offers(in.sort, author, tab != null));
             for (Offer o : sorted) {
-                addRow(out, noGenre, o, null, Collections.singletonList(o), in.genres, unknown, hidden);
+                addRow(out, noGenre, o, null, Collections.singletonList(o), in, unknown, hidden);
             }
         }
     }
@@ -489,7 +490,12 @@ public final class SearchUi {
      * a work none of whose cards has a genre is kept as "no data"; a work whose genres are all others is hidden.
      */
     private static void addRow(List<Row> out, List<Row> noGenre, Offer shown, Group g, List<Offer> cards,
-            Set<Genre> genres, boolean unknown, int[] hidden) {
+            Input in, boolean unknown, int[] hidden) {
+        if (in.seriesOnly && !hasSeries(cards)) {
+            hidden[0] += cards.size();
+            return;
+        }
+        Set<Genre> genres = in.genres;
         boolean known = false;
         boolean pass = genres.isEmpty();
         for (int i = 0; !pass && i < cards.size(); i++) {
@@ -504,6 +510,15 @@ public final class SearchUi {
         } else {
             noGenre.add(new Row(shown, g, true));
         }
+    }
+
+    private static boolean hasSeries(List<Offer> cards) {
+        for (Offer card : cards) {
+            if (!card.listing && card.book.hasSeries()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<Offer> only(List<Offer> offers, Provider tab) {

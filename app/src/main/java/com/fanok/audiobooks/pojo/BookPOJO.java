@@ -205,6 +205,11 @@ public class BookPOJO {
         return series;
     }
 
+    public boolean hasSeries() {
+        return (series != null && !series.trim().isEmpty())
+                || (urlSeries != null && !urlSeries.trim().isEmpty());
+    }
+
     public void setSeries(String series) {
         if (series == null || series.isEmpty()) return;
         this.series = series;

@@ -101,6 +101,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     private static final String PREF_SORT = "search_sort";
     private static final String PREF_GROUPED = "search_grouped";
     private static final String PREF_RELATED = "search_related_only";
+    private static final String PREF_SERIES_ONLY = "search_series_only";
     private static final String PREF_SCOPE = "search_scope";
     private static final String PREF_GENRES = "search_genres";
     /** Each source's last live search answer: "NAME:1:millis" (1: a failure with nothing found, 0: anything else). */
@@ -131,6 +132,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     private boolean mGrouped = true;
     /** The cards that have nothing to do with the query are left out ({@link SearchUi.Input#relatedOnly}). */
     private boolean mRelatedOnly = true;
+    private boolean mSeriesOnly;
     private boolean mSearched;
     private long mRestoredAt;
     /** When the shown results were fetched: the start of the last full pass, or a restored snapshot's time. */
@@ -184,6 +186,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
                 mSort = sortOf(mPreferences.getString(PREF_SORT, null));
                 mGrouped = mPreferences.getBoolean(PREF_GROUPED, true);
                 mRelatedOnly = mPreferences.getBoolean(PREF_RELATED, true);
+                mSeriesOnly = mPreferences.getBoolean(PREF_SERIES_ONLY, false);
                 mScope = scopeOf(mPreferences.getString(PREF_SCOPE, ""));
                 mGenres = namesOf(Genre.class, mPreferences.getString(PREF_GENRES, ""));
                 // one reduce at a time, always of the newest facts: inputs that came during a reduce are dropped
@@ -278,6 +281,12 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     /** Shows the unrelated cards of this search alone; the next one leaves them out again. */
     public void showUnrelated() {
         mRelatedOnly = false;
+        publish();
+    }
+
+    public void toggleSeriesOnly() {
+        mSeriesOnly = !mSeriesOnly;
+        mPreferences.edit().putBoolean(PREF_SERIES_ONLY, mSeriesOnly).apply();
         publish();
     }
 
@@ -966,6 +975,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         in.sort = mSort;
         in.grouped = mGrouped;
         in.relatedOnly = mRelatedOnly && mPersonKind < 0; // a person's listing is the person's whatever its cards say
+        in.seriesOnly = mSeriesOnly;
         in.searched = mSearched;
         in.restoredAt = mRestoredAt;
         in.generation = mGeneration;
