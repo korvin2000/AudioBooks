@@ -16,6 +16,10 @@ public interface MainView extends MvpView {
     @StateStrategyType(SkipStrategy.class)
     void showFragment(@NonNull Fragment fragment, String tag);
 
+    /** The book search over the active sources. */
+    @StateStrategyType(SkipStrategy.class)
+    void showSearch();
+
     @StateStrategyType(SkipStrategy.class)
     void showToast(int id);
 

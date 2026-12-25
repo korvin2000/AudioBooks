@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.fanok.audiobooks.FragmentOnlyException;
+import com.fanok.audiobooks.model.BooksModel;
 import com.fanok.audiobooks.pojo.AudioPOJO;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.DescriptionPOJO;
@@ -93,6 +94,15 @@ public class UknigTest {
         assertEquals(13, search.items.size());
         assertEquals("Здравствуй, 1984-й", search.items.get(0).getName());
         assertFalse(search.hasMore);
+        assertEquals("the week's popular books are no results", ProviderPage.Status.EMPTY, UKNIG.searchResults(
+                page("search-popular-p1.html", UKNIG.searchUrl(SearchUrls.Category.BOOKS, "Зюмбракт", 1)), 1).status);
+        ProviderPage<BookPOJO> near = BooksModel.explained(UKNIG.searchResults(
+                page("search-near-p1.html", UKNIG.searchUrl(SearchUrls.Category.BOOKS, "Пэнгборн Гребер", 1)), 1),
+                "Уэнгроу");
+        assertEquals("near books may be results: the search judges them", 2, near.items.size());
+        assertNotNull("the second author, whom the card leaves out", near.items.get(0).getFound());
+        assertNull(near.items.get(1).getFound());
+        assertNull("not kept", near.items.get(0).getCardText());
 
         ArrayList<BookPOJO> hits = new ArrayList<>(
                 Uknig.parseListing(page("other-source-search.html", UKNIG.searchUrl(SearchUrls.Category.BOOKS, "Ночной дозор", 1))).items);

@@ -10,7 +10,7 @@ relative to it; `:N` is a line as of 8.6.5 — re-grep before relying on it). Cl
 | Package | Holds |
 |---|---|
 | `net/` | All HTTP plumbing. `SiteHttp` (jsoup page fetch, per-host cookie jar, challenge/429 classification), `BrowserHeaders` (the browser fingerprint, derived from the UA in use), `AppProxy` (process-wide routing, three modes: off, the built-in proxy whose server «Свой прокси» can replace, an automatically found public one; per-site direct set), `ProxyFinder` + `ProxySources` + `ProxyCandidate` (automatic mode), `ProxyConfig`, `RouteOffer`, `MemoryCookieJar`, `Covers` (Glide model with the site's Referer), `JsonPage`/`JsonSlice` (JSON shaped as a jsoup `Document`), `RateLimitedException` |
-| `search/` | `Provider` (enum: the site registry), `Sources` (active set and order; the disabled sites, `PREF_DISABLED`, are in none of its lists), `SourceInfo` (`assets/sources/<id>/info.json`), `SourceProbe`/`SourceHealth` (availability), the multi-source engine (`SearchSession` → `ProviderPage` → `TextNorm`/`StringSim` → `SearchMatcher` → `SearchGrouper` → `SearchOrder` → `SearchUi.reduce`), `SearchSnapshot`, `SearchPlates`, `PersonSearch`, `PeopleIndex` (`assets/people/people.bin`), `Narrators` (fantlab), `Genre*`, `ListingCursor`/`ListingFilters`/`SearchUrls` |
+| `search/` | `Provider` (enum: the site registry), `Sources` (active set and order; the disabled sites, `PREF_DISABLED`, are in none of its lists), `SourceInfo` (`assets/sources/<id>/info.json`), `SourceProbe`/`SourceHealth` (availability of a site), `BookAvailability` (of a found book on its site), the multi-source engine (`SearchSession` → `ProviderPage` → `TextNorm`/`StringSim` → `SearchMatcher` → `SearchGrouper` → `SearchOrder` → `SearchUi.reduce`), `SearchSnapshot`, `SearchPlates`, `PersonSearch`, `PeopleIndex` (`assets/people/people.bin`), `Narrators` (fantlab), `Genre*`, `ListingCursor`/`ListingFilters`/`SearchUrls` |
 | `policy/` | What a user may see: `ParentalControl` (genre allow-list, salted PIN, lockout), covers (`DefaultCover` gradient, `EmbeddedCover` ID3 cover from archive.org audio, `OwnCover`) |
 | `region/` | One check per process of the connection's region (`Region`: OTHER, RUSSIA, UKRAINE, WEST) on the device's own route: `AppRegion`, `RegionCheck`, `IpRegions` (IPRT 2 table `assets/region/ip-regions.bin`), `Stun`, `DirectNet` |
 
@@ -60,7 +60,30 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
    drops old generations, auto-retries a 429 with a wait ≤ 10 s once, dedups by `Url.canonical`, retries an empty
    page 1 once in the other letter case, asks the next page at once after a page of only filtered cards (OK, 0
    kept, a next page; at most `FILTERED_SKIPS` = 2 a load). Then `SearchUi.Input` → `throttleLatest(300 ms)` → `SearchUi.reduce`
-   (score, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` → `SearchSnapshot.Store`.
+   (score, leave out the unrelated, group, chips, pass DONE/PARTIAL/FAILED, why empty) → `show`; `save` →
+   `SearchSnapshot.Store`.
+   **Unrelated cards.** Sites answer what they cannot match with other books: popular ones, any book with one word or
+   a similar one, a match in a text the card does not show. `SearchMatcher.Match.related`: all significant words in
+   the card's fields, or at least half of them for sure (a prefix shorter than 6 letters is not: "Дэви" is no
+   "Дэвид"). Else `BooksModel.explained` looks for all the words in the site's own text of the card
+   (`BookPOJO.getCardText`, set by `Html.cards`, dropped at once) and keeps the words around as `getFound`, shown on
+   the row. `SearchUi.unrelated` leaves out the rest, but for cards grouped with a related card of the same work
+   (`Input.relatedOnly`: a search anywhere, never a person's books; pref `search_related_only`, menu «Скрывать не по
+   запросу»). A site's chip counts only what is left, so a site with nothing else says it found nothing, and it is
+   not asked for more pages after `UNRELATED_RUN` such cards in a row (a short list loads pages by itself); the summary
+   counts the hidden ones and «Всё равно показать» shows them. No request is added.
+   **Browser checks.** A source answered with a challenge keeps the refused page (`SearchSession.State.challengedUrl`
+   → `SearchUi.Chip`); for a site of `ActivityCookies.passes` the screen offers «Пройти» once a search (a snackbar, then
+   the summary's button, always on the site's tab), and a passed check retries that source alone.
+   **Does the book still play there.** The open list of a work's recordings (`activity/NarrationsDialog`) checks its
+   cards at once, «Проверить снова» asks all of them again, past the `BookPages` copies: `BookAvailability.check` →
+   `AudioModel.loadOnce` per card (6 sites at a time, one card of a site at a time, 30 s or the site's budget; closing
+   the list ends it) → `Result` → `Board` (states, counts, the order: unavailable rows go below once their recording is answered). Only what
+   the site says of the book (`BookRemovedException` and its kinds, `BookUnavailableException`, 404/410) is UNAVAILABLE;
+   no answer, a 429, a challenge or an unreadable page is UNKNOWN, never "removed". Its requests are
+   `SiteHttp.optional`: a 429 they get does not hold up the book the listener opens next. Results are kept an hour in
+   memory; opening a book (`BookPresenter.fetchAudio`) teaches them too. Numbers shown count every site
+   (`SearchGrouper.sites`), the order of results counts catalogs (mirrors once, `catalogs`).
    The search menu's series filter (`search_series_only`) keeps books whose cards carry a series name or link.
    Grouped results can use metadata from any offer in the group. Source tabs use only their own cards.
    The main book feed and source catalogs share `listing_series_only`. `BooksPresenter` refilters the loaded cards and
@@ -85,7 +108,7 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
   fingerprint only in `Consts.USER_AGENT` and `net/BrowserHeaders`, and only when the owner asks (CLAUDE.md).
 - Cookies: no jar write after a cross-host redirect; two separate jars (jsoup `JAR`, `MemoryCookieJar`); both are
   process-static, as are `LIMITED_UNTIL` (cleared on a route change, its own hosts only; never set by an optional
-  extra, `SiteHttp.optionalJson`), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`.
+  request, `SiteHttp.optional`), `RouteOffer.offered`, the `DefaultCover` palette, `SourceHealth.CHECKS`, `BookAvailability.KNOWN`.
 - No cut pages: an oversized body is refused, an interrupted thread raises `InterruptedIOException`, a 503
   `Retry-After` is not stored.
 - Audioboo: pages are POST only (the finder's site check POSTs too); its images are never requested with GET
@@ -119,7 +142,9 @@ Exceptions that keep validation: the cloud-sync client and the updater's signer 
 | Proxy lists, controls, timeouts | `ProxySources.ALL`, `ProxyFinder.CONTROLS` and its constants |
 | Region rules | `Region.WEST_COUNTRIES` + `tools/region/build_ip_regions.py` → regenerate the asset; geolocation services in `RegionCheck`; a site's default route = `"blocked"` in its `info.json` |
 | Search status or chip | `ProviderPage.Status` + `failed`, `SearchUi.ChipKind` + `kind()`, `SourceHealth.encode` |
-| Ranking | `SearchMatcher`, `SearchGrouper` constants, `SearchOrder.Sort` |
+| What a row says of a book's availability | `BookAvailability.failed` (error → state and `availability_*` string), `NarrationsDialog.showState` |
+| Ranking | `SearchMatcher`, `WordForms` (case endings, Latin ↔ Cyrillic names), `SearchGrouper` constants, `SearchOrder.Sort` |
+| What counts as unrelated to the query | `SearchMatcher.Match.related`/`isSure`/`excerpt`, `SearchUi.unrelated`; a site that says "nothing found, but here is…" → `EMPTY` in its adapter (`Uknig.parseSearch`) |
 | A site whose covers are never requested | `DefaultCover.replaces` |
 
 ## Tests
@@ -129,7 +154,7 @@ through package-private seams (`ProxyFinder.Network`, `RegionCheck.Net`, `Person
 `ParentalControl.Store`, `IpRegions.Source`) and pure static helpers. Reusable: `net/FakePrefs` (in-memory
 `SharedPreferences`), RxJava `TestScheduler` in `SearchSessionTest`. `SourceInfoTest`, `PeopleIndexTest`,
 `NarratorsTest`, `IpRegionsTest` read the real assets. `IsrgRootTest` pins the anchor hashes. `source/LiveDumpTest`
-is live and opt-in.
+and `source/LiveSearchTest` (what every site's search answers) are live and opt-in.
 
 ## Docs
 

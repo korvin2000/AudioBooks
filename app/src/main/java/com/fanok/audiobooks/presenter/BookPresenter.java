@@ -43,6 +43,7 @@ import com.fanok.audiobooks.activity.ActivityCookies;
 import com.fanok.audiobooks.activity.CarModeActivity;
 import com.fanok.audiobooks.activity.SleepTimerActivity;
 import com.fanok.audiobooks.adapter.ListFocus;
+import com.fanok.audiobooks.search.BookAvailability;
 import com.fanok.audiobooks.search.Provider;
 import com.fanok.audiobooks.interface_pacatge.book_content.Activity;
 import com.fanok.audiobooks.interface_pacatge.book_content.ActivityPresenter;
@@ -910,6 +911,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
                     @Override
                     public void onError(@NotNull Throwable e) {
                         Log.e(TAG, "getAudio network error: ", e);
+                        BookAvailability.learn(mBookPOJO.getUrl(), BookAvailability.failed(e));
                         findOnOtherSites(load); // a book the site sells or removed is still sought elsewhere
                         if (shown == WHOLE_HELD || load != mAudioLoadId) {
                             return;
@@ -927,6 +929,7 @@ public class BookPresenter extends MvpPresenter<Activity> implements ActivityPre
 
                     @Override
                     public void onNext(@NotNull ArrayList<AudioPOJO> bookPOJOS) {
+                        BookAvailability.learn(mBookPOJO.getUrl(), BookAvailability.loaded(bookPOJOS.size()));
                         if (load != mAudioLoadId) {
                             return;
                         }

@@ -128,6 +128,11 @@ public final class SearchGrouper {
             return card.title + '\u0000' + TextNorm.join(new ArrayList<>(TextNorm.words(card.authors)));
         }
 
+        /** The site the card is on, each mirror a site of its own; a card of no known site is one by itself. */
+        Object site() {
+            return source == null ? url() : source;
+        }
+
         /** The catalog the card belongs to: mirrors of one catalog count once. */
         Provider catalog() {
             return source == null ? null : source.original();
@@ -159,9 +164,14 @@ public final class SearchGrouper {
             this.best = sorted.get(0);
         }
 
-        /** Sites that carry it, mirrors of one catalog counted once. */
+        /** Catalogs that carry it, mirrors of one counted once: how widely it is spread, for the order. */
         public int catalogs() {
             return SearchGrouper.catalogs(offers);
+        }
+
+        /** Sites that carry it, each mirror counted: the number shown. */
+        public int sites() {
+            return SearchGrouper.sites(offers);
         }
 
         /** The shortest known length of its cards, -1 when none is known. */
@@ -199,8 +209,14 @@ public final class SearchGrouper {
             this.score = representative.match.score;
         }
 
+        /** See {@link Narration#catalogs}. */
         public int catalogs() {
             return SearchGrouper.catalogs(offers);
+        }
+
+        /** See {@link Narration#sites}. */
+        public int sites() {
+            return SearchGrouper.sites(offers);
         }
 
         public boolean contains(String url) {
@@ -536,6 +552,15 @@ public final class SearchGrouper {
             }
         }
         return clusters;
+    }
+
+    /** The sites of the cards as the listener sees them: each may have the book, or lost it, whatever its mirrors. */
+    public static int sites(Collection<Offer> offers) {
+        Set<Object> seen = new HashSet<>();
+        for (Offer o : offers) {
+            seen.add(o.site());
+        }
+        return seen.size();
     }
 
     static int catalogs(List<Offer> offers) {

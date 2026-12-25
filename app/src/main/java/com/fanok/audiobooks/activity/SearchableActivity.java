@@ -14,7 +14,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -27,19 +26,16 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
 import android.widget.ImageButton;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
@@ -50,17 +46,14 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.arellomobile.mvp.MvpAppCompatActivity;
 import com.arellomobile.mvp.presenter.InjectPresenter;
 import com.arellomobile.mvp.presenter.ProvidePresenter;
-import com.bumptech.glide.Glide;
 import com.fanok.audiobooks.Consts;
 import com.fanok.audiobooks.GridSpacingItemDecoration;
 import com.fanok.audiobooks.MySuggestionProvider;
 import com.fanok.audiobooks.R;
-import com.fanok.audiobooks.Url;
 import com.fanok.audiobooks.adapter.BooksListAddapter;
 import com.fanok.audiobooks.adapter.GenreListAddapter;
 import com.fanok.audiobooks.adapter.SearchebleAdapter;
 import com.fanok.audiobooks.databinding.ActivitySearchableBinding;
-import com.fanok.audiobooks.fragment.SourceTexts;
 import com.fanok.audiobooks.interface_pacatge.searchable.SearchableView;
 import com.fanok.audiobooks.model.FavoritePeople;
 import com.fanok.audiobooks.pojo.BookPOJO;
@@ -79,11 +72,11 @@ import com.fanok.audiobooks.search.SearchMatcher;
 import com.fanok.audiobooks.search.SearchOrder;
 import com.fanok.audiobooks.search.SearchRequest;
 import com.fanok.audiobooks.search.SearchUi;
-import com.fanok.audiobooks.search.SourceInfo;
 import com.fanok.audiobooks.search.TextNorm;
 import com.fanok.audiobooks.util.RussianDates;
 import com.fanok.audiobooks.util.RussianResources;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -106,6 +99,12 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
 
     /** The submitted query, kept for a screen recreated after its process died (the presenter is new then). */
     private static final String STATE_QUERY = "query";
+    /** The site whose browser check is open above this screen, for a screen recreated meanwhile. */
+    private static final String STATE_CHECKING = "checking";
+    /** A card of the work whose list of recordings is open ({@link NarrationsDialog}). */
+    private static final String STATE_NARRATIONS = "narrations";
+    /** How long the offer of a site's browser check covers the list's end; the summary's button keeps it. */
+    private static final int CHECK_OFFER_MS = 10_000;
     /** Fill of a source tile in its state's colour, faint enough for the text in every theme (22 %). */
     private static final int FILL_ALPHA = 56;
     /** A source tile's second line while it searches, and after a timeout, stop or error. */
@@ -152,8 +151,35 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
 
     private SearchebleAdapter mAdapterSeries;
 
+    /** The last list of recordings opened; null when none was. */
+    private NarrationsDialog mNarrations;
+
     /** The last state drawn, for the menus and the chips' actions. */
     private SearchUi.State mState;
+
+    /** The site whose browser check ({@link ActivityCookies}) was opened; null when none is. */
+    private Provider mChecking;
+    /** The sites whose check this search has offered, and those whose check the listener left unpassed. */
+    private final Set<Provider> mCheckOffered = EnumSet.noneOf(Provider.class);
+    private final Set<Provider> mCheckLeft = EnumSet.noneOf(Provider.class);
+    private Snackbar mCheckOffer;
+    /** Passed, the site alone is asked again: the other sites' results stay. */
+    private final ActivityResultLauncher<Intent> mSiteCheck = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Provider site = mChecking;
+                mChecking = null;
+                if (site == null) {
+                    return;
+                }
+                if (result.getResultCode() == RESULT_OK) {
+                    mPresenter.retrySource(site);
+                } else {
+                    mCheckLeft.add(site);
+                    if (mState != null) {
+                        showSummary(mState);
+                    }
+                }
+            });
 
     /** The source chips after "All", by source; the state orders them. */
     private final Map<Provider, TextView> mChips = new HashMap<>();
@@ -207,6 +233,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         Log.d(TAG, "onCreate: called");
         mRecreated = savedInstanceState != null;
         mSavedQuery = savedInstanceState == null ? null : savedInstanceState.getString(STATE_QUERY);
+        if (savedInstanceState != null && savedInstanceState.getString(STATE_CHECKING) != null) {
+            mChecking = Provider.valueOf(savedInstanceState.getString(STATE_CHECKING));
+        }
         super.onCreate(savedInstanceState);
         binding = ActivitySearchableBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -370,6 +399,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             if (query != null) {
                 binding.searchView.setQuery(query, false);
             }
+        } else if (savedInstanceState.getString(STATE_NARRATIONS) != null) {
+            mPresenter.reopenNarrations(savedInstanceState.getString(STATE_NARRATIONS));
         }
     }
 
@@ -390,6 +421,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             query = binding.searchView.getQuery().toString();
         }
         outState.putString(STATE_QUERY, query);
+        outState.putString(STATE_CHECKING, mChecking == null ? null : mChecking.name());
+        outState.putString(STATE_NARRATIONS, mNarrations != null && mNarrations.isShowing() ? mNarrations.url() : null);
     }
 
     private int getCount() {
@@ -415,6 +448,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     protected void onDestroy() {
         if (mAddapterBooks != null) {
             mAddapterBooks.close();
+        }
+        if (mNarrations != null) {
+            mNarrations.dismiss();
         }
         mAddapterBooks = null;
         mAddapterGenre = null;
@@ -462,6 +498,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             return true;
         } else if (id == R.id.search_group) {
             mPresenter.setGrouped(!item.isChecked());
+            return true;
+        } else if (id == R.id.search_related) {
+            mPresenter.setRelatedOnly(!item.isChecked());
             return true;
         } else if (id == R.id.search_show_score) {
             PreferenceManager.getDefaultSharedPreferences(this).edit()
@@ -512,6 +551,11 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         MenuItem group = mMenu.findItem(R.id.search_group);
         if (group != null) {
             group.setChecked(mState.input.grouped);
+        }
+        MenuItem related = mMenu.findItem(R.id.search_related);
+        if (related != null) {
+            related.setChecked(mState.input.relatedOnly);
+            related.setVisible(mPersonKind < 0);
         }
         MenuItem score = mMenu.findItem(R.id.search_show_score);
         if (score != null) {
@@ -710,6 +754,13 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         }
         boolean first = mState == null;
         boolean otherView = !first && otherView(mState.input, state.input);
+        if (!first && mState.input.generation != state.input.generation) {
+            mCheckOffered.clear(); // another search: its sites may offer their checks anew
+            mCheckLeft.clear();
+            if (mCheckOffer != null) {
+                mCheckOffer.dismiss();
+            }
+        }
         mState = state;
         if (state.input.searched || state.input.personKind >= 0) {
             setPersonKind(state.input.personKind); // a typed query left the person's books, or a new person came
@@ -720,12 +771,56 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         showRows(state);
         showSeriesAndAutors(state.plates);
         updateMenu();
+        offerCheck(state);
         if (otherView) {
             binding.list.scrollToPosition(0); // another tab, scope, order or search: its top, not the old offset
         }
         if (first && !state.rows.isEmpty()) {
             binding.searchView.clearFocus(); // restored results: the keyboard would cover them (W24)
         }
+    }
+
+    /**
+     * A site answered with its browser check (Cloudflare's at Audioboo): offered once a search, as the catalog offers
+     * it ({@code BooksFragment.showSiteCheckOffer}); one site at a time, the next one after it.
+     */
+    private void offerCheck(SearchUi.State state) {
+        if (mCheckOffer != null && mCheckOffer.isShownOrQueued()) {
+            return;
+        }
+        for (SearchUi.Chip c : state.chips) {
+            if (asksCheck(c) && mCheckOffered.add(c.source)) {
+                mCheckOffer = Snackbar.make(binding.getRoot(), getString(R.string.site_check_offer, c.source.title),
+                        CHECK_OFFER_MS).setAction(R.string.site_check_action, v -> openCheck(c));
+                mCheckOffer.show();
+                return;
+            }
+        }
+    }
+
+    private static boolean asksCheck(SearchUi.Chip c) {
+        return c.challengedUrl != null && ActivityCookies.passes(c.source);
+    }
+
+    /** The site whose check the summary's button opens: the tab's own; under "All" the first one not left unpassed. */
+    private SearchUi.Chip checkToPass(SearchUi.State state) {
+        if (state.tab != null) {
+            return asksCheck(state.tab) ? state.tab : null;
+        }
+        for (SearchUi.Chip c : state.chips) {
+            if (asksCheck(c) && !mCheckLeft.contains(c.source)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private void openCheck(SearchUi.Chip c) {
+        if (mCheckOffer != null) {
+            mCheckOffer.dismiss();
+        }
+        mChecking = c.source;
+        mSiteCheck.launch(ActivityCookies.intent(this, c.source, c.challengedUrl, false));
     }
 
     /** The menu follows the mode: a person's books have "newest first" and no scope. */
@@ -741,132 +836,14 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         binding.searchView.setQuery(query, false);
     }
 
-    /**
-     * The recordings of one work, numbered, each with the sites that carry it; a site opens its card. A full line
-     * parts the recordings, a short one the sites of one recording.
-     */
+    /** The recordings of one work and the sites of each, which are checked while the list is open. */
     @Override
     public void showNarrations(String title, List<Narration> narrations) {
-        LayoutInflater inflater = getLayoutInflater();
-        Resources res = RussianResources.of(this);
-        Set<Provider> catalogs = new HashSet<>();
-        for (Narration n : narrations) {
-            for (Offer o : n.offers) {
-                if (o.source != null) {
-                    catalogs.add(o.source.original()); // mirrors of one catalog count once, as on the row
-                }
-            }
+        if (mNarrations != null) {
+            mNarrations.dismiss();
         }
-        View head = inflater.inflate(R.layout.search_narrations_title, null);
-        ((TextView) head.findViewById(R.id.narrationsTitle)).setText(
-                title == null ? getString(R.string.search_narrations_title) : title);
-        ((TextView) head.findViewById(R.id.narrationsSubtitle)).setText(
-                res.getQuantityString(R.plurals.search_narrations, narrations.size(), narrations.size()) + " "
-                        + res.getQuantityString(R.plurals.search_on_sites, catalogs.size(), catalogs.size()));
-
-        int href = attrColor(R.attr.hrefColor);
-        int line = ColorUtils.setAlphaComponent(attrColor(R.attr.subTextColor), 64);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(0, 0, 0, dp(8));
-        AlertDialog[] dialog = new AlertDialog[1];
-        for (int i = 0; i < narrations.size(); i++) {
-            Narration n = narrations.get(i);
-            if (i > 0) {
-                list.addView(divider(line, dp(24)));
-            }
-            View header = inflater.inflate(R.layout.search_narration_header, list, false);
-            TextView number = header.findViewById(R.id.narrationNumber);
-            number.setText(String.valueOf(i + 1));
-            number.setTextColor(href);
-            GradientDrawable badge = new GradientDrawable();
-            badge.setShape(GradientDrawable.OVAL);
-            badge.setColor(ColorUtils.setAlphaComponent(href, FILL_ALPHA));
-            number.setBackground(badge);
-            String reader = n.best.book.getArtist();
-            reader = reader == null || reader.trim().isEmpty() ? getString(R.string.search_reader_unknown)
-                    : reader.trim();
-            ((TextView) header.findViewById(R.id.narrationReader)).setText(reader);
-            List<String> facts = new ArrayList<>();
-            String time = timeOf(n.offers);
-            if (!time.isEmpty()) {
-                facts.add(time);
-            }
-            if (!n.edition.isEmpty()) {
-                facts.add(n.edition);
-            }
-            if (n.catalogs() > 1) {
-                facts.add(res.getQuantityString(R.plurals.search_sites, n.catalogs(), n.catalogs()));
-            }
-            TextView factsLine = header.findViewById(R.id.narrationFacts);
-            factsLine.setText(join(facts, " · "));
-            factsLine.setVisibility(facts.isEmpty() ? View.GONE : View.VISIBLE);
-            header.setContentDescription(getString(R.string.search_narration_spoken, i + 1, reader)
-                    + (facts.isEmpty() ? "" : ", " + join(facts, ", ")));
-            list.addView(header);
-            for (int j = 0; j < n.offers.size(); j++) {
-                if (j > 0) {
-                    list.addView(divider(line, dp(64))); // under the site names, past the icons
-                }
-                Offer o = n.offers.get(j);
-                View row = siteRow(inflater, list, o, href);
-                row.setOnClickListener(v -> {
-                    dialog[0].dismiss();
-                    mPresenter.openOffer(o.url());
-                });
-                list.addView(row);
-            }
-        }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
-        dialog[0] = new MaterialAlertDialogBuilder(this)
-                .setCustomTitle(head)
-                .setView(scroll)
-                .setNegativeButton(R.string.close, null)
-                .show();
-    }
-
-    /** A site of a recording: its icon (its letter until the icon is drawn), name and the card's own length. */
-    private View siteRow(LayoutInflater inflater, LinearLayout parent, Offer o, int href) {
-        View row = inflater.inflate(R.layout.search_narration_site, parent, false);
-        String name = o.source != null ? o.source.title : Url.hostOf(o.url());
-        TextView letter = row.findViewById(R.id.siteLetter);
-        letter.setText(o.source != null ? SourceTexts.letter(o.source) : "");
-        letter.setBackground(SourceTexts.rounded(href, dp(7)));
-        ImageView icon = row.findViewById(R.id.siteIcon);
-        if (o.source != null) {
-            Glide.with(icon).load(SourceInfo.uri(o.source, SourceInfo.ICON)).into(icon);
-        }
-        ((TextView) row.findViewById(R.id.siteName)).setText(name);
-        String time = Consts.formatTimeDisplay(o.book.getTime());
-        TextView length = row.findViewById(R.id.siteTime);
-        length.setText(time);
-        length.setVisibility(time.isEmpty() ? View.GONE : View.VISIBLE);
-        row.setContentDescription(time.isEmpty() ? name : name + ", " + time);
-        return row;
-    }
-
-    /** The first known length of {@code offers} (the best card first); empty when none says. */
-    private static String timeOf(List<Offer> offers) {
-        for (Offer o : offers) {
-            String time = Consts.formatTimeDisplay(o.book.getTime());
-            if (!time.isEmpty()) {
-                return time;
-            }
-        }
-        return "";
-    }
-
-    /** A 1dp line from {@code start} to 24dp before the end. */
-    private View divider(int color, int start) {
-        View line = new View(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                Math.max(1, dp(1)));
-        lp.setMarginStart(start);
-        lp.setMarginEnd(dp(24));
-        line.setLayoutParams(lp);
-        line.setBackgroundColor(color);
-        return line;
+        mNarrations = new NarrationsDialog(this, title, narrations, mPresenter::openOffer);
+        mNarrations.show();
     }
 
     private int dp(int dp) {
@@ -1095,11 +1072,20 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             // the pass no longer waits for them: their cards join when they come
             parts.add(getString(R.string.search_summary_waiting, names(state.waiting)));
         }
-        if (!state.failed.isEmpty() && state.pass != SearchUi.Pass.FAILED) {
-            parts.add(getString(R.string.search_summary_failed, names(state.failed)));
+        SearchUi.Chip check = checkToPass(state);
+        List<Provider> failed = new ArrayList<>(state.failed);
+        if (check != null) {
+            failed.remove(check.source); // told by its own words
+            parts.add(getString(R.string.site_check_offer, check.source.title));
+        }
+        if (!failed.isEmpty() && state.pass != SearchUi.Pass.FAILED) {
+            parts.add(getString(R.string.search_summary_failed, names(failed)));
         }
         if (state.hiddenByScope > 0) {
             parts.add(getString(R.string.search_summary_hidden, state.hiddenByScope));
+        }
+        if (state.unrelated > 0) {
+            parts.add(getString(R.string.search_summary_unrelated, state.unrelated));
         }
         if (state.unknown > 0) {
             parts.add(getString(R.string.search_summary_unknown, state.unknown));
@@ -1107,7 +1093,9 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         binding.summary.setText(join(parts, " · "));
 
         String action = null;
-        if (state.pass == SearchUi.Pass.RUNNING) {
+        if (check != null && (state.tab != null || state.pass != SearchUi.Pass.RUNNING)) {
+            action = getString(R.string.site_check_action);
+        } else if (state.pass == SearchUi.Pass.RUNNING) {
             action = getString(R.string.search_action_stop);
         } else if (state.empty == SearchUi.Empty.TAB_FAILED && state.tab != null) {
             action = getString(R.string.search_action_retry_one, state.tab.source.title);
@@ -1115,6 +1103,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             action = getString(R.string.search_action_everywhere);
         } else if (!state.failed.isEmpty()) {
             action = getString(R.string.search_action_retry, state.failed.size());
+        } else if (onlyUnrelated(state)) {
+            action = getString(R.string.search_action_unrelated, state.unrelated);
         } else if (state.input.restoredAt > 0) {
             action = getString(R.string.search_action_refresh);
         } else if (state.hasMore && state.tab == null && state.pass == SearchUi.Pass.DONE) {
@@ -1131,7 +1121,10 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             mPresenter.retryFailed(); // the authors / readers screen: its one action
             return;
         }
-        if (state.pass == SearchUi.Pass.RUNNING) {
+        SearchUi.Chip check = checkToPass(state);
+        if (check != null && (state.tab != null || state.pass != SearchUi.Pass.RUNNING)) {
+            openCheck(check);
+        } else if (state.pass == SearchUi.Pass.RUNNING) {
             mPresenter.stop();
         } else if (state.empty == SearchUi.Empty.TAB_FAILED && state.tab != null) {
             mPresenter.retrySource(state.tab.source);
@@ -1140,11 +1133,18 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             mPresenter.setScope(EnumSet.noneOf(SearchRequest.Field.class));
         } else if (!state.failed.isEmpty()) {
             mPresenter.retryFailed();
+        } else if (onlyUnrelated(state)) {
+            mPresenter.showUnrelated();
         } else if (state.input.restoredAt > 0) {
             mPresenter.loadBoks(true);
         } else {
             mPresenter.loadNext();
         }
+    }
+
+    /** Nothing answers the query, but the sites gave other cards, which the listener may want to see. */
+    private static boolean onlyUnrelated(SearchUi.State state) {
+        return state.rows.isEmpty() && state.unrelated > 0;
     }
 
     private boolean showScore() {
@@ -1199,8 +1199,12 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
         }
         if (row.unknown) {
             notes.add(getString(R.string.search_no_scope_data));
-        } else if (!person && m.tier == SearchMatcher.Tier.E && !m.fields.isEmpty()) {
-            notes.add(getString(R.string.search_similar));
+        } else if (!person && m.tier == SearchMatcher.Tier.E) {
+            if (b.getFound() != null) {
+                notes.add(getString(R.string.search_found_in_text, b.getFound())); // why it is here
+            } else if (!m.fields.isEmpty()) {
+                notes.add(getString(R.string.search_similar));
+            }
         }
         if (score && !m.fields.isEmpty()) {
             notes.add(getString(R.string.search_score, g != null ? g.score : m.score));
@@ -1228,7 +1232,7 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             }
             aliases.put(row.key, urls);
             d.setArtist(readers(g, mState == null ? SearchOrder.Sort.RELEVANCE : mState.input.sort));
-            int sites = g.catalogs();
+            int sites = g.sites();
             if (sites > 1) {
                 labels.put(row.key, RussianResources.of(this).getQuantityString(R.plurals.search_sites, sites, sites));
             } else if (row.offer.source != null) {
@@ -1241,7 +1245,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
     /** The listener changed what the list shows (not only what arrived): a new search, tab, scope, order or grouping. */
     private static boolean otherView(SearchUi.Input before, SearchUi.Input after) {
         return before.generation != after.generation || before.tab != after.tab || before.sort != after.sort
-                || before.grouped != after.grouped || !before.request.equals(after.request)
+                || before.grouped != after.grouped || before.relatedOnly != after.relatedOnly
+                || !before.request.equals(after.request)
                 || !before.genres.equals(after.genres);
     }
 
@@ -1295,7 +1300,8 @@ public class SearchableActivity extends MvpAppCompatActivity implements Searchab
             case TAB_NOTHING:
                 return getString(R.string.search_empty_tab_nothing, tab);
             case TAB_FAILED:
-                return getString(R.string.search_empty_tab_failed, tab, statusName(state.tab.kind));
+                return asksCheck(state.tab) ? getString(R.string.site_check_offer, tab)
+                        : getString(R.string.search_empty_tab_failed, tab, statusName(state.tab.kind));
             default:
                 return null; // NONE, or SEARCHING: the chips and the summary say it
         }

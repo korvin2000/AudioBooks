@@ -198,13 +198,7 @@ public final class AudioknigaLife implements SourceParser {
     /** A listing, filter, search, author, reader or series page; more pages while the pager goes past {@code page}. */
     public static ProviderPage<BookPOJO> parseBooks(Document doc, int page) {
         Elements cards = doc.select("#dle-content .short-item.bookitem");
-        ArrayList<BookPOJO> result = new ArrayList<>();
-        for (Element card : cards) {
-            BookPOJO book = card(card);
-            if (book != null && !book.isNull()) {
-                result.add(book);
-            }
-        }
+        ArrayList<BookPOJO> result = Html.cards(cards, AudioknigaLife::card);
         int last = 0;
         for (Element a : doc.select(".pagination a")) {
             last = Math.max(last, number(a.text(), 0)); // "»" counts nothing

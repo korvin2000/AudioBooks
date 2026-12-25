@@ -100,6 +100,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     static final long FRESH_MS = 10 * 60 * 1000;
     private static final String PREF_SORT = "search_sort";
     private static final String PREF_GROUPED = "search_grouped";
+    private static final String PREF_RELATED = "search_related_only";
     private static final String PREF_SERIES_ONLY = "search_series_only";
     private static final String PREF_SCOPE = "search_scope";
     private static final String PREF_GENRES = "search_genres";
@@ -129,6 +130,8 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     private SearchRequest mRequest = SearchRequest.anywhere("");
     private SearchOrder.Sort mSort = SearchOrder.Sort.RELEVANCE;
     private boolean mGrouped = true;
+    /** The cards that have nothing to do with the query are left out ({@link SearchUi.Input#relatedOnly}). */
+    private boolean mRelatedOnly = true;
     private boolean mSeriesOnly;
     private boolean mSearched;
     private long mRestoredAt;
@@ -182,6 +185,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
                 mStore = new SearchSnapshot.Store(snapshotDir(mContext));
                 mSort = sortOf(mPreferences.getString(PREF_SORT, null));
                 mGrouped = mPreferences.getBoolean(PREF_GROUPED, true);
+                mRelatedOnly = mPreferences.getBoolean(PREF_RELATED, true);
                 mSeriesOnly = mPreferences.getBoolean(PREF_SERIES_ONLY, false);
                 mScope = scopeOf(mPreferences.getString(PREF_SCOPE, ""));
                 mGenres = namesOf(Genre.class, mPreferences.getString(PREF_GENRES, ""));
@@ -267,6 +271,19 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         publish();
     }
 
+    /** Whether to leave out the cards that have nothing to do with the query; the loaded cards only: no request. */
+    public void setRelatedOnly(boolean relatedOnly) {
+        mRelatedOnly = relatedOnly;
+        mPreferences.edit().putBoolean(PREF_RELATED, relatedOnly).apply();
+        publish();
+    }
+
+    /** Shows the unrelated cards of this search alone; the next one leaves them out again. */
+    public void showUnrelated() {
+        mRelatedOnly = false;
+        publish();
+    }
+
     public void toggleSeriesOnly() {
         mSeriesOnly = !mSeriesOnly;
         mPreferences.edit().putBoolean(PREF_SERIES_ONLY, mSeriesOnly).apply();
@@ -325,7 +342,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
     }
 
     /**
-     * A tap on a row: a single card opens; a work with one recording on one catalog opens its best card; otherwise
+     * A tap on a row: a single card opens; a work with one recording on one site opens its best card; otherwise
      * the listener chooses the recording and the site (search-refactoring.md §14 p.3).
      */
     @Override
@@ -346,11 +363,21 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
             return;
         }
         List<Narration> narrations = row.group.narrations;
-        if (narrations.size() == 1 && narrations.get(0).catalogs() == 1) {
+        if (narrations.size() == 1 && narrations.get(0).sites() == 1) {
             open(narrations.get(0).best.book);
             return;
         }
         getViewState().showNarrations(row.offer.book.getName(), narrations);
+    }
+
+    /** The screen was recreated (a turn) while the list of the recordings of the work of {@code url} was open. */
+    public void reopenNarrations(String url) {
+        for (SearchUi.Row row : mState == null ? Collections.<SearchUi.Row>emptyList() : mState.rows) {
+            if (row.group != null && row.group.contains(url)) {
+                getViewState().showNarrations(row.offer.book.getName(), row.group.narrations);
+                return;
+            }
+        }
     }
 
     /** The listener chose a card of a group. */
@@ -866,7 +893,9 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         publish();
     }
 
+    /** A new set of results: none yet, and the saved choice about unrelated cards applies again. */
     private void clearOffers() {
+        mRelatedOnly = mPreferences.getBoolean(PREF_RELATED, true);
         mOffers.clear();
         mOfferByUrl.clear();
         mArrived.clear();
@@ -945,6 +974,7 @@ public class SearchbalePresenter extends MvpPresenter<SearchableView> implements
         in.tab = Provider.ofSource(filter);
         in.sort = mSort;
         in.grouped = mGrouped;
+        in.relatedOnly = mRelatedOnly && mPersonKind < 0; // a person's listing is the person's whatever its cards say
         in.seriesOnly = mSeriesOnly;
         in.searched = mSearched;
         in.restoredAt = mRestoredAt;

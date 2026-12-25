@@ -35,8 +35,9 @@ import java.util.regex.Pattern;
  * {@code p} ignored. Inside a genre, paged: {@code /genres/<slug>/popular} (all time), {@code /popular/today},
  * {@code /popular/week}, {@code /popular/month}.</li>
  * <li>best (rating, no period): {@code /best-books?p=N}, {@code /genres/<slug>/best?p=N}.</li>
- * <li>search {@code /?q=Q&p=N} (books only); {@code /authors/<slug>}, {@code /readers/<slug>}, {@code /series/<id>},
- * {@code /years/YYYY}, all paged with {@code ?p=N}; all authors {@code /authors?p=N}, all readers
+ * <li>search {@code /?q=Q&p=N} (books only; without a match, other books under a note: {@link #parseSearch});
+ * {@code /authors/<slug>}, {@code /readers/<slug>}, {@code /series/<id>}, {@code /years/YYYY}, all paged
+ * with {@code ?p=N}; all authors {@code /authors?p=N}, all readers
  * {@code /readers?p=N} (10 {@code .author-item} rows a page, too few to scroll: {@link #PEOPLE_PAGES} of them make
  * one page of the app's list).</li>
  * <li>book {@code /books/<id>}: tracks are the JSON of its {@code createPlayer("…/playlist.txt?t=…")}, whose
@@ -176,7 +177,7 @@ public final class Uknig implements SourceParser {
 
     @Override
     public ProviderPage<BookPOJO> searchResults(Document page, int pageNo) {
-        return parseListing(page);
+        return parseSearch(page);
     }
 
     @Override
@@ -220,14 +221,16 @@ public final class Uknig implements SourceParser {
     /** Any listing: index, sorts, genre, search (also the other-source search), author, reader, series, year. */
     public static ProviderPage<BookPOJO> parseListing(Document doc) {
         Elements cards = doc.select("div.book-item");
-        ArrayList<BookPOJO> books = new ArrayList<>();
-        for (Element card : cards) {
-            BookPOJO book = card(card);
-            if (!book.isNull()) {
-                books.add(book);
-            }
-        }
-        return ProviderPage.of(books, hasNext(doc), cards.size());
+        return ProviderPage.of(Html.cards(cards, Uknig::card), hasNext(doc), cards.size());
+    }
+
+    /**
+     * Search results. A query without a match gets a note ({@code .empty-search-note}) and other books: the week's
+     * popular ones, linked from the note, which are no results, or near ones ("Возможно, вы искали"), which may be.
+     */
+    static ProviderPage<BookPOJO> parseSearch(Document doc) {
+        return doc.selectFirst(".empty-search-note a[href*=/popular-books]") != null
+                ? ProviderPage.<BookPOJO>empty() : parseListing(doc);
     }
 
     private static boolean hasNext(Document doc) {

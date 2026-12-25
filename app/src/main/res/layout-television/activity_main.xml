@@ -16,6 +16,38 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <TextView
+                android:id="@+id/layout_nav_now_playing"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/focusable"
+                android:drawableStart="@drawable/ic_auto_play"
+                android:drawablePadding="20dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/menu_now_playing"
+                android:textColor="?attr/prefIconColor"
+                android:visibility="gone"
+                tools:textColor="" />
+
+            <TextView
+                android:id="@+id/layout_nav_search"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/focusable"
+                android:drawableStart="@drawable/ic_magnify"
+                android:drawablePadding="20dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/search"
+                android:textColor="?attr/prefIconColor"
+                tools:textColor="" />
 
             <TextView
                 android:id="@+id/layout_nav_audiobooks"
@@ -31,7 +63,11 @@
                 android:paddingEnd="16dp"
                 android:text="@string/menu_audiobooks"
                 android:textColor="?attr/prefIconColor"
-                tools:textColor="" />
+                tools:textColor="">
+
+                <!-- a remote starts here, on the section shown, not on the entries above it -->
+                <requestFocus />
+            </TextView>
 
             <TextView
                 android:id="@+id/layout_nav_genre"
@@ -151,24 +187,6 @@
                 android:text="@string/menu_friends"
                 android:textColor="?attr/prefIconColor"
                 tools:textColor="" />
-
-            <TextView
-                android:id="@+id/layout_nav_now_playing"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/focusable"
-                android:drawableStart="@drawable/ic_auto_play"
-                android:drawablePadding="20dp"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:text="@string/menu_now_playing"
-                android:textColor="?attr/prefIconColor"
-                android:visibility="gone"
-                tools:textColor="" />
-
 
             <View
                 android:layout_width="match_parent"

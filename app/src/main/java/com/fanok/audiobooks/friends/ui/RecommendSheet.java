@@ -142,7 +142,7 @@ public final class RecommendSheet {
         b.pickSub.setText(R.string.friends_card_loading);
         b.pickList.setLayoutManager(new LinearLayoutManager(context));
         Context app = context.getApplicationContext();
-        BookPOJO playing = MediaPlayerService.currentBook();
+        BookPOJO playing = MediaPlayerService.playedBook();
         work.accept(Single.fromCallable(() -> mine(app, playing))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())

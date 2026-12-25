@@ -29,4 +29,16 @@
         android:textColor="?attr/subTextColor"
         android:textSize="14sp"
         tools:text="2 озвучки на 4 сайтах" />
+
+    <!-- what the check of the sites has told so far; none offline (NarrationsDialog) -->
+    <TextView
+        android:id="@+id/narrationsState"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="?attr/subTextColor"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:text="Проверяем сайты: 3 из 8"
+        tools:visibility="visible" />
 </LinearLayout>

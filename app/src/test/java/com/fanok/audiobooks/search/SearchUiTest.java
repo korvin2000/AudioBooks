@@ -1,6 +1,7 @@
 package com.fanok.audiobooks.search;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -101,7 +102,7 @@ public class SearchUiTest {
         assertEquals(2, all.rows.size());
         assertEquals("the match first", "Мастер и Маргарита", all.rows.get(0).offer.book.getName());
         assertEquals(3, all.rows.get(0).group.offers.size());
-        assertEquals("ИзиБук, Книгоблуд and Библус are one catalog", 2, all.sites);
+        assertEquals("mirrors of one catalog are sites of their own", 4, all.sites);
         assertEquals(2, all.allCount);
         assertNotNull(all.row(all.rows.get(0).key));
 
@@ -111,6 +112,33 @@ public class SearchUiTest {
         assertNull(tab.rows.get(0).group);
         assertEquals("All keeps its own count on a tab", 2, tab.allCount);
         assertTrue(tab.chips.get(3).selected);
+    }
+
+    @Test
+    public void seriesAndRelatedFiltersAreIndependent() {
+        Offer relatedSeries = offer(Provider.AKNIGA, "Dragon Kingdom", "Jane Smith", null);
+        relatedSeries.book.setSeries("Dragon Cycle");
+        Offer relatedStandalone = offer(Provider.IZIBUK, "Dragon Trail", "John Doe", null);
+        Offer unrelatedSeries = offer(Provider.BIBLUS, "Ocean Voyage", "Alice Brown", null);
+        unrelatedSeries.book.setSeries("Ocean Cycle");
+        in.request = SearchRequest.anywhere("Dragon");
+        in.offers = Arrays.asList(relatedSeries, relatedStandalone, unrelatedSeries);
+        in.grouped = false;
+
+        in.relatedOnly = true;
+        in.seriesOnly = true;
+        SearchUi.State both = SearchUi.reduce(in);
+        assertEquals(1, both.rows.size());
+        assertEquals(relatedSeries, both.rows.get(0).offer);
+        assertEquals(1, both.unrelated);
+
+        in.seriesOnly = false;
+        assertEquals(2, SearchUi.reduce(in).rows.size());
+        in.relatedOnly = false;
+        in.seriesOnly = true;
+        assertEquals(2, SearchUi.reduce(in).rows.size());
+        in.seriesOnly = false;
+        assertEquals(3, SearchUi.reduce(in).rows.size());
     }
 
     @Test
@@ -641,5 +669,120 @@ public class SearchUiTest {
                 "Найдена поиском"), rowTitles(s));
         assertEquals(3, s.chips.size());
         assertEquals(0, s.input.personKind);
+    }
+
+    /** A site that found nothing and gave something else says it found nothing; its cards are counted, not listed. */
+    @Test
+    public void unrelatedCardsAreLeftOutOfTheListAndOfTheirSitesCount() {
+        in.request = SearchRequest.anywhere("Пэнгборн Дэви");
+        in.relatedOnly = true;
+        in.offers = Arrays.asList(
+                offer(Provider.AKNIGA, "Шерлок Холмс и дело о папирусе", "Дэвис Стюарт Дэвид", "Тенман Юрий"),
+                offer(Provider.IZIBUK, "Дэви", "Эдгар Пэнгборн", null),
+                offer(Provider.IZIBUK, "Заря всего", "Дэвид Гребер", null));
+        state(Provider.AKNIGA, false, Status.OK, 1);
+        state(Provider.IZIBUK, false, Status.OK, 2);
+        state(Provider.KNIGOBLUD, false, Status.EMPTY, 0);
+        state(Provider.BIBLUS, false, Status.EMPTY, 0);
+        SearchUi.State s = SearchUi.reduce(in);
+        assertEquals(1, s.rows.size());
+        assertEquals("Дэви", s.rows.get(0).offer.book.getName());
+        assertEquals(2, s.unrelated);
+        assertEquals(0, s.hiddenByScope);
+        assertEquals(1, s.allCount);
+        assertEquals(1, s.sites);
+        assertEquals(Provider.IZIBUK, s.chips.get(0).source);
+        assertEquals(1, s.chips.get(0).count);
+        assertEquals(ChipKind.EMPTY, s.chips.get(1).kind);
+
+        in.tab = Provider.AKNIGA;
+        SearchUi.State tab = SearchUi.reduce(in);
+        assertEquals(Empty.TAB_NOTHING, tab.empty);
+        assertEquals("the tab's own", 1, tab.unrelated);
+
+        in.relatedOnly = false;
+        assertEquals("shown on request", 1, SearchUi.reduce(in).rows.size());
+        in.tab = null;
+        assertEquals(3, SearchUi.reduce(in).rows.size());
+        assertEquals("the match first", "Дэви", SearchUi.reduce(in).rows.get(0).offer.book.getName());
+    }
+
+    /** A card without the words stays when another site's card of the same book has them, or the site's text does. */
+    @Test
+    public void aCardIsRelatedByItsWorkOrByTheSitesText() {
+        in.request = SearchRequest.anywhere("Стругацкие");
+        in.relatedOnly = true;
+        Offer text = offer(Provider.BIBLUS, "Записки", "Иванов", null);
+        text.book.setFound("…о братьях Стругацких");
+        in.offers = Arrays.asList(
+                offer(Provider.AKNIGA, "Пикник на обочине", "Стругацкие Аркадий и Борис", null),
+                offer(Provider.IZIBUK, "Пикник на обочине", null, "Гульдан Михаил"),
+                offer(Provider.IZIBUK, "Жиды города Питера", null, null),
+                text);
+        for (boolean grouped : new boolean[]{true, false}) {
+            in.grouped = grouped;
+            SearchUi.State s = SearchUi.reduce(in);
+            assertEquals(1, s.unrelated);
+            assertEquals(grouped ? 2 : 3, s.rows.size());
+        }
+        in.request = new SearchRequest("Стругацкие", EnumSet.of(Field.AUTHOR));
+        SearchUi.State scoped = SearchUi.reduce(in);
+        assertEquals("a scope has its own rule: no data is kept", 0, scoped.unrelated);
+        assertEquals(2, scoped.unknown);
+    }
+
+    /** A site whose results have turned into something else is not asked for page after page of it. */
+    @Test
+    public void aRunOfUnrelatedCardsEndsASitesPages() {
+        in.request = SearchRequest.anywhere("Пэнгборн Дэви");
+        in.relatedOnly = true;
+        in.sources = Arrays.asList(Provider.AKNIGA);
+        List<Offer> offers = new ArrayList<>(Arrays.asList(offer(Provider.AKNIGA, "Дэви", "Эдгар Пэнгборн", null)));
+        for (int i = 1; i < SearchUi.UNRELATED_RUN; i++) {
+            offers.add(offer(Provider.AKNIGA, "Книга " + i, "Дэвид Гребер", null));
+        }
+        in.offers = offers;
+        states.put(Provider.AKNIGA.name(), new SearchSession.State(Provider.AKNIGA.name(), false, Status.OK,
+                SearchUi.UNRELATED_RUN + 2, true)); // as many as there are in the end
+        assertTrue("less than a page of them", SearchUi.reduce(in).hasMore);
+        offers.add(offer(Provider.AKNIGA, "Ещё одна", "Дэвид Гребер", null));
+        assertFalse(SearchUi.reduce(in).hasMore);
+        assertFalse(SearchUi.reduce(in).chips.get(0).hasMore);
+        in.relatedOnly = false;
+        assertTrue("all are shown: the site goes on", SearchUi.reduce(in).hasMore);
+        in.relatedOnly = true;
+        offers.add(offer(Provider.AKNIGA, "Дэви", "Пэнгборн", null));
+        assertTrue("a related card again", SearchUi.reduce(in).hasMore);
+    }
+
+    @Test
+    public void theSitesOwnPlatesAnswerTheQueryToo() {
+        in.request = SearchRequest.anywhere("Пэнгборн Дэви");
+        in.people = new SearcheblPOJO();
+        in.people.setAutorsList(new ArrayList<>(Arrays.asList(
+                new SearchebleArrayPOJO("Эдгар Пэнгборн", Provider.KNIGAVUHE.server + "/author/1/"),
+                new SearchebleArrayPOJO("Дэвид Гребер", Provider.KNIGAVUHE.server + "/author/2/"))));
+        assertEquals(2, SearchUi.reduce(in).plates.getAutorsList().size());
+        in.relatedOnly = true;
+        assertEquals(1, SearchUi.reduce(in).plates.getAutorsList().size());
+        assertEquals("Эдгар Пэнгборн", SearchUi.reduce(in).plates.getAutorsList().get(0).getName());
+    }
+
+    /** The screen offers a site's browser check from its chip, whatever of its cards are left out. */
+    @Test
+    public void aChipCarriesThePageItsSiteRefused() {
+        String page = Provider.AUDIOBOO.server + "/index.php?do=search&story=x";
+        in.sources = Arrays.asList(Provider.AUDIOBOO, Provider.AKNIGA);
+        in.relatedOnly = true;
+        in.offers = Arrays.asList(offer(Provider.AUDIOBOO, "Другая книга", "Другой", null));
+        states.put(Provider.AUDIOBOO.name(), new SearchSession.State(Provider.AUDIOBOO.name(), false, Status.BLOCKED,
+                1, true, 0, page));
+        state(Provider.AKNIGA, false, Status.BLOCKED, 0);
+        in.tab = Provider.AUDIOBOO;
+        SearchUi.State s = SearchUi.reduce(in);
+        assertEquals(page, s.tab.challengedUrl);
+        assertEquals(ChipKind.BLOCKED, s.tab.kind);
+        assertEquals(Empty.TAB_FAILED, s.empty);
+        assertNull("a plain refusal is no check", s.chips.get(1).challengedUrl);
     }
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The search screen's toolbar: where to look (scope); the overflow holds the order (a submenu of the sorts, filled
-     by the screen), the genres, the grouping of the same book, the match score and the refresh. -->
+     by the screen), the genres, the grouping of the same book, the cards unrelated to the query, the match score
+     and the refresh. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
@@ -28,6 +29,12 @@
         android:checkable="true"
         android:checked="true"
         android:title="@string/search_group"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/search_related"
+        android:checkable="true"
+        android:checked="true"
+        android:title="@string/search_related"
         app:showAsAction="never" />
     <item
         android:id="@+id/search_show_score"

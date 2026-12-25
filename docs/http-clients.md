@@ -191,11 +191,15 @@ body limits and everything in `SiteHttp` stay as they are; unit tests never inst
 - Rate limits: a 429 with `Retry-After` marks the host in `LIMITED_UNTIL`; requests are refused locally until then
   (`net/RateLimitedException`, surfaced as `ProviderPage.Status.RATE_LIMITED`) or until the route changes
   (`SiteHttp.clearLimits` from `AppProxy.routeChanged`; another automatic proxy, `AppProxy.autoProxyChanged`, clears
-  only the hosts that take it). An optional extra of a page (`SiteHttp.optionalJson`: Lis10book/Knizhin similar books)
-  neither sets the wait nor reports its 429 to the automatic proxy, so the book's playlist still goes.
+  only the hosts that take it). What the listener did not ask for (`SiteHttp.optional`: Lis10book/Knizhin similar
+  books, the check of a found book on its sites) neither sets the wait nor reports its 429 to the automatic proxy, so
+  the book's playlist still goes.
 - Challenges: `CookesExeption` → `ProviderPage.Status.BLOCKED` with `ProviderPage.challenge` → UI message
   `R.string.site_challenge`, or for sites whose check can be passed in a browser (`ActivityCookies.passes(provider)`:
-  audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`). A plain
+  audioboo, baza-knig, slushat-knigi) an offer «Пройти» (`BooksView.showSiteCheckOffer`, `Description.showSiteCheckOffer`; the search:
+  `SearchableActivity.offerCheck` from `SearchUi.Chip.challengedUrl`, and once it is passed that site alone is asked
+  again). Audioboo's search is POSTed to the bare `/index.php`, so its challenge names the search URL itself
+  (`Audioboo.asked`), which the check's browser can open. A plain
   403/503 is `BLOCKED` without `challenge`: an outage or a refusal no browser can pass, so a list offers the other route
   or shows the message, never the check.
 - A site down for a while (502/503/504, Cloudflare's 521–524: `SiteHttp.isUnavailable`): a book's chapter load asks
@@ -247,7 +251,7 @@ beside IPv6 (`fastFallback(true)`); the shared client does not (proxy routes).
 
 | Caller | What | Notes |
 |---|---|---|
-| `util/DownloadUtil.upstreamFor` | media3 `OkHttpDataSource` for playback and downloads | `App.getDownloadHttpClient()` (HTTP/1.1); `AppProxy.mediaClient(provider, client)` picks the book's site route for its audio CDNs; `SourceParser.mediaCookies/mediaHeaders`; `FullBodyDataSource` guards cut bodies |
+| `util/DownloadUtil.upstreamFor` | media3 `OkHttpDataSource` for playback and downloads | `App.getDownloadHttpClient()` (HTTP/1.1); `AppProxy.mediaClient(provider, client)` picks the book's site route for its audio CDNs; `SourceParser.mediaCookies/mediaHeaders`; `FullBodyDataSource` guards cut bodies and joins the parts of a range a server answers piecemeal (the redirectto.cc CDN: 1 MiB at most, `Content-Range` tells; a request from the exact end of a file is never answered there) |
 | `util/DownloadUtil.downloaderFactory` | media3 downloads | `App.getDownloadHttpClient()` (HTTP/1.1) |
 | Picasso (singleton set in `App.onCreate` with `OkHttp3Downloader`) | Covers on the book page, full-screen cover, other-books strip, favorites/history sheets, downloads list, comments avatars, notification/media-session artwork (`service/MediaPlayerService.loadArtwork`), car mode | Image guard applies |
 | `policy/EmbeddedCover` | Range read of the ID3 tag of a book's first MP3 (archive.org for audioboo books only; never audio on audioboo itself) | Through `AppProxy.mediaClient` + 30 s call timeout. Two lanes, at most two reads at once: the opened or playing book at once (`fetch`; from its kept chapters as soon as it opens), the lists' rows one at a time, the topmost row in the list first, while in the list (`request` on attach / `forget` on detach). A book's MP3 is its kept first chapter (Room `books_audio`: its downloaded copy, else its URL), else, for a never-opened book's row, its audioboo book page loaded once through `AudioModel.loadOnce` (the book screen's path, without its repeats): one page at a time, ≥ 3 s apart, none for 30 min after a challenge, a refused stored clearance or 403/429/503, silently. 404/410: that URL is not asked again in the process (a page's URL: the page is asked again after the book's backoff); other failures retry later per book and source (backoff; a row's failure never holds back the opened book, a new URL goes at once), rows pause 2 min after 3 failures in a row |

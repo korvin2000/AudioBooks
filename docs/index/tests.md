@@ -13,7 +13,7 @@ mandatory (one build at a time, no `clean`, no emulator from subagents).
 | `app/src/androidTest/java/...` | 8 instrumented classes, 44 tests: `room/MigrationTest`, `service/MediaPlayerServiceTest`, downloads/export/deletion. Need a device with a compatible debug install. The project's emulator carries the owner-signed release build, which a debug build cannot replace without uninstalling — owner's permission only |
 
 Tests never contact real sites. The live ones are opt-in by environment variable and skip otherwise:
-`source/LiveDumpTest` (`LIVE_DUMP_DIR`), `friends/core/RelayLiveTest` (`FRIENDS_RELAY`), `DhtLiveTest`
+`source/LiveDumpTest` (`LIVE_DUMP_DIR`), `source/LiveSearchTest` (`LIVE_SEARCH_DIR`), `friends/core/RelayLiveTest` (`FRIENDS_RELAY`), `DhtLiveTest`
 (`FRIENDS_DHT=1`), `PeerBotTest` (`FRIENDS_BOT_*`).
 
 ## Commands (PowerShell; see CLAUDE.md for the environment)
@@ -38,9 +38,10 @@ Network and storage are reached through small package-private seams, replaced by
 | Helper or seam | Use for |
 |---|---|
 | `BookPageFixtures` (test root) | `load`, `json` (→ `JsonPage`), `empty`, `response`; `BOOK_PAGES` URL table — **append only**, tests index it by position |
+| `android/net/FakeUri` (test root) | A `Uri` the JVM can make, for tests that need a real Media3 `DataSpec` |
 | `net/FakePrefs` | In-memory `SharedPreferences` (throws `ClassCastException` like the real one) |
 | `source/PlaylistServer` | One-shot loopback HTTP server that records the Referer |
-| `ProxyFinder.Network`, `RegionCheck.Net`, `PersonSearch.Net`, `SourceProbe.Loader`, `ParentalControl.Store`, `IpRegions.Source`, `BookPages.Fetch`, `PageSource` | Seams to inject fakes |
+| `ProxyFinder.Network`, `RegionCheck.Net`, `PersonSearch.Net`, `SourceProbe.Loader`, `BookAvailability.Loader`, `ParentalControl.Store`, `IpRegions.Source`, `BookPages.Fetch`, `PageSource` | Seams to inject fakes |
 | RxJava `TestScheduler` (`SearchSessionTest`), injected clock (`HourglassTest`), `AudioModel.retryPauseMs = 0` | Time without waiting |
 | `friends/core`: `FakeRelay`, `MemoryLocal`, `SyncTest.Phone`, `ChatTest.Phone`, `Fixtures`, `Hex` | Whole friends rounds in memory |
 | `sqlite-jdbc` (`friends/DbChatsTest`) | Real SQL on the JVM |
