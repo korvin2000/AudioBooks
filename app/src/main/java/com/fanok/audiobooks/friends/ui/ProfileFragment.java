@@ -1,5 +1,8 @@
 package com.fanok.audiobooks.friends.ui;
 
+import com.fanok.audiobooks.diagnostics.Diag;
+import com.fanok.audiobooks.diagnostics.FriendAction;
+
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -36,14 +39,21 @@ public final class ProfileFragment extends FriendsScreen {
     private final CompoundButton[] shares = new CompoundButton[4];
     private final CompoundButton.OnCheckedChangeListener switched = (view, on) -> {
         if (view.getId() == R.id.listening) {
+            Diag.friendAction(FriendAction.PROFILE_LISTENING, on);
             Friends.setShowListening(on);
         } else if (view.getId() == R.id.openAll) {
+            Diag.friendAction(FriendAction.PROFILE_OPEN_ALL, on);
             Friends.setOpen(on);
         } else if (view.getId() == R.id.notifyListening) {
+            Diag.friendAction(FriendAction.PROFILE_NOTIFY_LISTENING, on);
             Friends.setNotifyListening(on);
         } else {
             for (int list = 0; list < shares.length; list++) {
                 if (shares[list] == view) {
+                    FriendAction selected = list == Friends.HISTORY ? FriendAction.PROFILE_SHARE_HISTORY
+                            : list == Friends.FAVORITES ? FriendAction.PROFILE_SHARE_FAVORITES
+                            : list == Friends.AUTHORS ? FriendAction.PROFILE_SHARE_AUTHORS : FriendAction.PROFILE_SHARE_NARRATORS;
+                    Diag.friendAction(selected, on);
                     Friends.setShared(list, on);
                 }
             }
@@ -59,22 +69,23 @@ public final class ProfileFragment extends FriendsScreen {
         b.me.meEditName.setVisibility(View.VISIBLE);
         TooltipCompat.setTooltipText(b.me.meEditName, getText(R.string.friends_edit_name));
         b.me.meNewCode.setVisibility(View.VISIBLE);
-        b.me.meCopy.setOnClickListener(v -> FriendsSection.copyMe(requireContext()));
-        b.me.meShare.setOnClickListener(v -> FriendsSection.share(requireContext()));
-        b.me.meEditName.setOnClickListener(v -> FriendsSection.askName(requireContext(), R.string.friends_edit_name,
+        b.me.meCopy.setOnClickListener(v -> { Diag.friendAction(FriendAction.PROFILE_COPY_CODE); FriendsSection.copyMe(requireContext()); });
+        b.me.meShare.setOnClickListener(v -> { Diag.friendAction(FriendAction.PROFILE_SHARE_CODE); FriendsSection.share(requireContext()); });
+        b.me.meEditName.setOnClickListener(v -> { Diag.friendAction(FriendAction.PROFILE_EDIT_NAME); FriendsSection.askName(requireContext(), R.string.friends_edit_name,
                 Friends.me().nick, Friends.me().tag, 0, nick -> {
                     if (!nick.isEmpty()) {
                         Friends.setNick(nick);
                     }
-                }));
-        b.me.meNewCode.setOnClickListener(v -> new AlertDialog.Builder(requireContext())
+                }); });
+        b.me.meNewCode.setOnClickListener(v -> { Diag.friendAction(FriendAction.PROFILE_NEW_CODE_DIALOG); new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.friends_new_code)
                 .setMessage(R.string.friends_new_code_confirm)
-                .setPositiveButton(R.string.friends_new_code, (d, which) -> Friends.newCode())
+                .setPositiveButton(R.string.friends_new_code, (d, which) -> { Diag.friendAction(FriendAction.PROFILE_NEW_CODE_CONFIRM); Friends.newCode(); })
                 .setNegativeButton(R.string.cancel, null)
-                .show());
-        b.netMore.setOnClickListener(v -> FriendsSection.showNet(this));
+                .show(); });
+        b.netMore.setOnClickListener(v -> { Diag.friendAction(FriendAction.PROFILE_NETWORK_DETAILS); FriendsSection.showNet(this); });
         b.notifyState.setOnClickListener(v -> {
+            Diag.friendAction(FriendAction.PROFILE_NOTIFICATION_PERMISSION);
             if (getActivity() instanceof MainActivity) {
                 ((MainActivity) getActivity()).enableNotifications(() -> renderIn(0));
             }

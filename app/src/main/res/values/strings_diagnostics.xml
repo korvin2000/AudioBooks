@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_title">Диагностика</string>
+    <string name="diag_idle">Записать и отправить отчёт о проблеме</string>
+    <string name="diag_recording">Идёт запись диагностики</string>
+    <string name="diag_start">Начать запись</string>
+    <string name="diag_stop">Остановить запись</string>
+    <string name="diag_last_report">Последний отчёт</string>
+    <string name="diag_confirm_start">Начать диагностику?</string>
+    <string name="diag_start_message">Запись событий приложения и показателей ресурсов до одного часа. Данные не отправляются автоматически.</string>
+    <string name="diag_started">Запись началась</string>
+    <string name="diag_start_failed">Не удалось начать запись</string>
+    <string name="diag_no_report">Отчётов пока нет</string>
+    <string name="diag_describe">Описание (необязательно)</string>
+    <string name="diag_report">Диагностический отчёт</string>
+    <string name="diag_export_message">Сохраните отчёт или отправьте его разработчику. В архиве находятся события и показатели ресурсов.</string>
+    <string name="diag_save_downloads">Сохранить ZIP в загрузки</string>
+    <string name="diag_share">Поделиться отчётом</string>
+    <string name="diag_later">Позже</string>
+    <string name="diag_saved">Отчёт сохранён</string>
+    <string name="diag_export_failed">Не удалось сохранить или отправить отчёт</string>
+    <string name="diag_report_ready">Запись остановлена</string>
+    <string name="diag_report_status">%1$d сек. · %2$d событий</string>
+    <string name="diag_report_hint">Отчёт хранится локально. Выберите способ сохранить или отправить архив.</string>
+    <string name="diag_save_hint">ZIP появится в папке «Загрузки»</string>
+    <string name="diag_share_hint">Отправить через мессенджер, почту или другое приложение</string>
+    <string name="diag_close">Закрыть</string>
+    <string name="diag_close_hint">Последний отчёт доступен в настройках диагностики</string>
+    <string name="diag_save_short">Сохранить</string>
+    <string name="diag_share_short">Поделиться</string>
+</resources>

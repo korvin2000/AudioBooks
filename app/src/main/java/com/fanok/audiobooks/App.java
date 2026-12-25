@@ -273,6 +273,14 @@ public class App extends Application {
             @Override
             public void onActivityCreated(@androidx.annotation.NonNull android.app.Activity activity, @androidx.annotation.Nullable android.os.Bundle savedInstanceState) {
                 LIVE_ACTIVITIES.add(activity);
+                if (activity instanceof androidx.fragment.app.FragmentActivity) {
+                    ((androidx.fragment.app.FragmentActivity)activity).getSupportFragmentManager().registerFragmentLifecycleCallbacks(
+                        new androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks(){
+                            @Override public void onFragmentResumed(androidx.fragment.app.FragmentManager fm, androidx.fragment.app.Fragment fragment){
+                                if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("fragment.resume",fragment.getClass().getSimpleName());
+                            }
+                        },true);
+                }
             }
             @Override
             public void onActivityStarted(@androidx.annotation.NonNull android.app.Activity activity) {
@@ -281,10 +289,11 @@ public class App extends Application {
             @Override
             public void onActivityResumed(@androidx.annotation.NonNull android.app.Activity activity) {
                 currentActivityName = activity.getClass().getSimpleName();
+                if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("screen.resume",activity.getClass().getSimpleName());
                 com.fanok.audiobooks.update.Updater.start(activity); // first: periodic checks; then a due one now
             }
             @Override
-            public void onActivityPaused(@androidx.annotation.NonNull android.app.Activity activity) {}
+            public void onActivityPaused(@androidx.annotation.NonNull android.app.Activity activity) {if(com.fanok.audiobooks.diagnostics.Diag.active()) com.fanok.audiobooks.diagnostics.Diag.log("screen.pause",activity.getClass().getSimpleName());}
             @Override
             public void onActivityStopped(@androidx.annotation.NonNull android.app.Activity activity) {}
             @Override
@@ -337,6 +346,19 @@ public class App extends Application {
             builder.eventListenerFactory(newCall -> new okhttp3.EventListener() {
                 /** The proxy of the call's last connection; null before one, or when it was direct. */
                 private volatile java.net.Proxy through;
+                private String diagnosticId;
+                private long diagnosticStart;
+                @Override public void callStart(okhttp3.Call call) {
+                    diagnosticId=com.fanok.audiobooks.diagnostics.Diag.id();
+                    if(diagnosticId!=null){diagnosticStart=android.os.SystemClock.elapsedRealtime();trace("http.start","method="+call.request().method());}
+                }
+                private void trace(String event,String detail) {
+                    if(diagnosticId!=null && diagnosticId.equals(com.fanok.audiobooks.diagnostics.Diag.id()))
+                        com.fanok.audiobooks.diagnostics.Diag.log(event,"call="+System.identityHashCode(this)+" ms="+(android.os.SystemClock.elapsedRealtime()-diagnosticStart)+" "+detail);
+                }
+                @Override public void responseHeadersEnd(okhttp3.Call call,okhttp3.Response response){trace("http.status","code="+response.code());}
+                @Override public void responseBodyEnd(okhttp3.Call call,long byteCount){trace("http.body","bytes="+byteCount);}
+                @Override public void callEnd(okhttp3.Call call){trace("http.end","");}
 
                 @Override
                 public void connectFailed(@androidx.annotation.NonNull okhttp3.Call call,
@@ -359,6 +381,7 @@ public class App extends Application {
                 @Override
                 public void callFailed(@androidx.annotation.NonNull okhttp3.Call call,
                         @androidx.annotation.NonNull IOException ioe) {
+                    trace("http.failed",ioe.getClass().getSimpleName());
                     java.net.Proxy proxy = through;
                     if (proxy != null && !call.isCanceled() && (ioe instanceof java.net.SocketTimeoutException
                             || !(ioe instanceof java.io.InterruptedIOException))) {

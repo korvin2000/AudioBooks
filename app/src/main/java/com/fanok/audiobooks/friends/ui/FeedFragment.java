@@ -1,5 +1,8 @@
 package com.fanok.audiobooks.friends.ui;
 
+import com.fanok.audiobooks.diagnostics.Diag;
+import com.fanok.audiobooks.diagnostics.FriendAction;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
@@ -61,19 +64,19 @@ public final class FeedFragment extends FriendsScreen {
         bookRows.showMarks(BookMarks.enabled(requireContext())); // a book of mine already is marked
         CreditsAdapter people = new CreditsAdapter((row, longClick) -> {
             if (longClick && row.person != null) {
-                FriendsSection.showFriend(this, row.person);
+                Diag.friendAction(FriendAction.FEED_OPEN_PERSON); FriendsSection.showFriend(this, row.person);
             } else if (!longClick && row.credit != null) {
-                FriendsSection.findPerson(this, search, row.kind, row.credit.name);
+                Diag.friendAction(FriendAction.FEED_SEARCH_CREDIT); FriendsSection.findPerson(this, search, row.kind, row.credit.name);
             }
         });
         MixedRows mixed = new MixedRows(bookRows, people);
         bookRows.setListener((view, position) -> { // positions in the whole list
             MixedRows.Item item = mixed.item(position);
             if (item != null && item.book != null && !FriendsSection.isPlaceholder(item.book)) {
-                FriendsSection.openBook(this, item.book);
+                Diag.friendAction(FriendAction.FEED_OPEN_BOOK); FriendsSection.openBook(this, item.book);
             }
         });
-        bookRows.setLongListener((view, position) -> showSheet(mixed.item(position)));
+        bookRows.setLongListener((view, position) -> { Diag.friendAction(FriendAction.FEED_OPEN_MENU); showSheet(mixed.item(position)); });
         books = bookRows;
         rows = mixed;
         b.list.setAdapter(mixed);
@@ -148,8 +151,8 @@ public final class FeedFragment extends FriendsScreen {
         boolean empty = items.isEmpty() && Friends.joined(); // not before the network has read its data
         boolean alone = !FriendsSection.hasFriends(); // nobody to hear of yet: what to do about it
         FriendsSection.empty(b, empty, R.string.friends_feed_empty, alone ? R.string.friends_section_add : 0,
-                () -> FriendsSection.showAdd(this), alone ? R.string.friends_share_code : 0,
-                () -> FriendsSection.share(requireContext()));
+                () -> { Diag.friendAction(FriendAction.FEED_ADD); FriendsSection.showAdd(this); }, alone ? R.string.friends_share_code : 0,
+                () -> { Diag.friendAction(FriendAction.FEED_SHARE); FriendsSection.share(requireContext()); });
         ListFocus.afterSectionUpdate(b.list, this); // opened from the TV's side menu: its first row
         window.schedule();
     }
@@ -184,17 +187,17 @@ public final class FeedFragment extends FriendsScreen {
                 }));
             } else if (reacts) {
                 FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_star_outline,
-                        getString(R.string.friends_feed_react, e.name), () -> showReactions(e, item.book.getName()));
+                        getString(R.string.friends_feed_react, e.name), () -> { Diag.friendAction(FriendAction.FEED_PICK_REACTION); showReactions(e, item.book.getName()); });
             }
         }
         for (Friends.Event e : friends.values()) {
             FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_menu_friends,
                     getString(R.string.friends_feed_open_friend, e.name),
-                    () -> FriendsSection.showFriend(this, e.person));
+                    () -> { Diag.friendAction(FriendAction.FEED_OPEN_PERSON); FriendsSection.showFriend(this, e.person); });
         }
         if (!FriendsSection.isPlaceholder(item.book)) {
             FriendsSection.sheetRow(this, dialog, actions, R.drawable.ic_open_in_new, getString(R.string.open),
-                    () -> FriendsSection.openBook(this, item.book));
+                    () -> { Diag.friendAction(FriendAction.FEED_OPEN_BOOK); FriendsSection.openBook(this, item.book); });
         }
         dialog.show();
     }
@@ -239,10 +242,10 @@ public final class FeedFragment extends FriendsScreen {
         if (emoji.isEmpty() || getView() == null) {
             return;
         }
-        Friends.reactToBook(e.person, e.ref, emoji);
+        Diag.friendAction(FriendAction.FEED_SEND_REACTION); Friends.reactToBook(e.person, e.ref, emoji);
         Snackbar bar = FriendsSection.snack(getActivity(), getString(R.string.friends_feed_reacted, emoji, e.name));
         if (bar != null) {
-            bar.setAction(R.string.friends_undo, v -> Friends.reactToBook(e.person, e.ref, "")).show();
+            bar.setAction(R.string.friends_undo, v -> { Diag.friendAction(FriendAction.FEED_UNDO_REACTION); Friends.reactToBook(e.person, e.ref, ""); }).show();
         }
     }
 }
