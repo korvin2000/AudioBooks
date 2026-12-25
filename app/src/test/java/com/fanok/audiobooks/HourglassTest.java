@@ -130,7 +130,7 @@ public class HourglassTest {
     }
 
     @Test
-    public void endOfChapterModeArmsABoundaryInsteadOfACountdown() {
+    public void endOfChapterModeStopsAtEveryChapterEndUntilCancelled() {
         FakeTime time = new FakeTime();
         Recorder timer = new Recorder(0, true, time);
         timer.boundary = 42_000;
@@ -142,10 +142,14 @@ public class HourglassTest {
         assertEquals(42_000, timer.getTimeRemaining());
 
         assertTrue(timer.chapterEnded());
-        assertEquals(1, timer.finished);
-        assertFalse(timer.isRunning());
-        assertFalse("consumed once", timer.chapterEnded());
-        assertEquals(1, timer.finished);
+        timer.pauseTimer(); // the book stops with the chapter
+        timer.resumeTimer(); // and is played on
+        assertTrue("still armed for the next chapter", timer.isRunning());
+        assertTrue(timer.chapterEnded());
+        assertEquals(0, timer.finished);
+
+        timer.cancel();
+        assertFalse(timer.chapterEnded());
     }
 
     @Test

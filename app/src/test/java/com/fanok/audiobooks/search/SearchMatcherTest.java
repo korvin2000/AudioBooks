@@ -2,6 +2,7 @@ package com.fanok.audiobooks.search;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.fanok.audiobooks.search.SearchMatcher.Card;
@@ -118,5 +119,54 @@ public class SearchMatcherTest {
         int[] none = SearchMatcher.maxWeightMatching(new long[][]{{0}, {0}}, 1);
         assertEquals(-1, none[0]);
         assertEquals(-1, none[1]);
+    }
+
+    /** The owner's example: what the sites gave for "Пэнгборн Дэви" when they did not have it. */
+    @Test
+    public void aCardIsRelatedByHalfTheWordsOrMore() {
+        String q = "Пэнгборн Дэви";
+        assertTrue(anywhere(q, new Card("Дэви", "Эдгар Пэнгборн", null, null)).related);
+        assertTrue("one word of two", anywhere(q,
+                new Card("Зеркало для наблюдателей", "Пэнгборн Эдгар", null, null)).related);
+        assertTrue(anywhere(q, new Card("Эра Лобановского", "Дэви Аркадьев", null, null)).related);
+        assertFalse("another name", anywhere(q, new Card("Заря всего", "Дэвид Гребер", null, null)).related);
+        assertFalse(anywhere(q, new Card("Шерлок Холмс и дело о папирусе", "Дэвис Стюарт Дэвид", null, null)).related);
+        assertFalse(anywhere(q, new Card("Лонгборн", "Джо Бейкер", null, "Мария Абалкина")).related);
+        assertFalse(anywhere(q, new Card("Асуры и дэвы", "Александр Владимиров", null, null)).related);
+        assertTrue("an unfinished word on its own", anywhere("Дэви",
+                new Card("Дэвид Копперфилд", "Диккенс", null, null)).related);
+
+        assertFalse("one word of three", anywhere("булгаков собачье сердце",
+                new Card("Горячее сердце", "Островский Александр", null, null)).related);
+        assertTrue("the author is missing", anywhere("булгаков собачье сердце",
+                new Card("Собачье сердце", null, null, null)).related);
+        assertTrue("a long beginning is a word", anywhere("стругац обочине",
+                new Card("Град обреченный", "Стругацкие", null, null)).related);
+        assertTrue("no words to judge by", anywhere("?!", HEART).related);
+    }
+
+    @Test
+    public void formsAndTheOtherScriptMatch() {
+        Card brothers = new Card("Братья Карамазовы", "Достоевский Фёдор", null, null);
+        assertTrue(anywhere("братьев карамазовых", brothers).covered);
+        Card potter = new Card("Гарри Поттер и узник Азкабана", "Дж. К. Роулинг", "Гарри Поттер", null);
+        assertTrue(anywhere("Harry Potter", potter).covered);
+        assertTrue("the script typed comes first",
+                anywhere("Гарри Поттер", potter).score > anywhere("Harry Potter", potter).score);
+        assertTrue(anywhere("Пэнгборн", new Card("Исчезновение без следа", null, null, "PENGBORN")).covered);
+        assertFalse("numbers only match exactly", anywhere("1984", new Card("1985", null, null, null)).related);
+    }
+
+    @Test
+    public void anExcerptHoldsEveryWordOfTheQuery() {
+        String text = "Плюшевый мишка Гаррисон Гарри Медвежонок отвечает на вопросы малышей. "
+                + "Отец Дэви разрешил его перепрограммировать";
+        assertEquals("…малышей. Отец Дэви разрешил его перепрограммировать", SearchMatcher.excerpt("дэви", text));
+        assertEquals("…малышей. Отец Дэви разрешил его перепрограммировать",
+                SearchMatcher.excerpt("гаррисон и дэви", text));
+        assertNull("one word is not there", SearchMatcher.excerpt("Пэнгборн Дэви", text));
+        assertNull("another name", SearchMatcher.excerpt("Дэви", "История о жизни Дэвида"));
+        assertNull(SearchMatcher.excerpt("и", text));
+        assertNull(SearchMatcher.excerpt("дэви", ""));
     }
 }

@@ -2050,7 +2050,7 @@ public class BookActivity extends MvpAppCompatActivity implements Activity {
         return super.onPrepareOptionsMenu(menu);
     }
 
-    /** "Настройки панели…": the settings open at Оформление → Панель книги, Back walks up to the root. */
+    /** "Настройки панели…": the settings' «Панель книги» opens over this screen, Back returns here. */
     @Override
     public void startMainActivity(int fragmentId) {
         MainActivity.startMainActivity(this, fragmentId, "book_toolbar");

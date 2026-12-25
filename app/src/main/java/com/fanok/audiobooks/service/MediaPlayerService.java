@@ -247,6 +247,8 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private static volatile String restoringBookUrl;
     @Nullable
     private static volatile BookPOJO currentBook;
+    @Nullable
+    private static volatile BookPOJO playedBook;
 
     private static final AtomicReference<Request> pendingRequest = new AtomicReference<>();
     /** The book's whole chapter list {@link #offerList} gave, until the player holding the book takes or drops it. */
@@ -520,6 +522,15 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     }
 
     /**
+     * The book now playing, or the one played last since the player started: a book only opened is loaded paused into
+     * the player ({@link #currentBook}) and is not it until it is played. Null when none was, or the player stopped.
+     */
+    @Nullable
+    public static BookPOJO playedBook() {
+        return playedBook;
+    }
+
+    /**
      * "Выход" (the drawer, the notification's close button): playback ends, the notification goes, and every screen
      * of the app closes; the app stays in the recent apps. Downloads have their own service and go on.
      */
@@ -577,6 +588,9 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                 }
                 sendProgress(); //a chapter loaded paused (a rewind into the previous one) shows its own place
                 publishMetadata();
+                if (sleepTimer != null && sleepTimer.isEndOfChapter()) {
+                    sendSleepTimerState(sleepTimer.getTimeRemaining()); //this chapter's length is known now
+                }
             }
             publishState();
         }
@@ -748,6 +762,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         currentBookUrl = null;
         restoringBookUrl = null;
         currentBook = null;
+        playedBook = null;
 
         //5. the executor goes last; every submit checks isShutdown()
         dbExecutor.shutdown();
@@ -1259,6 +1274,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         contentIntent = null;
         currentBookUrl = null;
         currentBook = null;
+        playedBook = null;
         cancelArtwork();
         image = null;
         imageUrl = "";
@@ -1692,7 +1708,8 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
             publishState();
             return;
         }
-        //an armed end-of-chapter sleep timer wins over auto-advance
+        //an armed end-of-chapter sleep timer wins over auto-advance; it stays armed, so played on, the book stops at
+        //the next chapter's end too, until the timer is turned off or the pause gets long (onSleepTimerPlaying)
         boolean sleepNow = sleepTimer != null && sleepTimer.chapterEnded();
         if (chapterIndex < chapters.size() - 1) {
             if (sleepNow) {
@@ -2201,6 +2218,9 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
     private void publishState() {
         isPlay = hasBook() && wantPlaying;
+        if (isPlay) {
+            playedBook = book;
+        }
         if (mediaSession != null) {
             mediaSession.setPlaybackState(shownState = buildPlaybackState());
         }
@@ -3051,15 +3071,6 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private static final long SLEEP_WAKE_WINDOW_MS = 60_000;
     /** A clock-mode timer that a shake extends or re-arms ends this much later. */
     private static final long SLEEP_CLOCK_EXTEND_MS = 15 * 60_000L;
-    private static final float SHAKE_G = 2.4f;
-    private static final long SHAKE_DEBOUNCE_MS = 1_500;
-    /**
-     * A shake is {@link #SHAKE_PEAKS} jolts past {@link #SHAKE_G}, each at least {@link #SHAKE_PEAK_GAP_MS} after the
-     * last, all within {@link #SHAKE_WITHIN_MS}: picking the phone up or putting it down is one jolt, not a shake.
-     */
-    private static final int SHAKE_PEAKS = 3;
-    private static final long SHAKE_PEAK_GAP_MS = 200;
-    private static final long SHAKE_WITHIN_MS = 1_500;
     /**
      * A beep: a DTMF tone, which lasts as long as asked (the old TONE_PROP_BEEP was cut to 35 ms whatever the
      * duration). 941 + 1633 Hz stands out of speech. ToneGenerator's volume steps are 0.5 dB: 90 is 5 dB under the
@@ -3084,13 +3095,9 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private int beepBursts;
     private long duckedUntil;
     private final Runnable burstEnd = this::applyWarningVolume;
-    private boolean shakeListening;
-    private long lastShakeAt;
-    /** The jolts of the shake under way, and when the last came (elapsedRealtime). */
-    private int shakePeaks;
-    private long firstPeakAt;
-    private long lastPeakAt;
-    private boolean shakeAbove;
+    /** While the accelerometer is listened to for a shake, else null. */
+    @Nullable
+    private ShakeDetector shakeDetector;
     /** When the open wake window ends (elapsedRealtime): a frozen process may miss its scheduled end. */
     private long wakeWindowUntil;
     /** When the countdown paused with the book (elapsedRealtime), -1 while counting or none. */
@@ -3108,25 +3115,8 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     private final SensorEventListener shakeListener = new SensorEventListener() {
         @Override
         public void onSensorChanged(SensorEvent event) {
-            float x = event.values[0];
-            float y = event.values[1];
-            float z = event.values[2];
-            double g = Math.sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH;
-            long now = SystemClock.elapsedRealtime();
-            boolean rising = g > SHAKE_G && !shakeAbove; // a jolt is counted once, however long it lasts
-            shakeAbove = g > SHAKE_G;
-            if (!rising || now - lastPeakAt < SHAKE_PEAK_GAP_MS) {
-                return;
-            }
-            if (shakePeaks == 0 || now - firstPeakAt > SHAKE_WITHIN_MS) {
-                shakePeaks = 0;
-                firstPeakAt = now;
-            }
-            shakePeaks++;
-            lastPeakAt = now;
-            if (shakePeaks >= SHAKE_PEAKS && now - lastShakeAt > SHAKE_DEBOUNCE_MS) {
-                shakePeaks = 0;
-                lastShakeAt = now;
+            if (shakeDetector != null && shakeDetector.onReading(event.values[0], event.values[1], event.values[2],
+                    SystemClock.elapsedRealtime())) {
                 onShake();
             }
         }
@@ -3162,8 +3152,8 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
 
     /**
      * Arms, extends or cancels the sleep timer. An end-of-chapter timer is a boundary on whatever chapter is current
-     * when one ENDS (spec §8): a manual next/previous/select or a book replacement re-arms it on the new chapter's
-     * end, since only {@link #onChapterEnded()} consumes it.
+     * when one ENDS (spec §8), each time one does: a manual next/previous/select or a book replacement moves it to the
+     * new chapter's end ({@link #onChapterEnded()}).
      */
     private void onSleepTimerCommand(@NonNull Intent intent) {
         if (intent.hasExtra("extend")) {
@@ -3200,7 +3190,7 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
             public void onTimerFinish() {
                 if (sleepTimer == this) {
                     sleepTimer = null;
-                    onSleepTimerFired(isEndOfChapter());
+                    onSleepTimerFired();
                 }
             }
 
@@ -3299,21 +3289,16 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
     }
 
     /**
-     * The timer ran out. The volume comes back first, so the next play is at normal volume. An end-of-chapter timer
-     * leaves the pause to {@link #onChapterEnded()}; a timed one pauses with a wake window ("shake", while the book
-     * was playing) or stops the service as it always did.
+     * A timed stop's time ran out. The volume comes back first, so the next play is at normal volume; then a pause
+     * with a wake window ("shake", while the book was playing), or the service stops as it always did.
      */
-    private void onSleepTimerFired(boolean endOfChapter) {
-        if (!endOfChapter && player != null) {
+    private void onSleepTimerFired() {
+        if (player != null) {
             player.setPlayWhenReady(false); // silent before the volume comes back: no full-volume blip
         }
         stopSleepWarning();
         SleepTimerPresenter.setTimerStarted(false);
         sendInternal(new Intent(bradcast_FinishTimer));
-        if (endOfChapter) {
-            publishState();
-            return;
-        }
         if (sleepShake && wantPlaying && hasAccelerometer()) {
             pause();
             checkpointNow(true); // the place is on disk before the system may freeze or end the paused app
@@ -3442,24 +3427,32 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
         return sensors != null && sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
     }
 
-    /** The accelerometer is registered only during the warning and the wake window (battery). */
+    /**
+     * The accelerometer is registered only during the warning and the wake window (battery); its wake-up variant too,
+     * where there is one: some phones silence the usual one while the screen is off.
+     */
     private void listenForShake(boolean listen) {
-        if (listen == shakeListening) {
+        if (listen == (shakeDetector != null)) {
             return;
         }
         SensorManager sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensors == null) {
             return;
         }
-        if (listen) {
-            Sensor accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-            shakeListening = accelerometer != null
-                    && sensors.registerListener(shakeListener, accelerometer, SensorManager.SENSOR_DELAY_GAME);
-        } else {
+        if (!listen) {
             sensors.unregisterListener(shakeListener);
-            shakeListening = false;
-            shakePeaks = 0;
-            shakeAbove = false;
+            shakeDetector = null;
+            return;
+        }
+        Sensor accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (accelerometer == null) {
+            return;
+        }
+        shakeDetector = new ShakeDetector(accelerometer.getMaximumRange());
+        sensors.registerListener(shakeListener, accelerometer, SensorManager.SENSOR_DELAY_GAME);
+        Sensor waking = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true);
+        if (waking != null && waking != accelerometer) {
+            sensors.registerListener(shakeListener, waking, SensorManager.SENSOR_DELAY_GAME);
         }
     }
 

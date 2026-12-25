@@ -192,7 +192,19 @@ public final class Audioboo implements SourceParser {
     /** The book search goes out as the DLE search form (its query POSTed); every other page as {@link SiteHttp#get}. */
     @Override
     public Document fetch(String url) throws IOException {
-        return withClearance(url, u -> isSearchForm(u) ? SiteHttp.postForm(u) : SiteHttp.get(u));
+        return withClearance(url, u -> isSearchForm(u) ? asked(u, SiteHttp::postForm) : SiteHttp.get(u));
+    }
+
+    /**
+     * {@code post} of the search {@code url}; its challenge names {@code url} itself, not the bare form address the
+     * query was POSTed to: the user passes the check on the very search refused (ActivityCookies); a browser opens it.
+     */
+    static Document asked(String url, BookPages.Fetch post) throws IOException {
+        try {
+            return post.get(url);
+        } catch (CookesExeption challenge) {
+            throw new CookesExeption(url);
+        }
     }
 
     @Override

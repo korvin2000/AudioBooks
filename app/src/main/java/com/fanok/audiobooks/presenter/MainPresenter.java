@@ -31,7 +31,7 @@ public class MainPresenter extends MvpPresenter<MainView> implements
         com.fanok.audiobooks.interface_pacatge.main.MainPresenter {
 
     private static final String TAG = "MainPresenter";
-    /** The settings link's url for Оформление → Панель книги (the book screen's "Настройки панели…"). */
+    /** The settings link's url for the settings' «Панель книги» (the book screen's "Настройки панели…"). */
     private static final String BOOK_TOOLBAR = "book_toolbar";
 
     private final Context mContext;
@@ -73,6 +73,11 @@ public class MainPresenter extends MvpPresenter<MainView> implements
             getViewState().showFragment(FriendsSection.open(mContext), FriendsSection.TAG);
             return;
         }
+        if (id == R.id.nav_search || id == R.id.layout_nav_search) {
+            // the active sources, as the search of "Аудиокниги" asks them
+            getViewState().showSearch();
+            return;
+        }
         Provider source = Provider.current();
         if (source == null) {
             return;
@@ -106,7 +111,7 @@ public class MainPresenter extends MvpPresenter<MainView> implements
             getViewState().showFragment(fragment, "saved");
         } else if (id == R.id.nav_now_playing || id == R.id.layout_nav_now_playing) {
             // the activity opens it, so parental control can ask for the PIN on screen
-            BookPOJO book = MediaPlayerService.currentBook();
+            BookPOJO book = MediaPlayerService.playedBook();
             if (book != null) {
                 getViewState().showBooksActivity(book);
             }
@@ -116,6 +121,15 @@ public class MainPresenter extends MvpPresenter<MainView> implements
     @Override
     public void onDestroy() {
 
+    }
+
+    /**
+     * The section «Категория по умолчанию» ({@code pref_start_screen}) names. The list stores «Загруженные» as 7, the
+     * settings' number, which is no choice of it: the stored value stays (it is synced too) and is read as meant.
+     */
+    public static int startScreen(@NonNull String stored) {
+        int fragmentID = Integer.parseInt(stored);
+        return fragmentID == Consts.FRAGMENT_SETTINGS ? Consts.FRAGMENT_SAVED : fragmentID;
     }
 
     @Override
@@ -151,10 +165,7 @@ public class MainPresenter extends MvpPresenter<MainView> implements
                 break;
             case Consts.FRAGMENT_SETTINGS:
                 if (BOOK_TOOLBAR.equals(url)) {
-                    // Settings → Оформление → Панель книги, each on the back stack, so Back walks up
-                    getViewState().showFragment(new SettingsFragment(), "settings");
-                    getViewState().showFragment(SettingsFragment.withRoot("group_appearance"),
-                            "settings:group_appearance");
+                    // alone on this screen, opened over the book: Back returns to the book
                     getViewState().showFragment(SettingsFragment.withRoot(BOOK_TOOLBAR), "settings:" + BOOK_TOOLBAR);
                 } else {
                     startFragment(fragmentID, false);

@@ -62,7 +62,9 @@ existing shared exceptions are deliberate (`policy/DefaultCover` for audioboo co
 ## Invariants and traps
 
 - **Errors:** a challenge or HTTP error must throw, never return an empty page. No cards = `EMPTY`; a page whose
-  cards were all filtered keeps `rawCards` so paging continues. `tracks` is never empty. Item parsers inside
+  cards were all filtered keeps `rawCards` so paging continues. A search page that says nothing was found and lists
+  other books (popular, recommended) is `EMPTY` too (`Uknig.parseSearch`). Build cards through `Html.cards`: it keeps
+  each card's text, by which the search tells why a site found it. `tracks` is never empty. Item parsers inside
   `Html.each` do no I/O. Nothing to play, as the site says (all in the root package, none retried): taken down →
   `BookRemovedException`; sold, only a trial fragment (LitRes, subscription) → its subclass `FragmentOnlyException`
   (with the trial's chapters where they were parsed: XSPlayer, Golosom, Aukniga, Knigavuhe, Bookinfo, Lis10book/Knizhin playlist — «Слушать фрагмент»);
@@ -113,7 +115,8 @@ fixtures: deep-link host, page 2, sorts stay on host, period round trips, search
 folder), `SourceParserDefaultsTest`, `SortTest`, `JsonTest`, `PlayerjsKeyedTest`. Per site: `<Site>Test` on fixtures;
 older sites also `<Site>MenuTest` (pins the Order menu to the pre-refactor menus). Helpers: `BookPageFixtures`
 (`load`, `json`, `empty`, `response`), `source/PlaylistServer` (one-shot loopback server recording the Referer),
-`LiveDumpTest` (real sites; skipped unless `LIVE_DUMP_DIR` is set).
+`LiveDumpTest` (real sites; skipped unless `LIVE_DUMP_DIR` is set), `LiveSearchTest` (every site's answers to a list
+of queries, marked by relevance; skipped unless `LIVE_SEARCH_DIR` is set, parses pages already saved without a request).
 
 Fixtures: `app/src/test/resources/fixtures/<site-kebab-case>/<kind>[-<detail>]-p<N>.html|json`
 (`listing-index-p1.html`, `search-1984-p1.html`, `book.html`, `playlist.json`). 46 folders: baza-knig.top has both

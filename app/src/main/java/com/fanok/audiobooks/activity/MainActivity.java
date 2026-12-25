@@ -193,6 +193,19 @@ public class MainActivity extends MvpAppCompatActivity
             });
 
 
+    private final ActivityResultLauncher<Intent> search = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                Intent data = result.getData();
+                String url = data == null ? null : data.getStringExtra("url");
+                if (result.getResultCode() == RESULT_OK && url != null) {
+                    // an author, series or collection chosen in the search opens as its listing
+                    String tag = data.getStringExtra("tag");
+                    showFragment(BooksFragment.newInstance(url, R.string.menu_audiobooks, data.getStringExtra("name"),
+                            Consts.MODEL_BOOKS), tag == null ? "searchebleBooks" : tag);
+                }
+            });
+
+
     public static void setCloseApp(boolean closeApp) {
         MainActivity.closeApp = closeApp;
     }
@@ -536,7 +549,7 @@ public class MainActivity extends MvpAppCompatActivity
         } else {
             SharedPreferences pref = PreferenceManager
                     .getDefaultSharedPreferences(this);
-            fragment = Integer.parseInt(pref.getString("pref_start_screen", "0"));
+            fragment = MainPresenter.startScreen(pref.getString("pref_start_screen", "0"));
             // a notification's tap: its screen, never the last book over it nor the last book playing
             boolean notificationClick = intent.getBooleanExtra("notificationClick", false)
                     || intent.hasExtra(Alerts.EXTRA_TARGET);
@@ -725,9 +738,9 @@ public class MainActivity extends MvpAppCompatActivity
         builder.show();
     }
 
-    /** "Now playing" is offered only while the player service holds a book. */
+    /** "Now playing" is offered once a book was played, until the player stops: not for a book only opened. */
     private void updateNowPlayingEntry() {
-        boolean visible = MediaPlayerService.isRunning() && MediaPlayerService.currentBook() != null;
+        boolean visible = MediaPlayerService.playedBook() != null;
         if (navigationView != null) {
             MenuItem item = navigationView.getMenu().findItem(R.id.nav_now_playing);
             if (item != null) {
@@ -934,8 +947,9 @@ public class MainActivity extends MvpAppCompatActivity
                                 MediaPlayerService.exitApp(this);
                                 return;
                             }
-                            if (view1.getId() == R.id.layout_nav_now_playing) {
-                                // opens the book screen, so the current section stays highlighted
+                            if (view1.getId() == R.id.layout_nav_now_playing
+                                    || view1.getId() == R.id.layout_nav_search) {
+                                // opens a screen of its own, so the current section stays highlighted
                                 mPresenter.onItemSelected(view1.getId());
                                 updateNowPlayingEntry(); //a dead entry (the player stopped meanwhile) hides itself
                                 return;
@@ -1121,6 +1135,11 @@ public class MainActivity extends MvpAppCompatActivity
     private static String urlArg(Fragment fragment) {
         Bundle args = fragment.getArguments();
         return args == null ? null : args.getString("url");
+    }
+
+    @Override
+    public void showSearch() {
+        search.launch(new Intent(this, SearchableActivity.class).putExtra(Consts.ARG_MODEL, Consts.MODEL_BOOKS));
     }
 
     @Override

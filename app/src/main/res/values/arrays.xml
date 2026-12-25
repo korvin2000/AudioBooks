@@ -24,6 +24,7 @@
         <item>@string/menu_saved</item>
     </string-array>
 
+    <!-- stored and synced, never renumbered; «Загруженные» is 7 here, not its FRAGMENT_SAVED (MainPresenter.startScreen) -->
     <string-array name="settings_start_screen_values">
         <item>0</item>
         <item>1</item>

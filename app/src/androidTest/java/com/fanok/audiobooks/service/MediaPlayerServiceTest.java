@@ -545,10 +545,10 @@ public class MediaPlayerServiceTest {
         assertTrue(onMain(() -> player(service).getCurrentPosition() >= 8_000));
     }
 
-    /** Spec §8: an end-of-chapter timer armed on one chapter ends the chapter chosen after it. */
+    /** Spec §8: an end-of-chapter timer armed on one chapter ends the chapter chosen after it, and the one played on. */
     @Test
     public void endOfChapterTimerFollowsTheCurrentChapter() throws Exception {
-        MediaPlayerService service = startAndBind(book("end-of-chapter", 20, 3, 3), true);
+        MediaPlayerService service = startAndBind(book("end-of-chapter", 20, 3, 3, 3), true);
         await("chapter 0 playing", 8_000, () -> service.getChapterIndex() == 0 && player(service).isPlaying());
 
         context.sendBroadcast(new Intent(SleepTimerPresenter.Broadcast_SleepTimer).putExtra("start", true)
@@ -559,12 +559,15 @@ public class MediaPlayerServiceTest {
             return null;
         });
         await("chapter 1 playing", 8_000, () -> service.getChapterIndex() == 1 && player(service).isPlaying());
-        await("chapter 1 ended into a paused chapter 2", 10_000, () -> service.getChapterIndex() == 2
-                && player(service).getPlaybackState() == Player.STATE_READY);
-        Thread.sleep(500);
-
-        assertFalse(describe(service), onMain(() -> player(service).isPlaying()
-                || player(service).getPlayWhenReady() || service.isWantPlaying()));
+        for (int next = 2; next <= 3; next++) {
+            final int chapter = next;
+            await("the chapter ended into a paused chapter " + chapter, 10_000, () ->
+                    service.getChapterIndex() == chapter && player(service).getPlaybackState() == Player.STATE_READY);
+            Thread.sleep(500);
+            assertFalse(describe(service), onMain(() -> player(service).isPlaying()
+                    || player(service).getPlayWhenReady() || service.isWantPlaying()));
+            sendAction(MediaPlayerService.ACTION_PLAY);
+        }
     }
 
     @Test

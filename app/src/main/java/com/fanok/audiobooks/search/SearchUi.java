@@ -1,5 +1,6 @@
 package com.fanok.audiobooks.search;
 
+import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.SearcheblPOJO;
 import com.fanok.audiobooks.search.SearchGrouper.Group;
 import com.fanok.audiobooks.search.SearchGrouper.Offer;
@@ -22,6 +23,10 @@ import java.util.Set;
  * Under "All" a row is a work (cards of the same book from several sites grouped) or, ungrouped, a card; under a
  * site's tab, that site's cards. A scope keeps the cards whose words lie in the chosen fields; a card that lacks
  * those fields altogether is kept too, after the others ({@link Row#unknown}), and only the rest is hidden.
+ * <p>
+ * Many sites answer a query they cannot match with something else: popular books, any book with one of the words, a
+ * word that looks alike. With {@link Input#relatedOnly} a search anywhere leaves such cards out ({@link #unrelated})
+ * and out of their site's count, so that a site which found nothing says so.
  */
 public final class SearchUi {
 
@@ -47,6 +52,9 @@ public final class SearchUi {
      */
     public static final long WAIT_MS = 20_000;
 
+    /** So many unrelated cards in a row, about a page of them, end a site's results ({@link Input#relatedOnly}). */
+    static final int UNRELATED_RUN = 10;
+
     public static final class Chip {
         public final Provider source;
         public final ChipKind kind;
@@ -56,14 +64,18 @@ public final class SearchUi {
         public final boolean selected;
         /** Still searching, and slow: for {@link #SLOW_MS} or more, or slow by nature, or silent the last time. */
         public final boolean slow;
+        /** The page the site refused with its browser check ({@link SearchSession.State#challengedUrl}); else null. */
+        public final String challengedUrl;
 
-        Chip(Provider source, ChipKind kind, int count, boolean hasMore, boolean selected, boolean slow) {
+        Chip(Provider source, ChipKind kind, int count, boolean hasMore, boolean selected, boolean slow,
+                String challengedUrl) {
             this.source = source;
             this.kind = kind;
             this.count = count;
             this.hasMore = hasMore;
             this.selected = selected;
             this.slow = slow;
+            this.challengedUrl = challengedUrl;
         }
     }
 
@@ -107,6 +119,8 @@ public final class SearchUi {
         public Sort sort = Sort.RELEVANCE;
         public boolean grouped = true;
         public boolean fuzzy = true;
+        /** Leave out the cards that have nothing to do with the query ({@link #unrelated}). */
+        public boolean relatedOnly;
         /** A search has been asked for (or restored). */
         public boolean searched;
         /** Ids of the groups on screen now, so that they keep them. */
@@ -139,7 +153,7 @@ public final class SearchUi {
         public final int planned;
         /** Sources whose last answer was a failure, in the listener's order of sources. */
         public final List<Provider> failed;
-        /** Sites (catalogs) with at least one shown card. */
+        /** Sites with at least one shown card, each mirror counted. */
         public final int sites;
         public final List<Row> rows;
         /**
@@ -147,6 +161,8 @@ public final class SearchUi {
          * shown: on a site's tab, that site's.
          */
         public final int hiddenByScope;
+        /** Cards left out as unrelated to the query ({@link Input#relatedOnly}): on a site's tab, that site's. */
+        public final int unrelated;
         /** Rows kept although they lack the scope's fields or a genre. */
         public final int unknown;
         public final Empty empty;
@@ -164,8 +180,8 @@ public final class SearchUi {
         public final long nextChangeAt;
 
         State(List<Chip> chips, int allCount, Pass pass, int answered, int planned, List<Provider> failed, int sites,
-                List<Row> rows, int hiddenByScope, int unknown, Empty empty, Chip tab, boolean hasMore, Input input,
-                SearcheblPOJO plates, List<Provider> waiting, long nextChangeAt) {
+                List<Row> rows, int hiddenByScope, int unrelated, int unknown, Empty empty, Chip tab, boolean hasMore,
+                Input input, SearcheblPOJO plates, List<Provider> waiting, long nextChangeAt) {
             this.chips = chips;
             this.allCount = allCount;
             this.pass = pass;
@@ -175,6 +191,7 @@ public final class SearchUi {
             this.sites = sites;
             this.rows = rows;
             this.hiddenByScope = hiddenByScope;
+            this.unrelated = unrelated;
             this.unknown = unknown;
             this.empty = empty;
             this.tab = tab;
@@ -229,7 +246,18 @@ public final class SearchUi {
         int hiddenOnTab = 0;
         for (Offer o : in.offers) {
             o.score(in.request);
-            if (in.request.isAnywhere() || o.match().covered) {
+        }
+        Set<Offer> unrelated = in.relatedOnly && in.request.isAnywhere() ? unrelated(in)
+                : Collections.<Offer>emptySet();
+        Map<Provider, Integer> left = new HashMap<>();
+        Map<Provider, Integer> last = new HashMap<>(); // of these, the ones after the site's last related card
+        for (Offer o : in.offers) {
+            Integer run = last.get(o.source);
+            last.put(o.source, !unrelated.contains(o) ? 0 : run == null ? 1 : run + 1);
+            if (unrelated.contains(o)) {
+                Integer n = left.get(o.source);
+                left.put(o.source, n == null ? 1 : n + 1);
+            } else if (in.request.isAnywhere() || o.match().covered) {
                 main.add(o);
             } else if (lacksScope(o, in.request.scope)) {
                 unknown.add(o);
@@ -259,7 +287,7 @@ public final class SearchUi {
         List<Provider> waiting = new ArrayList<>();
         long next = Long.MAX_VALUE;
         for (Provider p : in.sources) {
-            SearchSession.State s = in.states.get(p.name());
+            SearchSession.State s = without(in.states.get(p.name()), left.get(p), last.get(p));
             ChipKind kind = kind(s);
             boolean slow = false;
             if (kind == ChipKind.RUNNING) {
@@ -283,7 +311,8 @@ public final class SearchUi {
                     || kind == ChipKind.RATE_LIMITED || kind == ChipKind.STOPPED) {
                 failed.add(p);
             }
-            Chip chip = new Chip(p, kind, s == null ? 0 : s.count, s != null && s.hasMore, p == in.tab, slow);
+            Chip chip = new Chip(p, kind, s == null ? 0 : s.count, s != null && s.hasMore, p == in.tab, slow,
+                    s == null ? null : s.challengedUrl);
             more |= chip.hasMore && kind == ChipKind.FOUND; // a busy one is still on its page
             if (p == in.tab) {
                 tab = chip;
@@ -298,18 +327,56 @@ public final class SearchUi {
                 : failed.isEmpty() ? Pass.DONE
                 : Pass.PARTIAL;
         int unknownRows = 0;
-        Set<Object> catalogs = new HashSet<>();
+        List<Offer> shown = new ArrayList<>();
         for (Row r : rows) {
             unknownRows += r.unknown ? 1 : 0;
-            for (Offer o : r.group != null ? r.group.offers : Collections.singletonList(r.offer)) {
-                catalogs.add(o.source == null ? o.url() : o.source.original());
-            }
+            shown.addAll(r.group != null ? r.group.offers : Collections.singletonList(r.offer));
         }
         return new State(Collections.unmodifiableList(chips), allRows.size(), pass, answered, in.sources.size(),
-                Collections.unmodifiableList(failed), catalogs.size(), Collections.unmodifiableList(rows), hidden,
-                unknownRows, empty(in, rows, pass, tab, hidden, !waiting.isEmpty()), tab, more, in,
-                SearchPlates.of(in.offers, in.request, in.people, in.tab), Collections.unmodifiableList(waiting),
+                Collections.unmodifiableList(failed), SearchGrouper.sites(shown), Collections.unmodifiableList(rows), hidden,
+                in.tab == null ? unrelated.size() : left.get(in.tab) == null ? 0 : left.get(in.tab), unknownRows,
+                empty(in, rows, pass, tab, hidden, !waiting.isEmpty()), tab, more, in,
+                SearchPlates.of(in.offers, in.request, in.people, in.tab, in.relatedOnly),
+                Collections.unmodifiableList(waiting),
                 next == Long.MAX_VALUE ? 0 : next);
+    }
+
+    /**
+     * The cards that have nothing to do with the query: too few of its words in their fields ({@link
+     * SearchMatcher.Match#related}), not all of them in the site's text of the card ({@link BookPOJO#getFound}), and no
+     * other site's card of the same work that has ("Пикник на обочине" without an author, for "Стругацкие").
+     */
+    static Set<Offer> unrelated(Input in) {
+        Set<Offer> out = new HashSet<>();
+        for (Offer o : in.offers) {
+            if (!isRelated(o)) {
+                out.add(o);
+            }
+        }
+        if (!out.isEmpty() && out.size() < in.offers.size()) {
+            for (Group g : SearchGrouper.group(in.offers, in.shownIds, in.fuzzy)) {
+                for (Offer o : g.offers) {
+                    if (isRelated(o)) {
+                        out.removeAll(g.offers);
+                        break;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean isRelated(Offer o) {
+        return o.match().related || o.book.getFound() != null;
+    }
+
+    /**
+     * The state of a source, {@code left} of whose cards are left out, the last {@code run} of them in a row: after
+     * {@link #UNRELATED_RUN} it has no more to offer. A list that grows by nothing would ask for page after page.
+     */
+    private static SearchSession.State without(SearchSession.State s, Integer left, Integer run) {
+        return s == null || left == null ? s : new SearchSession.State(s.name, s.running, s.status,
+                Math.max(0, s.count - left), s.hasMore && run < UNRELATED_RUN, s.startedAt, s.challengedUrl);
     }
 
     /** Fewest works of the author for a request to name one; and from this many catalogs at least. */
