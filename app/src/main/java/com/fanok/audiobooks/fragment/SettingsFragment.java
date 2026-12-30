@@ -59,6 +59,7 @@ import com.fanok.audiobooks.net.AppProxy;
 import com.fanok.audiobooks.net.ProxyFinder;
 import com.fanok.audiobooks.pojo.BackupPOJO;
 import com.fanok.audiobooks.service.SkipSilenceProcessor;
+import com.fanok.audiobooks.service.PlaybackSettings;
 import com.fanok.audiobooks.pojo.BookPOJO;
 import com.fanok.audiobooks.pojo.StorageUtil;
 import com.fanok.audiobooks.presenter.FavoritePresenter;
@@ -477,6 +478,11 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
         preferenceChangeListner(FontScale.PREF, (preference, newValue) -> {
             // stored after this returns: then every screen is built anew at the new size
             requireActivity().getWindow().getDecorView().post(App::recreateActivities);
+            return true;
+        });
+
+        preferenceChangeListner(PlaybackSettings.PREF_DUCK_NOTIFICATIONS, (preference, newValue) -> {
+            Toast.makeText(requireContext(), R.string.duck_notifications_restart, Toast.LENGTH_SHORT).show();
             return true;
         });
 

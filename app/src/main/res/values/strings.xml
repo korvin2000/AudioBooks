@@ -907,4 +907,7 @@
     <string name="seek_undo_action">Вернуться</string>
     <string name="seek_undo_chapter">Глава %1$s</string>
     <string name="a11y_narrator_photo">Фото чтеца</string>
+    <string name="duck_notifications">Уведомления</string>
+    <string name="duck_notifications_desc">Приглушать книгу вместо паузы</string>
+    <string name="duck_notifications_restart">Применится после перезапуска плеера</string>
 </resources>
