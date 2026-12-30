@@ -3646,10 +3646,8 @@ public class MediaPlayerService extends MediaBrowserServiceCompat {
                         buffer.bufferForPlaybackMs, buffer.bufferForPlaybackAfterRebufferMs)
                 .setBackBuffer(PlaybackSettings.BACK_BUFFER_MS, true)
                 .build();
-        AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build();
+        AudioAttributes audioAttributes = PlaybackSettings.notificationAudioAttributes(
+                mPreferences.getBoolean(PlaybackSettings.PREF_DUCK_NOTIFICATIONS, false));
         renderersFactory = new EndAwareRenderersFactory(this);
         player = new ExoPlayer.Builder(this, renderersFactory)
                 .setLoadControl(loadControl)

@@ -6,6 +6,8 @@ import static androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PL
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
 
 /**
  * Pure validation of user-controlled playback settings, kept free of Android types so it is unit-testable.
@@ -20,6 +22,19 @@ public final class PlaybackSettings {
     /** The settings screen accepts at most three digits. */
     public static final int MAX_BUFFER_SECONDS = 999;
     public static final int BACK_BUFFER_MS = 30_000;
+    public static final String PREF_DUCK_NOTIFICATIONS = "duck_notifications";
+
+    /**
+     * Speech is paused by Media3 on transient CAN_DUCK focus losses. The optional
+     * media/music classification instead permits Android/Media3 to duck automatically.
+     * Usage and focus handling remain unchanged for calls and non-duckable interruptions.
+     */
+    public static AudioAttributes notificationAudioAttributes(boolean duckNotifications) {
+        return new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(duckNotifications ? C.AUDIO_CONTENT_TYPE_MUSIC : C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build();
+    }
 
     private PlaybackSettings() {
     }

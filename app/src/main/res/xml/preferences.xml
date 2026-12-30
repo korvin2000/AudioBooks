@@ -223,6 +223,13 @@
             android:summary="@string/scrollToSelectedDesc"
             android:title="@string/scrollToSelected" />
 
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:icon="@drawable/ic_duck_notifications"
+            android:key="duck_notifications"
+            android:summary="@string/duck_notifications_desc"
+            android:title="@string/duck_notifications" />
+
         <!-- SkipSilenceProcessor.PREF / PREF_LEVEL: applied by the player at once -->
         <CheckBoxPreference
             android:defaultValue="false"
